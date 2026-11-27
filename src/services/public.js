@@ -3,6 +3,8 @@ import { supabase } from './supabase'
 const CACHE_TTL_MS = 60_000
 const STORAGE_KEY = 'pc:public:villages:v1'
 const PROJECTS_STORAGE_PREFIX = 'pc:public:village-projects:v1:'
+const PROJECT_DETAIL_STORAGE_PREFIX = 'pc:public:project-detail:v1:'
+const STORAGE_BUCKET = 'project-docs'
 
 let cachedVillages = null
 let cachedAt = 0
@@ -10,6 +12,8 @@ let inflight = null
 
 const projectCache = new Map()
 const projectInflight = new Map()
+const projectDetailCache = new Map()
+const projectDetailInflight = new Map()
 
 function canUseStorage() {
   return typeof window !== 'undefined' && typeof window.localStorage !== 'undefined'
@@ -130,16 +134,100 @@ export function prefetchVillages() {
   return listVillages().catch(() => {})
 }
 
+function firstOf(value) {
+  return Array.isArray(value) ? (value[0] ?? null) : value
+}
+
+function toNum(value) {
+  if (value == null || value === '') return null
+  const num = Number(value)
+  return Number.isFinite(num) ? num : null
+}
+
+function isImagePath(path) {
+  return /\.(png|jpe?g|webp|gif|svg|avif)$/i.test(String(path ?? ''))
+}
+
+function attachmentUrl(filePath) {
+  const path = String(filePath ?? '').trim()
+  if (!path) return ''
+  const { data } = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(path)
+  return data?.publicUrl || ''
+}
+
 function normalizeProject(row) {
   const id = String(row.project_id ?? '')
-  const percent = Number(row.progress_percent)
+  const budget = firstOf(row.project_location_budget)
+  const plan = firstOf(row.project_plan)
+  const agencies = Array.isArray(row.project_agency)
+    ? row.project_agency
+        .map((item) => String(firstOf(item?.agency)?.agency_name ?? item?.agency_name ?? '').trim())
+        .filter(Boolean)
+    : []
+
   return {
     id,
     name: String(row.project_name ?? '').trim(),
     objective: String(row.objective ?? '').trim(),
     status: String(row.progress_status ?? '').trim(),
-    progressPercent: Number.isFinite(percent) ? Math.min(100, Math.max(0, percent)) : 0,
     planYear: row.plan_year == null ? null : Number(row.plan_year),
+    budgetAmount: toNum(budget?.budget_amount),
+    actualStart: plan?.actual_start ?? null,
+    plannedStart: plan?.planned_start ?? null,
+    agencies,
+  }
+}
+
+function normalizeProjectDetail(row) {
+  const base = normalizeProject(row)
+  const plan = firstOf(row.project_plan)
+  const budget = firstOf(row.project_location_budget)
+  const village = firstOf(row.village)
+  const infra = firstOf(row.infra_type)
+  const attachments = Array.isArray(row.project_attachment) ? row.project_attachment : []
+  const notes = Array.isArray(row.project_note) ? row.project_note : []
+
+  const beforeImages = []
+  const afterImages = []
+  for (const item of attachments) {
+    const docType = String(firstOf(item?.doc_type)?.doc_type_name ?? '').trim()
+    const filePath = String(item?.file_path ?? '').trim()
+    const url = attachmentUrl(filePath)
+    if (!url || !isImagePath(filePath)) continue
+    const img = { url, name: String(item?.file_name ?? '').trim() }
+    if (docType.includes('ก่อน')) beforeImages.push(img)
+    else if (docType.includes('หลัง')) afterImages.push(img)
+  }
+
+  const latestNote = notes
+    .map((n) => ({ content: String(n?.content ?? '').trim(), createdAt: n?.created_at ?? null }))
+    .filter((n) => n.content)
+    .sort((a, b) => String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')))[0]
+
+  const plannedEnd = plan?.planned_end ?? null
+  const actualEnd = plan?.actual_end ?? null
+  const isDelayed =
+    base.status === 'COMPLETED' && !!plannedEnd && !!actualEnd && String(actualEnd) > String(plannedEnd)
+
+  return {
+    ...base,
+    villageId: String(row.village_id ?? village?.village_id ?? ''),
+    villageName: village
+      ? String(village.village_name ?? '').trim() ||
+        (village.moo_no != null ? `หมู่ที่ ${village.moo_no}` : '')
+      : '',
+    infraType: String(infra?.type_name ?? '').trim(),
+    plannedEnd,
+    actualStart: plan?.actual_start ?? null,
+    actualEnd,
+    budgetAmount: toNum(budget?.budget_amount),
+    latitude: toNum(budget?.latitude),
+    longitude: toNum(budget?.longitude),
+    locationText: String(budget?.location_text ?? '').trim(),
+    beforeImages,
+    afterImages,
+    note: latestNote?.content ?? '',
+    isDelayed,
   }
 }
 
@@ -205,7 +293,9 @@ export async function listProjectsByVillage(villageId, { force = false } = {}) {
   const request = (async () => {
     const { data, error } = await supabase
       .from('project')
-      .select('project_id, project_name, objective, progress_status, progress_percent, plan_year')
+      .select(
+        'project_id, project_name, objective, progress_status, plan_year, project_location_budget(budget_amount), project_plan(actual_start, planned_start), project_agency(agency(agency_name))',
+      )
       .eq('village_id', id)
       .eq('is_deleted', false)
       .order('created_at', { ascending: false })
@@ -223,5 +313,92 @@ export async function listProjectsByVillage(villageId, { force = false } = {}) {
     return await request
   } finally {
     projectInflight.delete(id)
+  }
+}
+
+function readStoredProjectDetail(projectId) {
+  const parsed = readStoredJson(`${PROJECT_DETAIL_STORAGE_PREFIX}${projectId}`)
+  if (!parsed?.data?.id) return null
+  return { data: parsed.data, at: Number(parsed.at) || 0 }
+}
+
+function writeStoredProjectDetail(projectId, data) {
+  writeStoredJson(`${PROJECT_DETAIL_STORAGE_PREFIX}${projectId}`, { at: Date.now(), data })
+}
+
+export function getCachedProjectDetail(projectId) {
+  const id = String(projectId ?? '')
+  if (!id) return null
+  const cached = projectDetailCache.get(id)
+  if (cached) return cached.data
+  const stored = readStoredProjectDetail(id)
+  if (!stored) return null
+  projectDetailCache.set(id, stored)
+  return stored.data
+}
+
+export async function getPublicProjectById(projectId, { force = false } = {}) {
+  const id = String(projectId ?? '')
+  if (!id) return null
+
+  const cached = projectDetailCache.get(id)
+  const fresh = cached && Date.now() - cached.at < CACHE_TTL_MS
+  if (!force && fresh) return cached.data
+  if (!force && projectDetailInflight.has(id)) return projectDetailInflight.get(id)
+
+  const request = (async () => {
+    const selects = [
+      [
+        'project_id, project_name, objective, progress_status, plan_year, village_id',
+        'village:village_id(village_id, village_name, moo_no)',
+        'infra_type:infra_type_id(type_name)',
+        'project_location_budget(latitude, longitude, location_text, budget_amount)',
+        'project_plan(planned_start, planned_end, actual_start, actual_end)',
+        'project_agency(agency(agency_name))',
+        'project_attachment(file_name, file_path, doc_type:doc_type_id(doc_type_name))',
+        'project_note(content, note_type, created_at)',
+      ].join(', '),
+      [
+        'project_id, project_name, objective, progress_status, plan_year, village_id',
+        'village:village_id(village_id, village_name, moo_no)',
+        'infra_type:infra_type_id(type_name)',
+        'project_location_budget(latitude, longitude, location_text, budget_amount)',
+        'project_plan(planned_start, planned_end, actual_start, actual_end)',
+        'project_agency(agency(agency_name))',
+      ].join(', '),
+      'project_id, project_name, objective, progress_status, plan_year, village_id',
+    ]
+
+    let data = null
+    let lastError = null
+    for (const select of selects) {
+      const { data: row, error } = await supabase
+        .from('project')
+        .select(select)
+        .eq('project_id', id)
+        .eq('is_deleted', false)
+        .maybeSingle()
+      if (!error) {
+        data = row
+        lastError = null
+        break
+      }
+      lastError = error
+    }
+
+    if (lastError) throw lastError
+    if (!data) return null
+
+    const project = normalizeProjectDetail(data)
+    projectDetailCache.set(id, { data: project, at: Date.now() })
+    writeStoredProjectDetail(id, project)
+    return project
+  })()
+
+  projectDetailInflight.set(id, request)
+  try {
+    return await request
+  } finally {
+    projectDetailInflight.delete(id)
   }
 }

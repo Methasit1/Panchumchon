@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
-import logo from '@/assets/logo.png'
+import PublicNavbar from '@/Public/components/PublicNavbar.vue'
 import { PROJECT_STATUS, STATUS_LABEL } from '@/shared/constants/status'
 import {
   getCachedProjects,
@@ -69,10 +69,21 @@ function statusLabel(status) {
   return STATUS_LABEL[status] || 'ไม่ระบุสถานะ'
 }
 
-function clampPercent(value) {
+function formatBudget(value) {
   const num = Number(value)
-  if (!Number.isFinite(num)) return 0
-  return Math.min(100, Math.max(0, num))
+  if (!Number.isFinite(num)) return '-'
+  return `฿${num.toLocaleString('th-TH', { maximumFractionDigits: 2 })}`
+}
+
+function formatThaiDate(value) {
+  if (!value) return '-'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return '-'
+  return date.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+function displayStartDate(project) {
+  return project?.actualStart || project?.plannedStart || null
 }
 
 async function loadData({ force = false } = {}) {
@@ -132,24 +143,8 @@ onMounted(() => loadData())
 </script>
 
 <template>
-  <div class="min-h-screen bg-[#F8FAFC] text-[#181C1B]">
-    <header class="sticky top-0 z-20 border-b border-[#BFC9C3]/60 bg-white/90 backdrop-blur-[4px]">
-      <div class="mx-auto flex h-[58px] w-full max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
-        <RouterLink to="/public/villages" class="flex min-w-0 items-center gap-[7px]">
-          <img :src="logo" alt="" class="h-[29px] w-[29px] shrink-0" />
-          <span class="truncate text-[14px] font-normal leading-none text-[#181C1B] sm:text-[15px]">
-            ระบบติดตามโครงการ
-          </span>
-        </RouterLink>
-
-        <RouterLink
-          to="/admin/login"
-          class="inline-flex h-[34px] shrink-0 items-center justify-center rounded-[8px] bg-[#1D5C48] px-3 text-[12px] font-medium leading-none text-white transition hover:bg-[#174C3B] focus:outline-none focus:ring-2 focus:ring-[#1D5C48]/30 focus:ring-offset-2 sm:px-4 sm:text-[13px]"
-        >
-          สำหรับเจ้าหน้าที่
-        </RouterLink>
-      </div>
-    </header>
+  <div class="min-h-screen w-full bg-[#F8FAFC] text-[#181C1B]">
+    <!-- <PublicNavbar /> -->
 
     <main class="mx-auto w-full max-w-6xl px-4 pb-10 pt-5 sm:px-6 sm:pt-8 lg:px-8">
       <div class="flex flex-col items-start gap-4">
@@ -242,38 +237,47 @@ onMounted(() => loadData())
           <div class="h-1 w-full" :class="statusStyle(project.status).top" aria-hidden="true" />
 
           <div class="p-4 sm:p-5">
-            <div class="flex flex-wrap items-center gap-2">
+            <div class=" flex items-start justify-between gap-3">
+              <h2 class="min-w-0 text-[16px] font-semibold leading-snug text-[#181C1B]">
+                {{ project.name }}
+              </h2>
               <span
-                class="inline-flex items-center gap-2 rounded-full px-3 py-1 text-[12px] font-medium"
+                class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[12px] font-medium leading-none"
                 :class="statusStyle(project.status).chip"
               >
-                <span class="h-1.5 w-1.5 rounded-full" :class="statusStyle(project.status).dot" aria-hidden="true" />
+                <span
+                  class="h-1.5 w-1.5 shrink-0 rounded-full"
+                  :class="statusStyle(project.status).dot"
+                  aria-hidden="true"
+                />
                 {{ statusLabel(project.status) }}
               </span>
-              <span v-if="project.planYear" class="text-[12px] text-[#707974]">ปีแผน {{ project.planYear }}</span>
             </div>
 
-            <h2 class="mt-3 text-[18px] font-semibold leading-7 text-[#181C1B]">
-              {{ project.name }}
-            </h2>
-
-            <p v-if="project.objective" class="mt-2 line-clamp-3 text-[14px] leading-6 text-[#505F76]">
-              {{ project.objective }}
-            </p>
-
-            <div class="mt-4">
-              <div class="mb-1.5 flex items-center justify-between text-[12px] text-[#505F76]">
-                <span>ความคืบหน้า</span>
-                <span class="font-medium text-[#181C1B]">{{ clampPercent(project.progressPercent) }}%</span>
+            <dl class="mt-3 flex flex-col gap-1.5 text-[13px]">
+              <div
+                v-if="project.budgetAmount != null && Number.isFinite(project.budgetAmount)"
+                class="flex items-baseline gap-2"
+              >
+                <dt class="shrink-0 text-[#707974]">งบประมาณ:</dt>
+                <dd class="font-semibold tabular-nums text-[#004432]">
+                  {{ formatBudget(project.budgetAmount) }}
+                </dd>
               </div>
-              <div class="h-2 overflow-hidden rounded-full bg-[#E5E7EB]" role="progressbar" :aria-valuenow="clampPercent(project.progressPercent)" aria-valuemin="0" aria-valuemax="100">
-                <div
-                  class="h-full rounded-full transition-all"
-                  :class="statusStyle(project.status).bar"
-                  :style="{ width: `${clampPercent(project.progressPercent)}%` }"
-                />
+              <div class="flex items-baseline gap-2">
+                <dt class="shrink-0 text-[#707974]">วันที่เริ่ม:</dt>
+                <dd class="font-medium text-[#181C1B]">
+                  {{ displayStartDate(project) ? formatThaiDate(displayStartDate(project)) : '-' }}
+                </dd>
               </div>
-            </div>
+
+              <div class="flex items-baseline gap-2">
+                <dt class="shrink-0 text-[#707974]">หน่วยงานที่รับผิดชอบ:</dt>
+                <dd class="min-w-0 font-medium leading-snug text-[#181C1B]">
+                  {{ project.agencies?.length ? project.agencies.join(', ') : '-' }}
+                </dd>
+              </div>
+            </dl>
 
             <div class="mt-4 flex justify-end border-t border-[#E5E7EB] pt-3">
               <RouterLink
