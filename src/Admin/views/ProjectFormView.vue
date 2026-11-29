@@ -60,7 +60,7 @@ const docTypes = ref([])
 const budgetYearOptions = computed(() => {
   const base = currentBuddhistYear()
   const years = []
-  for (let i = -2; i <= 7; i++) years.push(base + i)
+  for (let i = -10; i <= 10; i++) years.push(base + i)
   return years
 })
 
@@ -699,7 +699,7 @@ const statusLabel = computed(() => project.value?.status ?? '')
           <div>
             <h2 class="text-[16px] font-semibold leading-[22px] text-[#181C1B]">พื้นที่และงบประมาณ</h2>
             <p class="mt-1 text-[11px] leading-[17px] text-[#505F76]">
-              ระบุพิกัด ที่ตั้ง วงเงิน ปีงบประมาณ และแหล่งเงิน (BR-08 ถึง BR-11)
+              ระบุพิกัด ที่ตั้ง วงเงิน และแหล่งเงิน
             </p>
           </div>
           <button
@@ -768,33 +768,31 @@ const statusLabel = computed(() => project.value?.status ?? '')
             <label class="block text-[13px] font-medium text-[#181C1B]">
               ปีที่อนุมัติงบประมาณ <span class="text-[#B91C1C]">*</span>
             </label>
-            <div class="mt-1 flex flex-wrap gap-2">
-              <div
+            <div class="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+              <label
                 v-for="y in budgetYearOptions"
                 :key="y"
-                class="inline-flex items-center gap-2 rounded-[8px] border border-[#BFC9C3] bg-white px-3 py-2 text-[12px] text-[#181C1B]"
+                class="inline-flex items-center gap-1.5 text-[12px] text-[#181C1B]"
               >
-                <label class="inline-flex items-center gap-1.5">
-                  <input
-                    type="checkbox"
-                    :value="y"
-                    v-model="locationForm.budgetYears"
-                    :disabled="isLocked || (readonly && editingSection !== activeTab)"
-                    class="h-4 w-4 rounded border-[#BFC9C3] text-[#1D5C48] focus:ring-[#1D5C48]/20"
-                  />
-                  <span>{{ y }}</span>
-                </label>
+                <input
+                  type="checkbox"
+                  :value="y"
+                  v-model="locationForm.budgetYears"
+                  :disabled="isLocked || (readonly && editingSection !== activeTab)"
+                  class="h-4 w-4 rounded border-[#BFC9C3] text-[#1D5C48] focus:ring-[#1D5C48]/20"
+                />
+                <span>{{ y }}</span>
                 <input
                   v-if="locationForm.budgetYears.includes(y)"
                   v-model="locationForm.budgetYearAmounts[y]"
                   type="number"
                   min="0"
                   step="0.01"
-                  placeholder="จำนวนเงิน (optional)"
+                  placeholder="จำนวนเงิน"
                   :disabled="isLocked || (readonly && editingSection !== activeTab)"
-                  class="h-8 w-[140px] rounded-[6px] border border-[#BFC9C3] bg-white px-2 text-[11px] text-[#181C1B] outline-none focus:border-[#1D5C48]"
+                  class="h-7 w-[120px] rounded-[6px] border border-[#BFC9C3] bg-white px-2 text-[11px] text-[#181C1B] outline-none focus:border-[#1D5C48]"
                 />
-              </div>
+              </label>
             </div>
             <p class="mt-1 text-[10px] leading-[15px] text-[#707974]">
               เลือกปีที่โครงการนี้ได้รับอนุมัติงบประมาณ (เลือกได้หลายปี)
@@ -804,21 +802,18 @@ const statusLabel = computed(() => project.value?.status ?? '')
             <label class="block text-[13px] font-medium text-[#181C1B]">
               แหล่งเงิน <span class="text-[#B91C1C]">*</span>
             </label>
-            <div class="mt-1 flex flex-wrap gap-2">
-              <label
-                v-for="source in fundingSources"
-                :key="source.funding_source_id"
-                class="inline-flex items-center gap-1.5 rounded-[8px] border border-[#BFC9C3] bg-white px-3 py-2 text-[12px] text-[#181C1B]"
+            <div class="relative mt-1">
+              <select
+                v-model="locationForm.fundingSourceId"
+                :disabled="isLocked || (readonly && editingSection !== activeTab)"
+                class="h-11 w-full appearance-none rounded-[8px] border border-[#BFC9C3] bg-white pl-3 pr-8 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
               >
-                <input
-                  type="checkbox"
-                  :value="String(source.funding_source_id)"
-                  v-model="locationForm.fundingSourceIds"
-                  :disabled="isLocked || (readonly && editingSection !== activeTab)"
-                  class="h-4 w-4 rounded border-[#BFC9C3] text-[#1D5C48] focus:ring-[#1D5C48]/20"
-                />
-                <span>{{ source.source_name }}</span>
-              </label>
+                <option value="">เลือกแหล่งเงิน</option>
+                <option v-for="source in fundingSources" :key="source.funding_source_id" :value="source.funding_source_id">
+                  {{ source.source_name }}
+                </option>
+              </select>
+              <AdminIcon name="chevron-down" class="pointer-events-none absolute right-3 top-[13px] h-4 w-4 text-[#505F76]" />
             </div>
           </div>
         </div>
