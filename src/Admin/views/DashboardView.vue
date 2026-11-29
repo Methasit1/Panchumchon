@@ -14,7 +14,8 @@ import VillageSummaryCard from '@/Admin/components/VillageSummaryCard.vue'
 const PAGE_SIZE = 10
 
 const years = ref([currentBuddhistYear()])
-const selectedYear = ref(currentBuddhistYear())
+const startYear = ref(0)
+const endYear = ref(0)
 const projects = ref([])
 const villages = ref([])
 const loading = ref(true)
@@ -61,7 +62,7 @@ const kpiCards = computed(() => {
       label: 'งบประมาณรวม',
       value: formatNumber(totalBudget),
       unit: 'บาท',
-      hint: selectedYear.value ? `(ปีที่อนุมัติ ${selectedYear.value})` : '(ทุกปี)',
+      hint: (startYear.value || endYear.value) ? `(ปีที่อนุมัติ ${startYear.value || ''}–${endYear.value || ''})` : '(ทุกปี)',
       accent: true,
     },
   ]
@@ -87,12 +88,12 @@ const filteredProjects = computed(() => {
   })
 })
 
-async function loadDashboard(year) {
+async function loadDashboard(sy = startYear.value, ey = endYear.value) {
   loading.value = true
   error.value = ''
 
   try {
-    const data = await fetchDashboardData(year)
+    const data = await fetchDashboardData(sy, ey)
     projects.value = data.projects
     villages.value = data.villages
   } catch (err) {
@@ -112,22 +113,19 @@ onMounted(async () => {
 
     const nextYear = years.value.includes(currentBuddhistYear())
       ? currentBuddhistYear()
-      : years.value[0]
+      : (years.value[0] ?? currentBuddhistYear())
 
-    if (nextYear === selectedYear.value) {
-      await loadDashboard(nextYear)
-    } else {
-      selectedYear.value = nextYear // watch ด้านล่างจะโหลดข้อมูลให้เอง
-    }
+    startYear.value = nextYear
+    await loadDashboard(nextYear, 0)
   } catch (err) {
     error.value = err.message
     loading.value = false
   }
 })
 
-watch(selectedYear, (year) => {
+watch([startYear, endYear], () => {
   page.value = 1
-  loadDashboard(year)
+  loadDashboard()
 })
 
 watch([villageId, status, search], () => {
@@ -142,20 +140,30 @@ watch([villageId, status, search], () => {
         แดชบอร์ดภาพรวมการพัฒนาโครงสร้างพื้นฐาน
       </h1>
 
-      <div class="relative">
-        <label for="dashboard-year" class="sr-only">ปีที่อนุมัติ</label>
-        <select
-          id="dashboard-year"
-          v-model.number="selectedYear"
-          class="h-9 appearance-none rounded-[8px] border border-[#BFC9C3] bg-white pl-3 pr-8 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
-        >
-          <option :value="0">ทั้งหมด (ทุกปี)</option>
-          <option v-for="year in years" :key="year" :value="year">ปีที่อนุมัติ {{ year }}</option>
-        </select>
-        <AdminIcon
-          name="chevron-down"
-          class="pointer-events-none absolute right-2 top-[10px] h-4 w-4 text-[#505F76]"
-        />
+      <div class="flex items-center gap-1">
+        <div class="relative">
+          <label for="dashboard-year-start" class="sr-only">ปีเริ่ม</label>
+          <select
+            id="dashboard-year-start"
+            v-model.number="startYear"
+            class="h-9 appearance-none rounded-[8px] border border-[#BFC9C3] bg-white pl-2 pr-7 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
+          >
+            <option :value="0">ทั้งหมด</option>
+            <option v-for="year in years" :key="year" :value="year">{{ year }}</option>
+          </select>
+        </div>
+        <span class="text-[12px] text-[#505F76]">ถึง</span>
+        <div class="relative">
+          <label for="dashboard-year-end" class="sr-only">ปีสิ้นสุด</label>
+          <select
+            id="dashboard-year-end"
+            v-model.number="endYear"
+            class="h-9 appearance-none rounded-[8px] border border-[#BFC9C3] bg-white pl-2 pr-7 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
+          >
+            <option :value="0">ทั้งหมด</option>
+            <option v-for="year in years" :key="year" :value="year">{{ year }}</option>
+          </select>
+        </div>
       </div>
     </div>
 

@@ -323,15 +323,21 @@ export async function fetchPlanYears() {
   return [...new Set((data ?? []).map((r) => r.plan_year))].sort((a, b) => b - a)
 }
 
-export async function fetchManageProjects(year) {
+export async function fetchManageProjects(startYear, endYear) {
   let query = supabase
     .from('project')
     .select(MANAGE_SELECT)
     .eq('is_deleted', false) // BR-17
     .order('created_at', { ascending: true })
 
-  if (year !== null && year !== undefined && year !== 0 && year !== '') {
-    query = query.eq('plan_year', Number(year))
+  const s = Number(startYear) || 0
+  const e = Number(endYear) || 0
+  if (s && e) {
+    query = query.gte('plan_year', s).lte('plan_year', e)
+  } else if (s) {
+    query = query.gte('plan_year', s)
+  } else if (e) {
+    query = query.lte('plan_year', e)
   }
 
   const { data, error } = await query
