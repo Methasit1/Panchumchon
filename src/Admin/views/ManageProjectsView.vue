@@ -13,7 +13,7 @@ import {
   softDeleteProject,
   startProject,
 } from '@/services/projects'
-import { fetchInfraTypeOptions, fetchVillageOptions } from '@/services/lookups'
+import { fetchInfraTypeOptions, fetchStrategyOptions, fetchVillageOptions } from '@/services/lookups'
 import AdminIcon from '@/Admin/components/icons/AdminIcon.vue'
 import CancelProjectDialog from '@/Admin/components/CancelProjectDialog.vue'
 import ConfirmDialog from '@/Admin/components/ConfirmDialog.vue'
@@ -32,6 +32,7 @@ const year = currentBuddhistYear()
 const projects = ref([])
 const villages = ref([])
 const infraTypes = ref([])
+const strategies = ref([])
 const loading = ref(true)
 const error = ref('')
 
@@ -139,12 +140,14 @@ onMounted(async () => {
   if (route.query.create === '1') createOpen.value = true
 
   try {
-    const [villageList, infraTypeList] = await Promise.all([
+    const [villageList, infraTypeList, strategyList] = await Promise.all([
       fetchVillageOptions(),
       fetchInfraTypeOptions(),
+      fetchStrategyOptions(),
     ])
     villages.value = villageList
     infraTypes.value = infraTypeList
+    strategies.value = strategyList
   } catch (err) {
     error.value = err.message
   }
@@ -406,6 +409,7 @@ function goToForm(project) {
       v-if="createOpen"
       :villages="villages"
       :infra-types="infraTypes"
+      :strategies="strategies"
       :default-year="year"
       :submitting="creating"
       :error="createError"

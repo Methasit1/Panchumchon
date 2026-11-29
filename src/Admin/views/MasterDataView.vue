@@ -23,7 +23,7 @@ const kind = computed(() => MASTER_KINDS[route.meta.masterKind] ?? MASTER_KINDS.
 const summaryItems = computed(() => MASTER_ORDER.map((key) => MASTER_KINDS[key]))
 
 const options = ref([])
-const counts = ref({ infra: 0, agency: 0, funding: 0 })
+const counts = ref({ village: 0, infra: 0, agency: 0, funding: 0, strategy: 0 })
 const loading = ref(true)
 const error = ref('')
 
@@ -115,7 +115,7 @@ async function handleSubmit(payload) {
       await updateMasterOption(kind.value.key, editing.value.id, payload)
       showNotice(`บันทึกการแก้ไข "${payload.name}" แล้ว`)
     } else {
-      await createMasterOption(kind.value.key, payload.name)
+      await createMasterOption(kind.value.key, payload.name, { agencyType: payload.agencyType })
       showNotice(`เพิ่ม "${payload.name}" เรียบร้อยแล้ว`)
     }
 

@@ -168,6 +168,17 @@ const routes = [
         },
       },
       {
+        path: 'master-data/strategies',
+        name: 'admin-master-strategies',
+        component: MasterDataView,
+        meta: {
+          masterKind: 'strategy',
+          title: 'ยุทธศาสตร์เทศบาล',
+          feature: 'F10 · ข้อมูลพื้นฐาน',
+          description: 'ตัวเลือกยุทธศาสตร์เทศบาลที่ใช้ตอนกรอกโครงการ',
+        },
+      },
+      {
         path: 'master-data/create',
         name: 'admin-master-create',
         redirect: '/admin/master-data/infra-types?create=1',

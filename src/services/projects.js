@@ -1,4 +1,4 @@
-import { PROJECT_STATUS } from '@/shared/constants/status'
+﻿import { PROJECT_STATUS } from '@/shared/constants/status'
 import { supabase } from './supabase'
 
 const MANAGE_SELECT = `
@@ -10,13 +10,17 @@ const MANAGE_SELECT = `
   progress_status,
   progress_percent,
   plan_year,
+  plan_end_year,
+  strategy_id,
   cancel_reason,
   created_at,
   village:village_id ( village_id, village_name, moo_no ),
   infra_type:infra_type_id ( infra_type_id, type_name ),
+  strategy:strategy_id ( strategy_id, strategy_name ),
   project_location_budget ( latitude, longitude, location_text, budget_amount, fiscal_year, funding_source_id ),
+  project_budget_year ( fiscal_year, amount ),
   project_plan ( planned_start, planned_end, actual_start, actual_end ),
-  project_agency ( agency_id ),
+  project_agency ( agency_id, agency_role, agency:agency_id ( agency_id, agency_name, agency_type ) ),
   project_attachment ( attachment_id )
 `
 
@@ -37,6 +41,9 @@ function normalizeProject(row) {
     status: row.progress_status,
     progress: row.progress_percent ?? 0,
     planYear: row.plan_year,
+    planEndYear: row.plan_end_year ?? row.plan_year,
+    strategyId: row.strategy_id ?? null,
+    strategyName: row.strategy?.strategy_name ?? '',
     cancelReason: row.cancel_reason ?? '',
     createdAt: row.created_at,
     villageId: row.village?.village_id ?? null,
@@ -52,6 +59,9 @@ function normalizeProject(row) {
       fiscalYear: budget?.fiscal_year ?? null,
       fundingSourceId: budget?.funding_source_id ?? null,
     },
+    budgetYears: (row.project_budget_year ?? []).map((b) => b.fiscal_year),
+    budgetYearAmounts: Object.fromEntries((row.project_budget_year ?? []).map((b) => [b.fiscal_year, b.amount])),
+
     plan: {
       plannedStart: plan?.planned_start ?? null,
       plannedEnd: plan?.planned_end ?? null,
@@ -59,8 +69,23 @@ function normalizeProject(row) {
       actualEnd: plan?.actual_end ?? null,
     },
     agencyIds: (row.project_agency ?? []).map((item) => item.agency_id),
+    agencies: (row.project_agency ?? []).map((item) => ({
+      id: item.agency_id,
+      name: item.agency?.agency_name ?? '',
+      type: item.agency?.agency_type ?? '',
+      role: item.agency_role ?? 'SECONDARY',
+    })),
     attachmentCount: (row.project_attachment ?? []).length,
+    isDelayed: computeDelayed(row.progress_status, plan?.planned_end, plan?.actual_end),
   }
+}
+
+function computeDelayed(status, plannedEnd, actualEnd) {
+  if (!plannedEnd) return false
+  const today = new Date().toISOString().slice(0, 10)
+  const end = actualEnd || today
+  if (status === 'COMPLETED') return !!actualEnd && actualEnd > plannedEnd
+  return plannedEnd < today
 }
 
 const PROJECT_DETAIL_SELECT = `
@@ -72,13 +97,17 @@ const PROJECT_DETAIL_SELECT = `
   progress_status,
   progress_percent,
   plan_year,
+  plan_end_year,
+  strategy_id,
   cancel_reason,
   created_at,
   village:village_id ( village_id, village_name, moo_no ),
   infra_type:infra_type_id ( infra_type_id, type_name ),
+  strategy:strategy_id ( strategy_id, strategy_name ),
   project_location_budget ( latitude, longitude, location_text, budget_amount, fiscal_year, funding_source_id, funding_source:funding_source_id ( funding_source_id, source_name ) ),
+  project_budget_year ( fiscal_year, amount ),
   project_plan ( planned_start, planned_end, actual_start, actual_end ),
-  project_agency ( agency_id, agency:agency_id ( agency_id, agency_name ) ),
+  project_agency ( agency_id, agency_role, agency:agency_id ( agency_id, agency_name, agency_type ) ),
   project_attachment ( attachment_id, doc_type_id, file_name, file_path, uploaded_at, doc_type:doc_type_id ( doc_type_id, doc_type_name ) ),
   project_note ( note_id, note_type, content, created_at )
 `
@@ -100,9 +129,13 @@ export async function fetchProject(projectId) {
   const plan = Array.isArray(data.project_plan) ? (data.project_plan[0] ?? null) : data.project_plan
 
   normalized.location.fundingSourceName = budget?.funding_source?.source_name ?? ''
+  normalized.budgetYears = (data.project_budget_year ?? []).map((b) => b.fiscal_year)
+  normalized.budgetYearAmounts = Object.fromEntries((data.project_budget_year ?? []).map((b) => [b.fiscal_year, b.amount]))
   normalized.agencies = (data.project_agency ?? []).map((item) => ({
     id: item.agency_id,
     name: item.agency?.agency_name ?? '',
+    type: item.agency?.agency_type ?? '',
+    role: item.agency_role ?? 'SECONDARY',
   }))
   normalized.attachments = (data.project_attachment ?? []).map((item) => ({
     id: item.attachment_id,
@@ -131,6 +164,8 @@ export async function updateProjectCore(projectId, payload) {
       objective: payload.objective.trim(),
       structure_status: payload.structureStatus,
       plan_year: payload.planYear,
+      plan_end_year: payload.planEndYear ?? payload.planYear,
+      strategy_id: payload.strategyId === '' || payload.strategyId === null ? null : Number(payload.strategyId),
     })
     .eq('project_id', projectId)
 
@@ -173,7 +208,7 @@ export async function upsertProjectPlan(projectId, payload) {
   if (error) throw error
 }
 
-export async function setProjectAgencies(projectId, agencyIds) {
+export async function setProjectAgencies(projectId, agencies) {
   const { error: deleteError } = await supabase
     .from('project_agency')
     .delete()
@@ -181,9 +216,43 @@ export async function setProjectAgencies(projectId, agencyIds) {
 
   if (deleteError) throw deleteError
 
-  if (agencyIds.length) {
-    const rows = agencyIds.map((agencyId) => ({ project_id: projectId, agency_id: agencyId }))
+  const list = (agencies ?? []).map((a) =>
+    typeof a === 'object' ? a : { id: a, role: 'SECONDARY' },
+  )
+
+  if (list.length) {
+    const rows = list.map((a) => ({
+      project_id: projectId,
+      agency_id: Number(a.id ?? a.agencyId),
+      agency_role: a.role ?? a.agencyRole ?? 'SECONDARY',
+    }))
     const { error } = await supabase.from('project_agency').insert(rows)
+    if (error) throw error
+  }
+}
+
+export async function upsertProjectBudgetYears(projectId, years) {
+  const { error: deleteError } = await supabase
+    .from('project_budget_year')
+    .delete()
+    .eq('project_id', projectId)
+
+  if (deleteError) throw deleteError
+
+  const list = (years ?? []).map((y) => {
+    if (typeof y === 'object' && y !== null) {
+      return { year: Number(y.year ?? y.fiscal_year), amount: y.amount }
+    }
+    return { year: Number(y), amount: null }
+  }).filter((y) => !Number.isNaN(y.year))
+
+  if (list.length) {
+    const rows = list.map((y) => ({
+      project_id: projectId,
+      fiscal_year: y.year,
+      amount: y.amount === '' || y.amount === null || y.amount === undefined ? null : Number(y.amount),
+    }))
+    const { error } = await supabase.from('project_budget_year').insert(rows)
     if (error) throw error
   }
 }
@@ -288,8 +357,10 @@ export async function createProject(payload) {
         infra_type_id: payload.infraTypeId,
         village_id: payload.villageId,
         objective: payload.objective.trim(),
-        structure_status: payload.structureStatus,
+        structure_status: payload.structureStatus || 'ใช้งานได้ปกติ',
         plan_year: payload.planYear,
+        plan_end_year: payload.planEndYear ?? payload.planYear,
+        strategy_id: payload.strategyId === '' || payload.strategyId === null ? null : Number(payload.strategyId),
       })
       .select('project_id')
       .single()
@@ -372,7 +443,7 @@ export async function softDeleteProject(projectId) {
 // BR-08 ถึง BR-11: เงื่อนไขก่อนเปลี่ยนเป็น "กำลังดำเนินการ"
 export function getStartBlockers(project) {
   const blockers = []
-  const { location, plan, agencyIds, attachmentCount, budget } = project
+  const { location, plan, agencyIds, agencies, attachmentCount, budget, budgetYears } = project
 
   if (!location?.latitude && !location?.longitude && !location?.text) {
     blockers.push('ต้องระบุพิกัด GPS หรือที่ตั้งโครงการ')
@@ -380,8 +451,8 @@ export function getStartBlockers(project) {
   if (!(budget > 0)) {
     blockers.push('ต้องระบุวงเงินงบประมาณมากกว่า 0')
   }
-  if (!location?.fiscalYear) {
-    blockers.push('ต้องระบุปีงบประมาณ')
+  if (!budgetYears?.length && !location?.fiscalYear) {
+    blockers.push('ต้องระบุปีที่อนุมัติงบประมาณ')
   }
   if (!location?.fundingSourceId) {
     blockers.push('ต้องระบุแหล่งเงินงบประมาณ')
@@ -402,9 +473,14 @@ export function getStartBlockers(project) {
   if (!agencyIds?.length) {
     blockers.push('ต้องมีหน่วยงานผู้รับผิดชอบอย่างน้อย 1 หน่วยงาน')
   }
+  const hasMain = (agencies ?? []).some((a) => a.role === 'MAIN')
+  if (agencyIds?.length && !hasMain) {
+    blockers.push('ต้องกำหนดหน่วยงานหลัก (MAIN) อย่างน้อย 1 หน่วยงาน')
+  }
   if (!attachmentCount) {
     blockers.push('ต้องแนบเอกสารประกอบอย่างน้อย 1 ไฟล์')
   }
 
   return blockers
 }
+

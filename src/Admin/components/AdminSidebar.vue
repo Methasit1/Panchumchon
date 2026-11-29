@@ -17,7 +17,6 @@ const items = [
     label: 'ข้อมูลพื้นฐาน',
     icon: 'database',
     children: [
-      { to: '/admin/villages', label: 'หมู่บ้าน' },
       ...MASTER_ORDER.map((key) => ({
         to: MASTER_KINDS[key].path,
         label: MASTER_KINDS[key].summaryLabel,
