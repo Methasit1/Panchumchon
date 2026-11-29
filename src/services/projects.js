@@ -493,6 +493,10 @@ export function getStartBlockers(project) {
   if (!agencyIds?.length) {
     blockers.push('ต้องมีหน่วยงานผู้รับผิดชอบอย่างน้อย 1 หน่วยงาน')
   }
+  const hasMain = (agencies ?? []).some((a) => a.role === 'MAIN')
+  if (agencyIds?.length && !hasMain) {
+    blockers.push('ต้องกำหนดหน่วยงานหลัก (MAIN) อย่างน้อย 1 หน่วยงาน')
+  }
   if (!attachmentCount) {
     blockers.push('ต้องแนบเอกสารประกอบอย่างน้อย 1 ไฟล์')
   }
