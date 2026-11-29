@@ -230,6 +230,7 @@ async function loadLookups() {
     villages.value = villageList
     infraTypes.value = infraTypeList
     agencies.value = agencyList
+    strategies.value = strategyList
     fundingSources.value = fundingList
     docTypes.value = docTypeList
   } catch (err) {
@@ -251,7 +252,7 @@ async function loadProject() {
     coreForm.objective = data.objective ?? ''
     coreForm.structureStatus = data.structureStatus ?? 'ใช้งานได้ปกติ'
     coreForm.planYear = data.planYear ?? currentBuddhistYear()
-    coreForm.planEndYear = data.planEndYear ?? data.planYear ?? currentBuddhistYear()
+    coreForm.planEndYear = data.planEndYear ?? (data.planYear ? data.planYear + 4 : currentBuddhistYear())
     coreForm.strategyId = data.strategyId ? String(data.strategyId) : ''
 
     locationForm.latitude = data.location?.latitude ?? ''
