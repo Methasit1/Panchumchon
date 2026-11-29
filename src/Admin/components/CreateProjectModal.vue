@@ -223,29 +223,6 @@ function submit() {
               </p>
             </div>
 
-            <!-- วัตถุประสงค์ -->
-            <div>
-              <label for="project-objective" class="block text-[13px] font-medium text-[#181C1B]">
-                วัตถุประสงค์ <span class="text-[#B91C1C]">*</span>
-              </label>
-              <textarea
-                id="project-objective"
-                v-model="form.objective"
-                rows="3"
-                maxlength="1000"
-                placeholder="ระบุปัญหาที่เกิดขึ้น ผลกระทบต่อชาวบ้าน และเหตุผลความจำเป็น…"
-                class="mt-1 w-full resize-none rounded-[8px] border bg-white px-3 py-2 text-[13px] leading-[19px] text-[#181C1B] outline-none placeholder:text-[#707974] focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
-                :class="submitted && errors.objective ? 'border-[#B91C1C]' : 'border-[#BFC9C3]'"
-              />
-              <p class="mt-[4px] flex items-start gap-1 text-[10px] leading-[15px] text-[#707974]">
-                <span aria-hidden="true">ⓘ</span>
-                <span>ปัญหาที่ชุมชนอยากแก้ เพื่อให้กรรมการหมู่บ้านและประชาชนเข้าใจตรงกัน</span>
-              </p>
-              <p v-if="submitted && errors.objective" class="mt-1 text-[11px] text-[#B91C1C]">
-                {{ errors.objective }}
-              </p>
-            </div>
-
             <!-- ประเภทยุทธศาสตร์ -->
             <div>
               <label for="project-strategy" class="block text-[13px] font-medium text-[#181C1B]">
@@ -270,6 +247,29 @@ function submit() {
               </div>
               <p v-if="submitted && errors.strategyId" class="mt-1 text-[11px] text-[#B91C1C]">
                 {{ errors.strategyId }}
+              </p>
+            </div>
+
+            <!-- วัตถุประสงค์ -->
+            <div>
+              <label for="project-objective" class="block text-[13px] font-medium text-[#181C1B]">
+                วัตถุประสงค์ <span class="text-[#B91C1C]">*</span>
+              </label>
+              <textarea
+                id="project-objective"
+                v-model="form.objective"
+                rows="3"
+                maxlength="1000"
+                placeholder="ระบุปัญหาที่เกิดขึ้น ผลกระทบต่อชาวบ้าน และเหตุผลความจำเป็น…"
+                class="mt-1 w-full resize-none rounded-[8px] border bg-white px-3 py-2 text-[13px] leading-[19px] text-[#181C1B] outline-none placeholder:text-[#707974] focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
+                :class="submitted && errors.objective ? 'border-[#B91C1C]' : 'border-[#BFC9C3]'"
+              />
+              <p class="mt-[4px] flex items-start gap-1 text-[10px] leading-[15px] text-[#707974]">
+                <span aria-hidden="true">ⓘ</span>
+                <span>ปัญหาที่ชุมชนอยากแก้ เพื่อให้กรรมการหมู่บ้านและประชาชนเข้าใจตรงกัน</span>
+              </p>
+              <p v-if="submitted && errors.objective" class="mt-1 text-[11px] text-[#B91C1C]">
+                {{ errors.objective }}
               </p>
             </div>
 
