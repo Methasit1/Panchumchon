@@ -14,6 +14,17 @@ const props = defineProps({
   error: { type: String, default: '' },
 })
 
+const planPeriods = computed(() => {
+  const base = currentBuddhistYear()
+  const start = base - ((base - 1) % 5)
+  const periods = []
+  for (let i = -3; i <= 3; i++) {
+    const y = start + i * 5
+    periods.push({ start: y, end: y + 4, label: 'แผนพัฒนาท้องถิ่น (พ.ศ. ' + y + '–' + (y + 4) + ')' })
+  }
+  return periods
+})
+
 const emit = defineEmits(['close', 'submit'])
 
 const form = reactive({
@@ -23,6 +34,7 @@ const form = reactive({
   strategyId: '',
   objective: '',
   planYear: props.defaultYear,
+  planEndYear: props.defaultYear,
 })
 
 const submitted = ref(false)
@@ -46,17 +58,6 @@ const errors = reactive({
 })
 
 // แจ้งเมื่อยังไม่มีข้อมูลหลักให้เลือก (ต้องไปเพิ่มที่หน้าหมู่บ้าน/ข้อมูลพื้นฐานก่อน)
-const planPeriods = computed(() => {
-  const base = currentBuddhistYear()
-  const start = base - ((base - 1) % 5)
-  const periods = []
-  for (let i = -3; i <= 3; i++) {
-    const y = start + i * 5
-    periods.push({ start: y, end: y + 4, label: 'แผนพัฒนาท้องถิ่น (พ.ศ. ' + y + '–' + (y + 4) + ')' })
-  }
-  return periods
-})
-
 const missingPrerequisites = computed(() => {
   const missing = []
   if (!props.villages.length) missing.push('หมู่บ้าน')
