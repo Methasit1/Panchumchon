@@ -67,7 +67,7 @@ const budgetYearOptions = computed(() => {
 const planYearOptions = computed(() => {
   const base = currentBuddhistYear()
   const years = []
-  for (let i = -2; i <= 7; i++) years.push(base + i)
+  for (let i = -15; i <= 15; i++) years.push(base + i)
   return years
 })
 
