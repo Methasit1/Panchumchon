@@ -34,19 +34,12 @@ const form = reactive({
   strategyId: '',
   objective: '',
   planYear: props.defaultYear,
-  planEndYear: props.defaultYear,
+  planEndYear: props.defaultYear + 4,
 })
 
 const submitted = ref(false)
 
-watch(planPeriods, (periods) => {
-  if (!periods.length) return
-  const def = periods.find((pp) => pp.start <= props.defaultYear && props.defaultYear <= pp.end) || periods[Math.floor(periods.length / 2)]
-  if (def) {
-    form.planYear = def.start
-    form.planEndYear = def.end
-  }
-}, { immediate: true })
+
 
 const errors = reactive({
   villageId: '',
