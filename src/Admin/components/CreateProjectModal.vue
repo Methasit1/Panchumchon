@@ -80,8 +80,8 @@ function validate() {
 }
 
 function onPlanPeriodChange() {
-  const pp = planPeriods.value.find((x) => x.start === Number(form.planYear))
-  if (pp) form.planEndYear = pp.end
+  const y = Number(form.planYear)
+  if (y >= 2400 && y <= 2700) form.planEndYear = y + 4
 }
 
 function submit() {
@@ -278,21 +278,27 @@ function submit() {
               <label for="project-year" class="block text-[13px] font-medium text-[#181C1B]">
                 ช่วงปีแผน (พ.ศ.) <span class="text-[#B91C1C]">*</span>
               </label>
-              <div class="relative mt-1">
-                <select
+              <div class="mt-1 flex items-center gap-2">
+                <input
                   id="project-year"
-                  v-model="form.planYear"
-                  @change="onPlanPeriodChange"
-                  class="h-11 w-full appearance-none rounded-[8px] border bg-white pl-3 pr-8 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
+                  v-model.number="form.planYear"
+                  @input="onPlanPeriodChange"
+                  type="number"
+                  min="2400"
+                  max="2700"
+                  placeholder="เริ่ม"
+                  class="h-11 w-full rounded-[8px] border bg-white px-3 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
                   :class="submitted && errors.planYear ? 'border-[#B91C1C]' : 'border-[#BFC9C3]'"
-                >
-                  <option v-for="pp in planPeriods" :key="pp.start" :value="pp.start">
-                    {{ pp.label }}
-                  </option>
-                </select>
-                <AdminIcon
-                  name="chevron-down"
-                  class="pointer-events-none absolute right-3 top-[13px] h-4 w-4 text-[#505F76]"
+                />
+                <span class="text-[12px] text-[#505F76]">ถึง</span>
+                <input
+                  v-model.number="form.planEndYear"
+                  type="number"
+                  min="2400"
+                  max="2700"
+                  placeholder="สิ้นสุด"
+                  class="h-11 w-full rounded-[8px] border bg-white px-3 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
+                  :class="submitted && errors.planYear ? 'border-[#B91C1C]' : 'border-[#BFC9C3]'"
                 />
               </div>
               <p class="mt-[4px] text-[10px] leading-[15px] text-[#707974]">
