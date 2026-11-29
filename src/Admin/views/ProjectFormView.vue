@@ -58,9 +58,11 @@ const fundingSources = ref([])
 const docTypes = ref([])
 
 const budgetYearOptions = computed(() => {
-  const base = currentBuddhistYear()
+  const start = Number(coreForm.planYear) || currentBuddhistYear()
+  const end = Number(coreForm.planEndYear) || start
   const years = []
-  for (let i = -10; i <= 10; i++) years.push(base + i)
+  for (let y = Math.min(start, end); y <= Math.max(start, end); y++) years.push(y)
+  if (!years.length) years.push(start)
   return years
 })
 
@@ -194,16 +196,6 @@ function isEditing(section) {
 
 // GPS paste input
 const gpsInput = ref('')
-watch(
-  () => [locationForm.latitude, locationForm.longitude],
-  ([lat, lng]) => {
-    if (lat !== '' && lng !== '') {
-      gpsInput.value = `${lat}, ${lng}`
-    }
-  },
-  { immediate: true },
-)
-
 import { parseGpsInput } from '@/shared/utils/gps'
 
 const agencyDropdownOpen = ref(false)
@@ -213,6 +205,7 @@ function applyGps() {
   if (latitude !== null && longitude !== null) {
     locationForm.latitude = latitude
     locationForm.longitude = longitude
+    gpsInput.value = `${latitude}, ${longitude}`
   }
 }
 
@@ -768,7 +761,7 @@ const statusLabel = computed(() => project.value?.status ?? '')
             <label class="block text-[13px] font-medium text-[#181C1B]">
               ปีที่อนุมัติงบประมาณ <span class="text-[#B91C1C]">*</span>
             </label>
-            <div class="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+            <div class="mt-1 flex flex-col gap-1">
               <label
                 v-for="y in budgetYearOptions"
                 :key="y"
