@@ -61,7 +61,7 @@ const kpiCards = computed(() => {
       label: 'งบประมาณรวม',
       value: formatNumber(totalBudget),
       unit: 'บาท',
-      hint: `(ปีที่อนุมัติ ${selectedYear.value})`,
+      hint: selectedYear.value ? `(ปีที่อนุมัติ ${selectedYear.value})` : '(ทุกปี)',
       accent: true,
     },
   ]
@@ -149,6 +149,7 @@ watch([villageId, status, search], () => {
           v-model.number="selectedYear"
           class="h-9 appearance-none rounded-[8px] border border-[#BFC9C3] bg-white pl-3 pr-8 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
         >
+          <option :value="0">ทั้งหมด (ทุกปี)</option>
           <option v-for="year in years" :key="year" :value="year">ปีที่อนุมัติ {{ year }}</option>
         </select>
         <AdminIcon
@@ -200,7 +201,7 @@ watch([villageId, status, search], () => {
       <header class="flex items-center gap-2 px-4 py-3">
         <AdminIcon name="table" class="h-4 w-4 text-[#1D5C48]" />
         <h2 class="text-[15px] font-semibold leading-[20px]">
-          ทะเบียนโครงการโครงสร้างพื้นฐาน ประจำปีที่อนุมัติ {{ selectedYear }}
+          ทะเบียนโครงการโครงสร้างพื้นฐาน{{ selectedYear ? ' ประจำปีที่อนุมัติ ' + selectedYear : ' (ทุกปี)' }}
         </h2>
       </header>
 
