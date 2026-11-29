@@ -1,7 +1,8 @@
 <script setup>
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { STRUCTURE_STATUS_OPTIONS } from '@/shared/constants/project'
 import { villageLabel } from '@/shared/utils/village'
+import { currentBuddhistYear } from '@/shared/utils/buddhistYear'
 import AdminIcon from './icons/AdminIcon.vue'
 
 const props = defineProps({
@@ -26,6 +27,15 @@ const form = reactive({
 
 const submitted = ref(false)
 
+watch(planPeriods, (periods) => {
+  if (!periods.length) return
+  const def = periods.find((pp) => pp.start <= props.defaultYear && props.defaultYear <= pp.end) || periods[Math.floor(periods.length / 2)]
+  if (def) {
+    form.planYear = def.start
+    form.planEndYear = def.end
+  }
+}, { immediate: true })
+
 const errors = reactive({
   villageId: '',
   name: '',
@@ -36,6 +46,17 @@ const errors = reactive({
 })
 
 // แจ้งเมื่อยังไม่มีข้อมูลหลักให้เลือก (ต้องไปเพิ่มที่หน้าหมู่บ้าน/ข้อมูลพื้นฐานก่อน)
+const planPeriods = computed(() => {
+  const base = currentBuddhistYear()
+  const start = base - ((base - 1) % 5)
+  const periods = []
+  for (let i = -3; i <= 3; i++) {
+    const y = start + i * 5
+    periods.push({ start: y, end: y + 4, label: 'แผนพัฒนาท้องถิ่น (พ.ศ. ' + y + '–' + (y + 4) + ')' })
+  }
+  return periods
+})
+
 const missingPrerequisites = computed(() => {
   const missing = []
   if (!props.villages.length) missing.push('หมู่บ้าน')
@@ -57,6 +78,11 @@ function validate() {
   return !Object.values(errors).some(Boolean)
 }
 
+function onPlanPeriodChange() {
+  const pp = planPeriods.value.find((x) => x.start === Number(form.planYear))
+  if (pp) form.planEndYear = pp.end
+}
+
 function submit() {
   submitted.value = true
   if (!validate()) return
@@ -68,6 +94,7 @@ function submit() {
     strategyId: Number(form.strategyId),
     objective: form.objective,
     planYear: Number(form.planYear),
+    planEndYear: Number(form.planEndYear),
   })
 }
 </script>
@@ -248,17 +275,25 @@ function submit() {
             <!-- ปีแผน -->
             <div>
               <label for="project-year" class="block text-[13px] font-medium text-[#181C1B]">
-                ปีแผน (พ.ศ.) <span class="text-[#B91C1C]">*</span>
+                ช่วงปีแผน (พ.ศ.) <span class="text-[#B91C1C]">*</span>
               </label>
-              <input
-                id="project-year"
-                v-model="form.planYear"
-                type="number"
-                min="2400"
-                max="2700"
-                class="mt-1 h-11 w-full rounded-[8px] border bg-white px-3 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
-                :class="submitted && errors.planYear ? 'border-[#B91C1C]' : 'border-[#BFC9C3]'"
-              />
+              <div class="relative mt-1">
+                <select
+                  id="project-year"
+                  v-model="form.planYear"
+                  @change="onPlanPeriodChange"
+                  class="h-11 w-full appearance-none rounded-[8px] border bg-white pl-3 pr-8 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
+                  :class="submitted && errors.planYear ? 'border-[#B91C1C]' : 'border-[#BFC9C3]'"
+                >
+                  <option v-for="pp in planPeriods" :key="pp.start" :value="pp.start">
+                    {{ pp.label }}
+                  </option>
+                </select>
+                <AdminIcon
+                  name="chevron-down"
+                  class="pointer-events-none absolute right-3 top-[13px] h-4 w-4 text-[#505F76]"
+                />
+              </div>
               <p class="mt-[4px] text-[10px] leading-[15px] text-[#707974]">
                 ค่าเริ่มต้นคือปีปัจจุบัน (BR-27)
               </p>
