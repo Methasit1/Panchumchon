@@ -313,6 +313,16 @@ export async function getAttachmentSignedUrl(filePath, expiresIn = 3600) {
   return data?.signedUrl ?? ''
 }
 
+export async function fetchPlanYears() {
+  const { data, error } = await supabase
+    .from('project')
+    .select('plan_year')
+    .eq('is_deleted', false)
+
+  if (error) throw error
+  return [...new Set((data ?? []).map((r) => r.plan_year))].sort((a, b) => b - a)
+}
+
 export async function fetchManageProjects(year) {
   const { data, error } = await supabase
     .from('project')
