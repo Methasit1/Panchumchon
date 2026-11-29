@@ -87,9 +87,9 @@ export async function fetchDashboardData(year) {
   if (villageResult.error) throw villageResult.error
 
   const all = (projectResult.data ?? []).map(normalizeProject)
-  const filtered = year
-    ? all.filter((p) => (p.budgetYears ?? []).includes(Number(year)))
-    : all
+  const filtered = (year === null || year === undefined || year === 0 || year === '')
+    ? all
+    : all.filter((p) => (p.budgetYears ?? []).includes(Number(year)) || (p.budgetYears ?? []).length === 0 && Number(p.planYear) === Number(year))
 
   return {
     projects: filtered,

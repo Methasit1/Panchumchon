@@ -330,6 +330,7 @@ function goToForm(project) {
             v-model.number="selectedYear"
             class="h-9 appearance-none rounded-[8px] border border-[#BFC9C3] bg-white pl-3 pr-8 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
           >
+            <option :value="0">ทั้งหมด (ทุกปี)</option>
             <option v-for="y in years" :key="y" :value="y">ปีแผน {{ y }}</option>
           </select>
           <AdminIcon
@@ -405,7 +406,7 @@ function goToForm(project) {
 
       <EmptyState
         v-else-if="projects.length === 0"
-        :title="`ยังไม่มีโครงการในแผนปี ${selectedYear}`"
+        :title="selectedYear ? `ยังไม่มีโครงการในแผนปี ${selectedYear}` : 'ยังไม่มีโครงการในระบบ'"
         description="เริ่มสร้างการ์ดโครงการเพื่อให้ประชาชนติดตามความคืบหน้าได้ทันที"
       >
         <button

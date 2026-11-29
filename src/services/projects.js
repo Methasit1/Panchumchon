@@ -324,13 +324,17 @@ export async function fetchPlanYears() {
 }
 
 export async function fetchManageProjects(year) {
-  const { data, error } = await supabase
+  let query = supabase
     .from('project')
     .select(MANAGE_SELECT)
-    .eq('plan_year', year)
     .eq('is_deleted', false) // BR-17
     .order('created_at', { ascending: true })
 
+  if (year !== null && year !== undefined && year !== 0 && year !== '') {
+    query = query.eq('plan_year', Number(year))
+  }
+
+  const { data, error } = await query
   if (error) throw error
   return (data ?? []).map(normalizeProject)
 }
