@@ -629,27 +629,23 @@ const statusLabel = computed(() => project.value?.status ?? '')
               ช่วงปีแผน (พ.ศ.) <span class="text-[#B91C1C]">*</span>
             </label>
             <div class="mt-1 flex items-center gap-2">
-              <div class="relative w-full">
-                <select
-                  v-model="coreForm.planYear"
-                  :disabled="isLocked || (readonly && editingSection !== activeTab)"
-                  class="h-11 w-full appearance-none rounded-[8px] border border-[#BFC9C3] bg-white pl-3 pr-8 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
-                >
-                  <option v-for="y in planYearOptions" :key="y" :value="y">{{ y }}</option>
-                </select>
-                <AdminIcon name="chevron-down" class="pointer-events-none absolute right-3 top-[13px] h-4 w-4 text-[#505F76]" />
-              </div>
+              <input
+                v-model.number="coreForm.planYear"
+                type="number"
+                min="2400"
+                max="2700"
+                :disabled="isLocked || (readonly && editingSection !== activeTab)"
+                class="h-11 w-full rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
+              />
               <span class="text-[12px] text-[#505F76]">ถึง</span>
-              <div class="relative w-full">
-                <select
-                  v-model="coreForm.planEndYear"
-                  :disabled="isLocked || (readonly && editingSection !== activeTab)"
-                  class="h-11 w-full appearance-none rounded-[8px] border border-[#BFC9C3] bg-white pl-3 pr-8 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
-                >
-                  <option v-for="y in planYearOptions" :key="y" :value="y">{{ y }}</option>
-                </select>
-                <AdminIcon name="chevron-down" class="pointer-events-none absolute right-3 top-[13px] h-4 w-4 text-[#505F76]" />
-              </div>
+              <input
+                v-model.number="coreForm.planEndYear"
+                type="number"
+                min="2400"
+                max="2700"
+                :disabled="isLocked || (readonly && editingSection !== activeTab)"
+                class="h-11 w-full rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
+              />
             </div>
           </div>
 
