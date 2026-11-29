@@ -224,6 +224,7 @@ async function loadLookups() {
       fetchVillageOptions(),
       fetchInfraTypeOptions(),
       fetchAgencyOptions(),
+      fetchStrategyOptions(),
       fetchFundingSourceOptions(),
       fetchDocTypeOptions(),
     ])
@@ -234,6 +235,7 @@ async function loadLookups() {
     fundingSources.value = fundingList
     docTypes.value = docTypeList
   } catch (err) {
+    console.error('loadLookups error:', err)
     error.value = err.message
   }
 }
