@@ -306,6 +306,11 @@ function showSaveMessage(message, isError = false) {
   }, 4000)
 }
 
+function onPlanRangeChange() {
+  const y = Number(coreForm.planYear)
+  if (y >= 2400 && y <= 2700) coreForm.planEndYear = y + 4
+}
+
 async function saveCore() {
   if (isReadOnly.value) return
   saving.value = true
@@ -631,6 +636,7 @@ const statusLabel = computed(() => project.value?.status ?? '')
             <div class="mt-1 flex items-center gap-2">
               <input
                 v-model.number="coreForm.planYear"
+                @input="onPlanRangeChange"
                 type="number"
                 min="2400"
                 max="2700"
