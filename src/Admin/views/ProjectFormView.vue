@@ -964,8 +964,8 @@ const statusLabel = computed(() => project.value?.status ?? '')
                 class="h-11 w-full appearance-none rounded-[8px] border border-[#BFC9C3] bg-white pl-3 pr-8 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
               >
                 <option value="">เลือกหน่วยงานหลัก</option>
-                <option v-for="agency in agencies" :key="agency.agency_id" :value="agency.agency_id">
-                  {{ agency.agency_name }} ({{ agency.agency_type === 'OPTH' ? 'อปท.' : 'ภายนอก' }})
+                <option v-for="agency in agencies.filter(a => a.agency_type === 'OPTH')" :key="agency.agency_id" :value="agency.agency_id">
+                  {{ agency.agency_name }}
                 </option>
               </select>
               <AdminIcon name="chevron-down" class="pointer-events-none absolute right-3 top-[13px] h-4 w-4 text-[#505F76]" />
@@ -976,18 +976,17 @@ const statusLabel = computed(() => project.value?.status ?? '')
             <label class="block text-[13px] font-medium text-[#181C1B]">
               หน่วยงานผู้รับผิดชอบรอง (SECONDARY)
             </label>
-            <div class="mt-1 flex flex-wrap gap-2">
+            <div class="mt-1 flex flex-wrap gap-3">
               <label
-                v-for="agency in agencies"
+                v-for="agency in agencies.filter(a => a.agency_type === 'EXTERNAL')"
                 :key="agency.agency_id"
-                class="inline-flex items-center gap-1.5 rounded-[8px] border border-[#BFC9C3] bg-white px-3 py-2 text-[12px] text-[#181C1B]"
-                :class="String(agency.agency_id) === String(planForm.mainAgencyId) ? 'opacity-40 cursor-not-allowed' : ''"
+                class="inline-flex items-center gap-1.5 text-[12px] text-[#181C1B]"
               >
                 <input
                   type="checkbox"
                   :value="agency.agency_id"
                   v-model="planForm.agencyIds"
-                  :disabled="isLocked || (readonly && editingSection !== activeTab) || String(agency.agency_id) === String(planForm.mainAgencyId)"
+                  :disabled="isLocked || (readonly && editingSection !== activeTab)"
                   class="h-4 w-4 rounded border-[#BFC9C3] text-[#1D5C48] focus:ring-[#1D5C48]/20"
                 />
                 <span>{{ agency.agency_name }}</span>

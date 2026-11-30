@@ -8,7 +8,6 @@ const MANAGE_SELECT = `
   objective,
   structure_status,
   progress_status,
-  progress_percent,
   plan_year,
   plan_end_year,
   strategy_id,
@@ -39,7 +38,7 @@ function normalizeProject(row) {
     objective: row.objective,
     structureStatus: row.structure_status,
     status: row.progress_status,
-    progress: row.progress_percent ?? 0,
+    progress: 0,
     planYear: row.plan_year,
     planEndYear: row.plan_end_year ?? row.plan_year,
     strategyId: row.strategy_id ?? null,
@@ -95,7 +94,6 @@ const PROJECT_DETAIL_SELECT = `
   objective,
   structure_status,
   progress_status,
-  progress_percent,
   plan_year,
   plan_end_year,
   strategy_id,
@@ -490,12 +488,9 @@ export function getStartBlockers(project) {
   ) {
     blockers.push('วันที่คาดว่าจะสิ้นสุดต้องไม่น้อยกว่าวันที่เริ่ม')
   }
-  if (!agencyIds?.length) {
+  const totalAgencies = (agencyIds ?? []).length || (project.agencies ?? []).length
+  if (!totalAgencies) {
     blockers.push('ต้องมีหน่วยงานผู้รับผิดชอบอย่างน้อย 1 หน่วยงาน')
-  }
-  const hasMain = (agencies ?? []).some((a) => a.role === 'MAIN')
-  if (agencyIds?.length && !hasMain) {
-    blockers.push('ต้องกำหนดหน่วยงานหลัก (MAIN) อย่างน้อย 1 หน่วยงาน')
   }
   if (!attachmentCount) {
     blockers.push('ต้องแนบเอกสารประกอบอย่างน้อย 1 ไฟล์')
