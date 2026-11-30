@@ -1000,13 +1000,10 @@ const statusLabel = computed(() => project.value?.status ?? '')
             </button>
           </div>
 
-          <EmptyState v-if="!(project.attachments?.length) && !stagedFiles.length" title="ยังไม่มีเอกสารแนบ" description="อัปโหลดไฟล์อย่างน้อย 1 ไฟล์ก่อนเริ่มดำเนินการ" />
 
           <div v-if="!isLocked && (readonly ? isEditing('plan') : true)" class="mt-4 space-y-4">
             <!-- 1. เอกสารประกอบ (บังคับ) -->
             <div class="rounded-[10px] border border-[#BFC9C3]/70 bg-[#F1F4F2]/40 p-4">
-              <h3 class="text-[13px] font-semibold text-[#181C1B]">เอกสารประกอบ <span class="text-[#B91C1C]">*</span></h3>
-              <p class="mt-1 text-[10px] text-[#707974]">แนบไฟล์อย่างน้อย 1 ไฟล์ (BR-11)</p>
               <div
                 v-if="showInput.doc"
                 class="mt-2 flex flex-col items-center justify-center rounded-[8px] border-2 border-dashed border-[#BFC9C3] bg-white px-4 py-4 text-[12px] text-[#505F76]"
@@ -1061,7 +1058,7 @@ const statusLabel = computed(() => project.value?.status ?? '')
                     <button
                       v-if="!isLocked && (readonly ? isEditing('plan') : true)"
                       type="button"
-                      class="shrink-0 rounded-[6px] border border-red-200 bg-red-50 px-2 py-1 text-[11px] text-red-700 transition hover:bg-red-100 disabled:opacity-50"
+                      class="shrink-0 min-w-[56px] rounded-[6px] border border-red-200 bg-red-50 px-3 py-1.5 text-[11px] text-red-700 transition hover:bg-red-100 disabled:opacity-50 text-center"
                       :disabled="attachmentDeleting"
                       @click="deleteAttachment(att)"
                     >
@@ -1130,7 +1127,7 @@ const statusLabel = computed(() => project.value?.status ?? '')
                     <button
                       v-if="!isLocked && (readonly ? isEditing('plan') : true)"
                       type="button"
-                      class="shrink-0 rounded-[6px] border border-red-200 bg-red-50 px-2 py-1 text-[11px] text-red-700 transition hover:bg-red-100 disabled:opacity-50"
+                      class="shrink-0 min-w-[56px] rounded-[6px] border border-red-200 bg-red-50 px-3 py-1.5 text-[11px] text-red-700 transition hover:bg-red-100 disabled:opacity-50 text-center"
                       :disabled="attachmentDeleting"
                       @click="deleteAttachment(att)"
                     >
@@ -1198,7 +1195,7 @@ const statusLabel = computed(() => project.value?.status ?? '')
                     <button
                       v-if="!isLocked && (readonly ? isEditing('plan') : true)"
                       type="button"
-                      class="shrink-0 rounded-[6px] border border-red-200 bg-red-50 px-2 py-1 text-[11px] text-red-700 transition hover:bg-red-100 disabled:opacity-50"
+                      class="shrink-0 min-w-[56px] rounded-[6px] border border-red-200 bg-red-50 px-3 py-1.5 text-[11px] text-red-700 transition hover:bg-red-100 disabled:opacity-50 text-center"
                       :disabled="attachmentDeleting"
                       @click="deleteAttachment(att)"
                     >
