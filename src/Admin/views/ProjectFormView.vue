@@ -165,23 +165,31 @@ const previewName = ref('')
 const previewLoading = ref(false)
 
 function previewStaged(file) {
-  try {
-    const url = URL.createObjectURL(file)
-    const w = window.open(url, '_blank', 'noopener,noreferrer')
-    if (!w) {
-      // popup blocked -> fallback to link click
-      const a = document.createElement('a')
-      a.href = url
-      a.target = '_blank'
-      a.rel = 'noopener noreferrer'
-      document.body.appendChild(a)
-      a.click()
-      document.body.removeChild(a)
-    }
-    setTimeout(() => URL.revokeObjectURL(url), 60000)
-  } catch (e) {
-    alert('ไม่สามารถดูตัวอย่างไฟล์นี้ได้: ' + (e?.message || e))
+  if (!file) {
+    alert('ไม่พบไฟล์')
+    return
   }
+  let url = ''
+  try {
+    url = URL.createObjectURL(file)
+  } catch (e) {
+    alert('ไม่สามารถสร้างตัวอย่างได้: ' + (e?.message || e))
+    return
+  }
+  try {
+    const a = document.createElement('a')
+    a.href = url
+    a.target = '_blank'
+    a.rel = 'noopener noreferrer'
+    a.download = ''
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+  } catch (e) {
+    alert('ไม่สามารถเปิดตัวอย่างได้: ' + (e?.message || e))
+  }
+  // revoke after 2 minutes (give browser time to load)
+  setTimeout(() => { try { URL.revokeObjectURL(url) } catch (e) {} }, 120000)
 }
 
 function previewAttachment(attachment) {
