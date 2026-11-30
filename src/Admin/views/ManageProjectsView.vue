@@ -81,7 +81,7 @@ const filteredProjects = computed(() => {
     if (status.value && project.status !== status.value) return false
 
     if (keyword) {
-      const haystack = [project.name, project.villageName, project.code]
+      const haystack = [project.name, project.villageName]
         .filter(Boolean)
         .join(' ')
         .toLowerCase()

@@ -5,7 +5,6 @@ import { supabase } from './supabase'
 // หมายเหตุ: RLS เปิดให้เฉพาะแอดมินอ่านตารางงบประมาณ (ท้าย supabase_policies.sql)
 const PROJECT_SELECT = `
   project_id,
-  project_code,
   project_name,
   objective,
   progress_status,
@@ -29,7 +28,7 @@ function normalizeProject(row) {
 
   return {
     id: row.project_id,
-    code: row.project_code,
+    code: '',
     name: row.project_name,
     objective: row.objective,
     status: row.progress_status,
