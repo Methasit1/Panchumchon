@@ -47,6 +47,7 @@ const saveMessage = ref('')
 const saveError = ref('')
 const toast = ref('')
 const toastType = ref('success')
+const previewModal = ref(null)
 let toastTimer = null
 let saveTimer = null
 
@@ -179,38 +180,19 @@ function previewStaged(file) {
     alert('ไม่สามารถสร้างตัวอย่างได้: ' + (e?.message || e))
     return
   }
-  // Try window.open first (works for most file types)
-  let opened = false
-  try {
-    const w = window.open(url, '_blank', 'noopener,noreferrer')
-    if (w) opened = true
-  } catch (e) {}
-  // Fallback: create <a> and click
-  if (!opened) {
-    try {
-      const a = document.createElement('a')
-      a.href = url
-      a.target = '_blank'
-      a.rel = 'noopener noreferrer'
-      document.body.appendChild(a)
-      a.click()
-      document.body.removeChild(a)
-      opened = true
-    } catch (e) {
-      alert('ไม่สามารถเปิดตัวอย่างได้: ' + (e?.message || e))
-    }
+  previewModal.value = { url, name: file.name, type: file.type || '' }
+}
+
+function closePreviewModal() {
+  if (previewModal.value?.url?.startsWith('blob:')) {
+    try { URL.revokeObjectURL(previewModal.value.url) } catch (e) {}
   }
-  // If still not opened, inform user
-  if (!opened) {
-    alert('เบราว์เซอร์บล็อกการเปิดไฟล์ — ลองคลิกขวาที่ชื่อไฟล์ → "บันทึกเป็น" หรือใช้ปุ่มดาวน์โหลด')
-  }
-  // revoke after 5 minutes (give browser time to load)
-  setTimeout(() => { try { URL.revokeObjectURL(url) } catch (e) {} }, 300000)
+  previewModal.value = null
 }
 
 function previewAttachment(attachment) {
   if (attachment.previewUrl) {
-    window.open(attachment.previewUrl, '_blank', 'noopener,noreferrer')
+    previewModal.value = { url: attachment.previewUrl, name: attachment.fileName, type: '' }
   } else {
     openPreview(attachment)
   }
@@ -1481,6 +1463,50 @@ const statusLabel = computed(() => project.value?.status ?? '')
         {{ toast }}
       </div>
     </transition>
+
+    <!-- Preview Modal -->
+    <div
+      v-if="previewModal"
+      class="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4"
+      @click.self="closePreviewModal"
+    >
+      <div class="relative flex max-h-[90vh] w-full max-w-[900px] flex-col rounded-[12px] bg-white shadow-[0_16px_40px_rgba(15,23,42,0.3)]">
+        <header class="flex items-center justify-between gap-3 border-b border-[#E3E8E5] px-4 py-3">
+          <h3 class="truncate text-[14px] font-semibold text-[#181C1B]">{{ previewModal.name }}</h3>
+          <div class="flex items-center gap-2">
+            <a
+              :href="previewModal.url"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="rounded-[6px] border border-[#BFC9C3] bg-white px-3 py-1.5 text-[12px] text-[#181C1B] transition hover:bg-[#F1F4F2]"
+            >
+              เปิดในแท็บใหม่
+            </a>
+            <button
+              type="button"
+              class="flex h-8 w-8 items-center justify-center rounded-[6px] text-[#505F76] transition hover:bg-[#F1F4F2]"
+              @click="closePreviewModal"
+            >
+              ✕
+            </button>
+          </div>
+        </header>
+        <div class="min-h-[60vh] flex-1 overflow-auto bg-[#F1F4F2] flex items-center justify-center">
+          <img
+            v-if="/image\//.test(previewModal.type)"
+            :src="previewModal.url"
+            :alt="previewModal.name"
+            class="max-h-[80vh] max-w-full object-contain"
+          />
+          <iframe
+            v-else
+            :src="previewModal.url"
+            class="h-[80vh] w-full border-0"
+          />
+        </div>
+      </div>
+    </div>
+
   </section>
 </template>
 
