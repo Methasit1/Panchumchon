@@ -1064,17 +1064,8 @@ const statusLabel = computed(() => project.value?.status ?? '')
           <div class="flex items-start justify-between gap-3">
             <div>
             </div>
-            <button
-              v-if="!isLocked && readonly && !isEditing('plan')"
-              type="button"
-              class="flex h-8 w-8 items-center justify-center rounded-[7px] border border-[#BFC9C3] bg-white text-[#505F76] transition hover:bg-[#F1F4F2]"
-              aria-label="แก้ไข"
-              @click="startEdit('plan')"
-            >
-              <AdminIcon name="edit" class="h-4 w-4" />
-            </button>
+            
           </div>
-
 
           <div v-if="!isLocked && (readonly ? isEditing('plan') : true)" class="mt-4 space-y-4">
             <!-- 1. เอกสารประกอบ (บังคับ) -->
@@ -1334,7 +1325,6 @@ const statusLabel = computed(() => project.value?.status ?? '')
                 class="mt-1 h-11 w-full rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
               />
             </div>
-
 
           </div>
 
