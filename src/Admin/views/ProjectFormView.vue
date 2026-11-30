@@ -1038,8 +1038,10 @@ const statusLabel = computed(() => project.value?.status ?? '')
                   class="flex items-center justify-between gap-2 rounded-[6px] bg-[#F1F4F2] px-3 py-1.5 text-[12px] text-[#181C1B]"
                 >
                   <span class="truncate text-[#707974]">{{ sf.file.name }}</span>
-                  <button type="button" class="shrink-0 rounded-[6px] border border-[#BFC9C3] bg-white px-2 py-1 text-[11px] text-[#181C1B] transition hover:bg-[#F1F4F2]" @click="previewStaged(sf.file)">ดูตัวอย่าง</button>
-                  <button type="button" class="shrink-0 text-[11px] text-red-700 hover:underline" @click="removeStagedFile(stagedFiles.indexOf(sf))">ลบ</button>
+                  <div class="flex shrink-0 gap-1">
+                    <button type="button" class="shrink-0 rounded-[6px] border border-[#BFC9C3] bg-white px-2 py-1 text-[11px] text-[#181C1B] transition hover:bg-[#F1F4F2]" @click="previewStaged(sf.file)">ดูตัวอย่าง</button>
+                    <button type="button" class="shrink-0 text-[11px] text-red-700 hover:underline" @click="removeStagedFile(stagedFiles.indexOf(sf))">ลบ</button>
+                  </div>
                 </li>
                 <li
                   v-for="att in (project.attachments || []).filter(a => !/ก่อนทำ|หลังทำ/.test(a.docTypeName))"
@@ -1047,23 +1049,25 @@ const statusLabel = computed(() => project.value?.status ?? '')
                   class="flex items-center justify-between gap-2 rounded-[6px] bg-white px-3 py-1.5 text-[12px] text-[#181C1B]"
                 >
                   <span class="truncate text-[#181C1B]">{{ att.fileName }}</span>
-                  <button
-                    v-if="att.previewUrl"
-                    type="button"
-                    class="shrink-0 rounded-[6px] border border-[#BFC9C3] bg-white px-2 py-1 text-[11px] text-[#181C1B] transition hover:bg-[#F1F4F2]"
-                    @click="previewAttachment(att)"
-                  >
-                    ดูตัวอย่าง
-                  </button>
-                  <button
-                    v-if="!isLocked && (readonly ? isEditing('plan') : true)"
-                    type="button"
-                    class="shrink-0 rounded-[6px] border border-red-200 bg-red-50 px-2 py-1 text-[11px] text-red-700 transition hover:bg-red-100 disabled:opacity-50"
-                    :disabled="attachmentDeleting"
-                    @click="deleteAttachment(att)"
-                  >
-                    ลบ
-                  </button>
+                  <div class="flex shrink-0 gap-1">
+                    <button
+                      v-if="att.previewUrl"
+                      type="button"
+                      class="shrink-0 rounded-[6px] border border-[#BFC9C3] bg-white px-2 py-1 text-[11px] text-[#181C1B] transition hover:bg-[#F1F4F2]"
+                      @click="previewAttachment(att)"
+                    >
+                      ดูตัวอย่าง
+                    </button>
+                    <button
+                      v-if="!isLocked && (readonly ? isEditing('plan') : true)"
+                      type="button"
+                      class="shrink-0 rounded-[6px] border border-red-200 bg-red-50 px-2 py-1 text-[11px] text-red-700 transition hover:bg-red-100 disabled:opacity-50"
+                      :disabled="attachmentDeleting"
+                      @click="deleteAttachment(att)"
+                    >
+                      ลบ
+                    </button>
+                  </div>
                 </li>
               </ul>
               <p v-if="attachmentError" class="mt-2 text-[11px] text-red-700">{{ attachmentError }}</p>
@@ -1103,8 +1107,10 @@ const statusLabel = computed(() => project.value?.status ?? '')
                   class="flex items-center justify-between gap-2 rounded-[6px] bg-[#F1F4F2] px-3 py-1.5 text-[12px] text-[#181C1B]"
                 >
                   <span class="truncate text-[#707974]">{{ sf.file.name }}</span>
-                  <button type="button" class="shrink-0 rounded-[6px] border border-[#BFC9C3] bg-white px-2 py-1 text-[11px] text-[#181C1B] transition hover:bg-[#F1F4F2]" @click="previewStaged(sf.file)">ดูตัวอย่าง</button>
-                  <button type="button" class="shrink-0 text-[11px] text-red-700 hover:underline" @click="removeStagedFile(stagedFiles.indexOf(sf))">ลบ</button>
+                  <div class="flex shrink-0 gap-1">
+                    <button type="button" class="shrink-0 rounded-[6px] border border-[#BFC9C3] bg-white px-2 py-1 text-[11px] text-[#181C1B] transition hover:bg-[#F1F4F2]" @click="previewStaged(sf.file)">ดูตัวอย่าง</button>
+                    <button type="button" class="shrink-0 text-[11px] text-red-700 hover:underline" @click="removeStagedFile(stagedFiles.indexOf(sf))">ลบ</button>
+                  </div>
                 </li>
                 <li
                   v-for="att in (project.attachments || []).filter(a => /ก่อนทำ/.test(a.docTypeName))"
@@ -1112,23 +1118,25 @@ const statusLabel = computed(() => project.value?.status ?? '')
                   class="flex items-center justify-between gap-2 rounded-[6px] bg-white px-3 py-1.5 text-[12px] text-[#181C1B]"
                 >
                   <span class="truncate text-[#181C1B]">{{ att.fileName }}</span>
-                  <button
-                    v-if="att.previewUrl"
-                    type="button"
-                    class="shrink-0 rounded-[6px] border border-[#BFC9C3] bg-white px-2 py-1 text-[11px] text-[#181C1B] transition hover:bg-[#F1F4F2]"
-                    @click="previewAttachment(att)"
-                  >
-                    ดูตัวอย่าง
-                  </button>
-                  <button
-                    v-if="!isLocked && (readonly ? isEditing('plan') : true)"
-                    type="button"
-                    class="shrink-0 rounded-[6px] border border-red-200 bg-red-50 px-2 py-1 text-[11px] text-red-700 transition hover:bg-red-100 disabled:opacity-50"
-                    :disabled="attachmentDeleting"
-                    @click="deleteAttachment(att)"
-                  >
-                    ลบ
-                  </button>
+                  <div class="flex shrink-0 gap-1">
+                    <button
+                      v-if="att.previewUrl"
+                      type="button"
+                      class="shrink-0 rounded-[6px] border border-[#BFC9C3] bg-white px-2 py-1 text-[11px] text-[#181C1B] transition hover:bg-[#F1F4F2]"
+                      @click="previewAttachment(att)"
+                    >
+                      ดูตัวอย่าง
+                    </button>
+                    <button
+                      v-if="!isLocked && (readonly ? isEditing('plan') : true)"
+                      type="button"
+                      class="shrink-0 rounded-[6px] border border-red-200 bg-red-50 px-2 py-1 text-[11px] text-red-700 transition hover:bg-red-100 disabled:opacity-50"
+                      :disabled="attachmentDeleting"
+                      @click="deleteAttachment(att)"
+                    >
+                      ลบ
+                    </button>
+                  </div>
                 </li>
               </ul>
             </div>
@@ -1167,8 +1175,10 @@ const statusLabel = computed(() => project.value?.status ?? '')
                   class="flex items-center justify-between gap-2 rounded-[6px] bg-[#F1F4F2] px-3 py-1.5 text-[12px] text-[#181C1B]"
                 >
                   <span class="truncate text-[#707974]">{{ sf.file.name }}</span>
-                  <button type="button" class="shrink-0 rounded-[6px] border border-[#BFC9C3] bg-white px-2 py-1 text-[11px] text-[#181C1B] transition hover:bg-[#F1F4F2]" @click="previewStaged(sf.file)">ดูตัวอย่าง</button>
-                  <button type="button" class="shrink-0 text-[11px] text-red-700 hover:underline" @click="removeStagedFile(stagedFiles.indexOf(sf))">ลบ</button>
+                  <div class="flex shrink-0 gap-1">
+                    <button type="button" class="shrink-0 rounded-[6px] border border-[#BFC9C3] bg-white px-2 py-1 text-[11px] text-[#181C1B] transition hover:bg-[#F1F4F2]" @click="previewStaged(sf.file)">ดูตัวอย่าง</button>
+                    <button type="button" class="shrink-0 text-[11px] text-red-700 hover:underline" @click="removeStagedFile(stagedFiles.indexOf(sf))">ลบ</button>
+                  </div>
                 </li>
                 <li
                   v-for="att in (project.attachments || []).filter(a => /หลังทำ/.test(a.docTypeName))"
@@ -1176,23 +1186,25 @@ const statusLabel = computed(() => project.value?.status ?? '')
                   class="flex items-center justify-between gap-2 rounded-[6px] bg-white px-3 py-1.5 text-[12px] text-[#181C1B]"
                 >
                   <span class="truncate text-[#181C1B]">{{ att.fileName }}</span>
-                  <button
-                    v-if="att.previewUrl"
-                    type="button"
-                    class="shrink-0 rounded-[6px] border border-[#BFC9C3] bg-white px-2 py-1 text-[11px] text-[#181C1B] transition hover:bg-[#F1F4F2]"
-                    @click="previewAttachment(att)"
-                  >
-                    ดูตัวอย่าง
-                  </button>
-                  <button
-                    v-if="!isLocked && (readonly ? isEditing('plan') : true)"
-                    type="button"
-                    class="shrink-0 rounded-[6px] border border-red-200 bg-red-50 px-2 py-1 text-[11px] text-red-700 transition hover:bg-red-100 disabled:opacity-50"
-                    :disabled="attachmentDeleting"
-                    @click="deleteAttachment(att)"
-                  >
-                    ลบ
-                  </button>
+                  <div class="flex shrink-0 gap-1">
+                    <button
+                      v-if="att.previewUrl"
+                      type="button"
+                      class="shrink-0 rounded-[6px] border border-[#BFC9C3] bg-white px-2 py-1 text-[11px] text-[#181C1B] transition hover:bg-[#F1F4F2]"
+                      @click="previewAttachment(att)"
+                    >
+                      ดูตัวอย่าง
+                    </button>
+                    <button
+                      v-if="!isLocked && (readonly ? isEditing('plan') : true)"
+                      type="button"
+                      class="shrink-0 rounded-[6px] border border-red-200 bg-red-50 px-2 py-1 text-[11px] text-red-700 transition hover:bg-red-100 disabled:opacity-50"
+                      :disabled="attachmentDeleting"
+                      @click="deleteAttachment(att)"
+                    >
+                      ลบ
+                    </button>
+                  </div>
                 </li>
               </ul>
             </div>
