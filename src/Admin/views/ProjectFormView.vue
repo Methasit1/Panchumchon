@@ -9,9 +9,7 @@ import { villageLabel } from '@/shared/utils/village'
 import {
   addProjectNote,
   fetchProject,
-  getStartBlockers,
   setProjectAgencies,
-  startProject,
   createProject,
   updateProjectCore,
   upsertProjectLocationBudget,
@@ -48,6 +46,7 @@ const saveError = ref('')
 const toast = ref('')
 const toastType = ref('success')
 const previewModal = ref(null)
+const isCreateFlow = ref(isCreateMode.value)
 let toastTimer = null
 let saveTimer = null
 
@@ -249,8 +248,6 @@ function applyGps() {
   }
 }
 
-const blockers = computed(() => (project.value ? getStartBlockers(project.value) : []))
-
 async function loadLookups() {
   try {
     const [villageList, infraTypeList, agencyList, strategyList, fundingList, docTypeList] = await Promise.all([
@@ -399,6 +396,7 @@ async function saveCore() {
       })
       // navigate to edit mode
       router.replace('/admin/projects/' + created.project_id)
+      isCreateFlow.value = true
       await loadLookups()
       await loadProject()
       showSaveMessage('สร้างการ์ดโครงการเรียบร้อยแล้ว — ไปยังแท็บ 2')
@@ -458,20 +456,6 @@ async function saveLocation() {
   }
 }
 
-async function handleStartFromForm() {
-  if (!project.value || isLocked.value) return
-  saving.value = true
-  try {
-    await startProject(projectId.value)
-    await loadProject()
-    showSaveMessage('เริ่มดำเนินการโครงการเรียบร้อยแล้ว')
-  } catch (err) {
-    showSaveMessage(err.message, true)
-  } finally {
-    saving.value = false
-  }
-}
-
 async function savePlan() {
   if (isReadOnly.value) return
 
@@ -517,7 +501,12 @@ async function savePlan() {
     await setProjectAgencies(projectId.value, agencyList)
     await loadProject()
     editingSection.value = null
-    showSaveMessage('บันทึกแผนการดำเนินงานเรียบร้อยแล้ว')
+    if (isCreateFlow.value) {
+      isCreateFlow.value = false
+      router.push('/admin/projects?created=1')
+    } else {
+      showSaveMessage('บันทึกแผนการดำเนินงานเรียบร้อยแล้ว')
+    }
   } catch (err) {
     showSaveMessage(err.message, true)
   } finally {
@@ -532,13 +521,14 @@ function toggleAgency(id) {
 }
 
 async function submitNote() {
-  if (isReadOnly.value || !noteForm.content.trim()) return
+  if (isLocked.value || !noteForm.content.trim()) return
   noteSaving.value = true
   noteError.value = ''
   try {
     await addProjectNote(projectId.value, noteForm.content)
     noteForm.content = ''
     await loadProject()
+    showSaveMessage('เพิ่มหมายเหตุเรียบร้อยแล้ว')
   } catch (err) {
     noteError.value = err.message
   } finally {
@@ -1377,7 +1367,7 @@ const statusLabel = computed(() => project.value?.status ?? '')
             </p>
           </div>
 
-          <div class="mt-4 flex flex-wrap items-center justify-between gap-2">
+          <div class="mt-4 flex flex-wrap items-center justify-end gap-2">
             <button
               type="button"
               class="h-9 rounded-[8px] bg-[#1D5C48] px-5 text-[12px] font-medium text-white transition hover:bg-[#174C3B] disabled:cursor-not-allowed disabled:opacity-60"
@@ -1385,15 +1375,6 @@ const statusLabel = computed(() => project.value?.status ?? '')
               @click="savePlan"
             >
               {{ saving ? 'กำลังบันทึก…' : 'บันทึกแท็บ 3 (แผน/หน่วยงาน)' }}
-            </button>
-            <button
-              v-if="!isCreateMode && project.status === 'PENDING_APPROVAL'"
-              type="button"
-              class="h-9 rounded-[8px] bg-[#1D5C48] px-5 text-[12px] font-medium text-white transition hover:bg-[#174C3B] disabled:cursor-not-allowed disabled:opacity-60"
-              :disabled="saving || isLocked || blockers.length > 0"
-              @click="handleStartFromForm"
-            >
-              เริ่มดำเนินการ
             </button>
             <button
               v-if="isEditing('plan')"

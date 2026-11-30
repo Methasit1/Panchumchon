@@ -145,6 +145,12 @@ async function loadProjects(sy = startYear.value, ey = endYear.value) {
 
 onMounted(async () => {
   if (route.query.create === '1') createOpen.value = true
+  if (route.query.created === '1') {
+    showNotice('สร้างโครงการเสร็จเรียบร้อยแล้ว')
+    const query = { ...route.query }
+    delete query.created
+    router.replace({ query })
+  }
 
   try {
     const [villageList, infraTypeList, strategyList, planYears] = await Promise.all([
