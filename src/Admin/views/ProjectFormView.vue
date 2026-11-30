@@ -376,6 +376,21 @@ async function handleStartFromForm() {
 
 async function savePlan() {
   if (isReadOnly.value) return
+
+  const errors = []
+  if (!planForm.plannedStart) errors.push('ต้องระบุวันที่คาดว่าจะเริ่ม')
+  if (!planForm.plannedEnd) errors.push('ต้องระบุวันที่คาดว่าจะสิ้นสุด')
+  if (planForm.plannedStart && planForm.plannedEnd && planForm.plannedEnd < planForm.plannedStart) {
+    errors.push('วันที่คาดว่าจะสิ้นสุดต้องไม่น้อยกว่าวันที่เริ่ม')
+  }
+  const hasAgency = planForm.agencyIds.length > 0 || !!planForm.mainAgencyId
+  if (!hasAgency) errors.push('ต้องมีหน่วยงานผู้รับผิดชอบอย่างน้อย 1 หน่วยงาน')
+
+  if (errors.length) {
+    showSaveMessage(errors.join(' / '), true)
+    return
+  }
+
   saving.value = true
   try {
     await upsertProjectPlan(projectId.value, {
