@@ -23,5 +23,15 @@ export function parseGpsInput(value) {
     }
   }
 
+  // Fallback: ดึงคู่ lat,lng ที่เป็นทศนิยมจากข้อความ (รองรับ URL รูปแบบต่างๆ)
+  const generic = text.match(/(-?\d+\.\d+)\s*[, ]\s*(-?\d+\.\d+)/)
+  if (generic) {
+    const lat = Number(generic[1])
+    const lng = Number(generic[2])
+    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+      return { latitude: lat, longitude: lng }
+    }
+  }
+
   return { latitude: null, longitude: null }
 }

@@ -2,6 +2,9 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { villageLabel } from '@/shared/utils/village'
+import { MASTER_KINDS, MASTER_ORDER } from '@/shared/constants/masterData'
+import { fetchMasterCounts } from '@/services/masterData'
+import { RouterLink } from 'vue-router'
 import {
   createVillage,
   fetchVillagesWithCounts,
@@ -15,6 +18,7 @@ const route = useRoute()
 const router = useRouter()
 
 const villages = ref([])
+const counts = ref({})
 const loading = ref(true)
 const error = ref('')
 
@@ -37,7 +41,12 @@ function showNotice(message) {
 async function loadVillages() {
   error.value = ''
   try {
-    villages.value = await fetchVillagesWithCounts()
+    const [villageList, countMap] = await Promise.all([
+      fetchVillagesWithCounts(),
+      fetchMasterCounts(),
+    ])
+    villages.value = villageList
+    counts.value = countMap ?? {}
   } catch (err) {
     error.value = err.message
     villages.value = []
@@ -45,6 +54,8 @@ async function loadVillages() {
     loading.value = false
   }
 }
+
+const summaryItems = MASTER_ORDER.map((key) => MASTER_KINDS[key])
 
 onMounted(async () => {
   if (route.query.create === '1') openCreate()
@@ -159,6 +170,24 @@ async function handleSubmit(payload) {
         ลองอีกครั้ง
       </button>
     </p>
+
+    <div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <RouterLink
+        v-for="item in summaryItems"
+        :key="item.key"
+        :to="item.path"
+        :aria-current="item.key === 'village' ? 'page' : undefined"
+        :class="[
+          'flex items-center justify-between gap-3 rounded-[10px] border bg-white px-5 py-[14px] text-[14px] leading-none transition',
+          item.key === 'village'
+            ? 'border-[#1D5C48] font-medium text-[#181C1B] shadow-[0_0_0_1px_rgba(29,92,72,0.15)]'
+            : 'border-[#BFC9C3]/70 text-[#181C1B] hover:border-[#9AA5A0]',
+        ]"
+      >
+        <span>{{ item.summaryLabel }}</span>
+        <span class="text-[16px] font-semibold">{{ counts[item.key] ?? 0 }}</span>
+      </RouterLink>
+    </div>
 
     <div class="mt-3 space-y-3">
       <template v-if="loading">

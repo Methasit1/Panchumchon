@@ -1,15 +1,28 @@
 <script setup>
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { STRUCTURE_STATUS_OPTIONS } from '@/shared/constants/project'
 import { villageLabel } from '@/shared/utils/village'
+import { currentBuddhistYear } from '@/shared/utils/buddhistYear'
 import AdminIcon from './icons/AdminIcon.vue'
 
 const props = defineProps({
   villages: { type: Array, default: () => [] },
   infraTypes: { type: Array, default: () => [] },
+  strategies: { type: Array, default: () => [] },
   defaultYear: { type: Number, required: true },
   submitting: { type: Boolean, default: false },
   error: { type: String, default: '' },
+})
+
+const planPeriods = computed(() => {
+  const base = currentBuddhistYear()
+  const start = base - ((base - 1) % 5)
+  const periods = []
+  for (let i = -3; i <= 3; i++) {
+    const y = start + i * 5
+    periods.push({ start: y, end: y + 4, label: 'แผนพัฒนาท้องถิ่น (พ.ศ. ' + y + '–' + (y + 4) + ')' })
+  }
+  return periods
 })
 
 const emit = defineEmits(['close', 'submit'])
@@ -18,18 +31,21 @@ const form = reactive({
   villageId: '',
   name: '',
   infraTypeId: '',
-  structureStatus: '',
+  strategyId: '',
   objective: '',
   planYear: props.defaultYear,
+  planEndYear: props.defaultYear + 4,
 })
 
 const submitted = ref(false)
+
+
 
 const errors = reactive({
   villageId: '',
   name: '',
   infraTypeId: '',
-  structureStatus: '',
+  strategyId: '',
   objective: '',
   planYear: '',
 })
@@ -47,13 +63,18 @@ function validate() {
   errors.villageId = form.villageId ? '' : 'กรุณาเลือกหมู่บ้าน'
   errors.name = form.name.trim() ? '' : 'กรุณากรอกชื่อโครงการ'
   errors.infraTypeId = form.infraTypeId ? '' : 'กรุณาเลือกประเภทโครงสร้างพื้นฐาน'
-  errors.structureStatus = form.structureStatus ? '' : 'กรุณาเลือกสถานะปัจจุบันของสิ่งก่อสร้าง'
+  errors.strategyId = form.strategyId ? '' : 'กรุณาเลือกประเภทยุทธศาสตร์'
   errors.objective = form.objective.trim() ? '' : 'กรุณากรอกวัตถุประสงค์'
   errors.planYear = /^\d{4}$/.test(String(form.planYear))
     ? ''
     : 'กรุณากรอกปีแผนเป็น พ.ศ. 4 หลัก'
 
   return !Object.values(errors).some(Boolean)
+}
+
+function onPlanPeriodChange() {
+  const y = Number(form.planYear)
+  if (y >= 2400 && y <= 2700) form.planEndYear = y + 4
 }
 
 function submit() {
@@ -64,9 +85,10 @@ function submit() {
     villageId: Number(form.villageId),
     name: form.name,
     infraTypeId: Number(form.infraTypeId),
-    structureStatus: form.structureStatus,
+    strategyId: Number(form.strategyId),
     objective: form.objective,
     planYear: Number(form.planYear),
+    planEndYear: Number(form.planEndYear),
   })
 }
 </script>
@@ -95,11 +117,11 @@ function submit() {
                 class="inline-flex items-center gap-[5px] rounded-full border border-[#BFC9C3]/70 bg-[#F1F4F2] px-2 py-[3px] text-[10px] leading-none text-[#505F76]"
               >
                 <span class="h-[5px] w-[5px] rounded-full bg-[#9AA5A0]" />
-                ถูกเพิ่มในแผนล่าสุด: รออนุมัติแผนงาน
+                ถูกเพิ่มในแผนล่าสุด: รอดำเนินการ
               </span>
             </div>
             <p class="mt-[3px] text-[11px] leading-[16px] text-[#505F76]">
-              กรอกข้อมูลขั้นต้นเพื่อเผยแพร่สู่กระบวนการตัดสินใจภาคประชาชน
+              กรอกข้อมูลขั้นต้นเพื่อเผยแพร่แก่ประชาชน
             </p>
           </div>
 
@@ -116,6 +138,26 @@ function submit() {
 
         <form class="flex min-h-0 flex-1 flex-col" @submit.prevent="submit">
           <div class="min-h-0 flex-1 overflow-y-auto px-6 pb-2 pt-2 space-y-3">
+
+            <!-- ชื่อโครงการ -->
+            <div>
+              <label for="project-name" class="block text-[13px] font-medium text-[#181C1B]">
+                ชื่อโครงการ <span class="text-[#B91C1C]">*</span>
+              </label>
+              <input
+                id="project-name"
+                v-model="form.name"
+                type="text"
+                maxlength="200"
+                placeholder="เช่น ติดตั้งไฟส่องสว่างซอย 2 หรือ ก่อสร้างฝายชะลอน้ำ"
+                class="mt-1 h-11 w-full rounded-[8px] border bg-white px-3 text-[13px] text-[#181C1B] outline-none placeholder:text-[#707974] focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
+                :class="submitted && errors.name ? 'border-[#B91C1C]' : 'border-[#BFC9C3]'"
+              />
+              <p v-if="submitted && errors.name" class="mt-1 text-[11px] text-[#B91C1C]">
+                {{ errors.name }}
+              </p>
+            </div>
+
             <!-- หมู่บ้าน -->
             <div>
               <label for="project-village" class="block text-[13px] font-medium text-[#181C1B]">
@@ -147,48 +189,7 @@ function submit() {
               </p>
             </div>
 
-            <!-- ปีแผน -->
-            <div>
-              <label for="project-year" class="block text-[13px] font-medium text-[#181C1B]">
-                ปีแผน (พ.ศ.) <span class="text-[#B91C1C]">*</span>
-              </label>
-              <input
-                id="project-year"
-                v-model="form.planYear"
-                type="number"
-                min="2400"
-                max="2700"
-                class="mt-1 h-11 w-full rounded-[8px] border bg-white px-3 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
-                :class="submitted && errors.planYear ? 'border-[#B91C1C]' : 'border-[#BFC9C3]'"
-              />
-              <p class="mt-[4px] text-[10px] leading-[15px] text-[#707974]">
-                ค่าเริ่มต้นคือปีปัจจุบัน (BR-27)
-              </p>
-              <p v-if="submitted && errors.planYear" class="mt-1 text-[11px] text-[#B91C1C]">
-                {{ errors.planYear }}
-              </p>
-            </div>
-
-            <!-- ชื่อโครงการ -->
-            <div>
-              <label for="project-name" class="block text-[13px] font-medium text-[#181C1B]">
-                ชื่อโครงการ <span class="text-[#B91C1C]">*</span>
-              </label>
-              <input
-                id="project-name"
-                v-model="form.name"
-                type="text"
-                maxlength="200"
-                placeholder="เช่น ติดตั้งไฟส่องสว่างซอย 2 หรือ ก่อสร้างฝายชะลอน้ำ"
-                class="mt-1 h-11 w-full rounded-[8px] border bg-white px-3 text-[13px] text-[#181C1B] outline-none placeholder:text-[#707974] focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
-                :class="submitted && errors.name ? 'border-[#B91C1C]' : 'border-[#BFC9C3]'"
-              />
-              <p v-if="submitted && errors.name" class="mt-1 text-[11px] text-[#B91C1C]">
-                {{ errors.name }}
-              </p>
-            </div>
-
-            <!-- ประเภท -->
+            <!-- ประเภทโครงสร้างพื้นฐาน -->
             <div>
               <label for="project-type" class="block text-[13px] font-medium text-[#181C1B]">
                 ประเภทโครงสร้างพื้นฐาน <span class="text-[#B91C1C]">*</span>
@@ -215,21 +216,21 @@ function submit() {
               </p>
             </div>
 
-            <!-- สถานะสิ่งก่อสร้าง -->
+            <!-- ประเภทยุทธศาสตร์ -->
             <div>
-              <label for="project-structure-status" class="block text-[13px] font-medium text-[#181C1B]">
-                สถานะปัจจุบันของสิ่งก่อสร้าง <span class="text-[#B91C1C]">*</span>
+              <label for="project-strategy" class="block text-[13px] font-medium text-[#181C1B]">
+                ประเภทยุทธศาสตร์ <span class="text-[#B91C1C]">*</span>
               </label>
               <div class="relative mt-1">
                 <select
-                  id="project-structure-status"
-                  v-model="form.structureStatus"
+                  id="project-strategy"
+                  v-model="form.strategyId"
                   class="h-11 w-full appearance-none rounded-[8px] border bg-white pl-3 pr-8 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
-                  :class="submitted && errors.structureStatus ? 'border-[#B91C1C]' : 'border-[#BFC9C3]'"
+                  :class="submitted && errors.strategyId ? 'border-[#B91C1C]' : 'border-[#BFC9C3]'"
                 >
-                  <option value="">เลือกสถานะของสิ่งก่อสร้าง</option>
-                  <option v-for="option in STRUCTURE_STATUS_OPTIONS" :key="option" :value="option">
-                    {{ option }}
+                  <option value="">เลือกยุทธศาสตร์</option>
+                  <option v-for="s in strategies" :key="s.strategy_id" :value="s.strategy_id">
+                    {{ s.strategy_name }}
                   </option>
                 </select>
                 <AdminIcon
@@ -237,8 +238,8 @@ function submit() {
                   class="pointer-events-none absolute right-3 top-[13px] h-4 w-4 text-[#505F76]"
                 />
               </div>
-              <p v-if="submitted && errors.structureStatus" class="mt-1 text-[11px] text-[#B91C1C]">
-                {{ errors.structureStatus }}
+              <p v-if="submitted && errors.strategyId" class="mt-1 text-[11px] text-[#B91C1C]">
+                {{ errors.strategyId }}
               </p>
             </div>
 
@@ -265,7 +266,43 @@ function submit() {
               </p>
             </div>
 
-            <p
+            <!-- ปีแผน -->
+            <div>
+              <label for="project-year" class="block text-[13px] font-medium text-[#181C1B]">
+                ช่วงปีแผน (พ.ศ.) <span class="text-[#B91C1C]">*</span>
+              </label>
+              <div class="mt-1 flex items-center gap-2">
+                <input
+                  id="project-year"
+                  v-model.number="form.planYear"
+                  @input="onPlanPeriodChange"
+                  type="number"
+                  min="2400"
+                  max="2700"
+                  placeholder="เริ่ม"
+                  class="h-11 w-full rounded-[8px] border bg-white px-3 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
+                  :class="submitted && errors.planYear ? 'border-[#B91C1C]' : 'border-[#BFC9C3]'"
+                />
+                <span class="text-[12px] text-[#505F76]">ถึง</span>
+                <input
+                  v-model.number="form.planEndYear"
+                  type="number"
+                  min="2400"
+                  max="2700"
+                  placeholder="สิ้นสุด"
+                  class="h-11 w-full rounded-[8px] border bg-white px-3 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
+                  :class="submitted && errors.planYear ? 'border-[#B91C1C]' : 'border-[#BFC9C3]'"
+                />
+              </div>
+              <p class="mt-[4px] text-[10px] leading-[15px] text-[#707974]">
+                ค่าเริ่มต้นคือปีปัจจุบัน (BR-27)
+              </p>
+              <p v-if="submitted && errors.planYear" class="mt-1 text-[11px] text-[#B91C1C]">
+                {{ errors.planYear }}
+              </p>
+            </div>
+
+<p
               v-if="error"
               role="alert"
               class="mt-3 rounded-[7px] bg-red-50 px-3 py-2 text-[11px] text-red-700"

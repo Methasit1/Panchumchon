@@ -9,11 +9,12 @@ import {
   completeProject,
   createProject,
   fetchManageProjects,
+  fetchPlanYears,
   getStartBlockers,
   softDeleteProject,
   startProject,
 } from '@/services/projects'
-import { fetchInfraTypeOptions, fetchVillageOptions } from '@/services/lookups'
+import { fetchInfraTypeOptions, fetchStrategyOptions, fetchVillageOptions } from '@/services/lookups'
 import AdminIcon from '@/Admin/components/icons/AdminIcon.vue'
 import CancelProjectDialog from '@/Admin/components/CancelProjectDialog.vue'
 import ConfirmDialog from '@/Admin/components/ConfirmDialog.vue'
@@ -29,9 +30,14 @@ const router = useRouter()
 
 const year = currentBuddhistYear()
 
+const years = ref([year])
+const startYear = ref(0)
+const endYear = ref(0)
+
 const projects = ref([])
 const villages = ref([])
 const infraTypes = ref([])
+const strategies = ref([])
 const loading = ref(true)
 const error = ref('')
 
@@ -75,7 +81,7 @@ const filteredProjects = computed(() => {
     if (status.value && project.status !== status.value) return false
 
     if (keyword) {
-      const haystack = [project.name, project.villageName, project.code]
+      const haystack = [project.name, project.villageName]
         .filter(Boolean)
         .join(' ')
         .toLowerCase()
@@ -107,6 +113,8 @@ watch([villageId, status, search], () => {
   page.value = 1
 })
 
+
+
 watch(
   () => route.query.create,
   (value) => {
@@ -123,10 +131,10 @@ function showNotice(message) {
   }, 4000)
 }
 
-async function loadProjects() {
+async function loadProjects(sy = startYear.value, ey = endYear.value) {
   error.value = ''
   try {
-    projects.value = await fetchManageProjects(year)
+    projects.value = await fetchManageProjects(sy, ey)
   } catch (err) {
     error.value = err.message
     projects.value = []
@@ -137,14 +145,26 @@ async function loadProjects() {
 
 onMounted(async () => {
   if (route.query.create === '1') createOpen.value = true
+  if (route.query.created === '1') {
+    showNotice('สร้างโครงการเสร็จเรียบร้อยแล้ว')
+    const query = { ...route.query }
+    delete query.created
+    router.replace({ query })
+  }
 
   try {
-    const [villageList, infraTypeList] = await Promise.all([
+    const [villageList, infraTypeList, strategyList, planYears] = await Promise.all([
       fetchVillageOptions(),
       fetchInfraTypeOptions(),
+      fetchStrategyOptions(),
+      fetchPlanYears(),
     ])
     villages.value = villageList
     infraTypes.value = infraTypeList
+    strategies.value = strategyList
+    if (planYears.length) {
+      years.value = planYears
+    }
   } catch (err) {
     error.value = err.message
   }
@@ -176,15 +196,15 @@ async function handleCreate(payload) {
   creating.value = true
   createError.value = ''
   try {
-    await createProject(payload)
-    await loadProjects()
-    showNotice('สร้างการ์ดโครงการเรียบร้อยแล้ว — เผยแพร่ในสถานะรออนุมัติแผนงาน')
+    const created = await createProject(payload)
     createOpen.value = false
     if (route.query.create) {
       const query = { ...route.query }
       delete query.create
       router.replace({ query })
     }
+    // ไปหน้าฟอร์ม 3 แท็บเพื่อกรอกข้อมูล
+    router.push('/admin/projects/' + created.project_id)
   } catch (err) {
     createError.value = err.message
   } finally {
@@ -305,14 +325,17 @@ function goToForm(project) {
         </p>
       </div>
 
-      <button
-        type="button"
-        class="flex h-9 items-center gap-2 rounded-[8px] bg-[#1D5C48] px-4 text-[13px] font-medium text-white transition hover:bg-[#174C3B] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5C48]/30"
-        @click="openCreate"
-      >
-        <AdminIcon name="plus" class="h-4 w-4" />
-        สร้างโครงการใหม่
-      </button>
+      <div class="flex items-center gap-2">
+
+        <button
+          type="button"
+          class="flex h-9 items-center gap-2 rounded-[8px] bg-[#1D5C48] px-4 text-[13px] font-medium text-white transition hover:bg-[#174C3B] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5C48]/30"
+          @click="router.push('/admin/projects/new')"
+        >
+          <AdminIcon name="plus" class="h-4 w-4" />
+          สร้างโครงการใหม่
+        </button>
+      </div>
     </div>
 
     <p
@@ -372,13 +395,13 @@ function goToForm(project) {
 
       <EmptyState
         v-else-if="projects.length === 0"
-        :title="`ยังไม่มีโครงการในแผนปี ${year}`"
+        :title="'ยังไม่มีโครงการในระบบ'"
         description="เริ่มสร้างการ์ดโครงการเพื่อให้ประชาชนติดตามความคืบหน้าได้ทันที"
       >
         <button
           type="button"
           class="flex h-9 items-center gap-2 rounded-[8px] bg-[#1D5C48] px-4 text-[12px] font-medium text-white transition hover:bg-[#174C3B]"
-          @click="openCreate"
+          @click="router.push('/admin/projects/new')"
         >
           <AdminIcon name="plus" class="h-4 w-4" />
           สร้างโครงการใหม่
@@ -406,6 +429,7 @@ function goToForm(project) {
       v-if="createOpen"
       :villages="villages"
       :infra-types="infraTypes"
+      :strategies="strategies"
       :default-year="year"
       :submitting="creating"
       :error="createError"

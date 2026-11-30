@@ -18,6 +18,7 @@ const isEdit = Boolean(props.option)
 const form = reactive({
   name: props.option?.name ?? '',
   isActive: props.option?.isActive ?? true,
+  agencyType: props.option?.agencyType ?? 'EXTERNAL',
 })
 
 const submitted = ref(false)
@@ -28,7 +29,7 @@ function submit() {
   nameError.value = form.name.trim() ? '' : 'กรุณากรอกชื่อตัวเลือก'
   if (nameError.value) return
 
-  emit('submit', { name: form.name.trim(), isActive: form.isActive })
+  emit('submit', { name: form.name.trim(), isActive: form.isActive, agencyType: form.agencyType })
 }
 </script>
 
@@ -93,6 +94,22 @@ function submit() {
             <p v-else class="mt-[5px] text-[10px] leading-[15px] text-[#707974]">
               ชื่อต้องไม่ซ้ำกับตัวเลือกที่มีอยู่แล้ว
             </p>
+          </div>
+
+          <div v-if="kind.key === 'agency'" class="mt-4">
+            <label class="block text-[13px] font-medium text-[#181C1B]">
+              ประเภทหน่วยงาน <span class="text-[#B91C1C]">*</span>
+            </label>
+            <div class="relative mt-1">
+              <select
+                v-model="form.agencyType"
+                class="h-11 w-full appearance-none rounded-[8px] border border-[#BFC9C3] bg-white pl-3 pr-8 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
+              >
+                <option value="OPTH">อปท.</option>
+                <option value="EXTERNAL">หน่วยงานภายนอก</option>
+              </select>
+              <AdminIcon name="chevron-down" class="pointer-events-none absolute right-3 top-[13px] h-4 w-4 text-[#505F76]" />
+            </div>
           </div>
 
           <div

@@ -27,7 +27,7 @@ const canCancel = computed(
     props.project.status === PROJECT_STATUS.IN_PROGRESS,
 )
 
-// BR-18: ลบได้เฉพาะโครงการที่ยังรออนุมัติ
+// BR-18: ลบได้เฉพาะโครงการที่ยังรอดำเนินการ
 const canDelete = computed(() => props.project.status === PROJECT_STATUS.PENDING_APPROVAL)
 
 const isLate = computed(
@@ -51,7 +51,11 @@ function run(action) {
   <article class="rounded-[14px] border border-[#BFC9C3]/70 bg-white px-5 py-4">
     <div class="flex flex-wrap items-start justify-between gap-2">
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] leading-[18px]">
-        <span class="flex items-center gap-[5px] font-medium text-[#181C1B]">
+        <span v-if="project.code" class="flex items-center gap-[5px] font-medium text-[#181C1B]">
+          {{ project.code }}
+        </span>
+        <span class="text-[#BFC9C3]" aria-hidden="true">•</span>
+        <span class="flex items-center gap-[5px] text-[#505F76]">
           <AdminIcon name="pin" class="h-[13px] w-[13px] text-[#505F76]" />
           {{ villageLabel(project.villageName) }} หมู่ {{ project.mooNo }}
         </span>
@@ -60,8 +64,10 @@ function run(action) {
           <AdminIcon name="layers" class="h-[13px] w-[13px]" />
           ประเภท: {{ project.typeName || '—' }}
         </span>
-        <span v-if="project.code" class="text-[#BFC9C3]" aria-hidden="true">•</span>
-        <span v-if="project.code" class="text-[#707974]">{{ project.code }}</span>
+        <span v-if="project.strategyName" class="text-[#BFC9C3]" aria-hidden="true">•</span>
+        <span v-if="project.strategyName" class="text-[#505F76]">
+          ยุทธศาสตร์: {{ project.strategyName }}
+        </span>
       </div>
 
       <div class="flex flex-wrap items-center gap-1.5">

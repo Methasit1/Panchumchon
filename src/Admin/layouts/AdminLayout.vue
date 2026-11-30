@@ -38,7 +38,7 @@ watch(
           <AdminIcon name="menu" class="h-5 w-5" />
         </button>
         <img :src="logo" alt="" class="h-[29px] w-[29px]" />
-        <span class="text-[14px] leading-none text-[#181C1B]">ระบบติดตามโครงการ</span>
+        <span class="text-[14px] leading-none text-[#181C1B]">แผนชุมชนเทศบาลตำบลเชียงม่วน</span>
       </div>
 
       <div class="flex items-center gap-2">

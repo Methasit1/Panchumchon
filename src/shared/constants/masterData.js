@@ -1,5 +1,14 @@
 // ข้อมูลพื้นฐาน (Dropdown) ที่ใช้ในฟอร์มโครงการ — F10
 export const MASTER_KINDS = Object.freeze({
+  village: {
+    key: 'village',
+    path: '/admin/villages',
+    pageTitle: 'หมู่บ้าน',
+    summaryLabel: 'หมู่บ้าน',
+    fieldLabel: 'ชื่อหมู่บ้าน',
+    placeholder: 'เช่น บ้านหลวง',
+    emptyLabel: 'ยังไม่มีหมู่บ้าน',
+  },
   infra: {
     key: 'infra',
     path: '/admin/master-data/infra-types',
@@ -15,7 +24,7 @@ export const MASTER_KINDS = Object.freeze({
     pageTitle: 'หน่วยงานผู้รับผิดชอบ',
     summaryLabel: 'หน่วยงานผู้รับผิดชอบ',
     fieldLabel: 'ชื่อหน่วยงานผู้รับผิดชอบ',
-    placeholder: 'เช่น กองช่าง อบต.แม่แรม',
+    placeholder: 'เช่น กองช่าง',
     emptyLabel: 'ยังไม่มีหน่วยงานผู้รับผิดชอบ',
   },
   funding: {
@@ -27,10 +36,19 @@ export const MASTER_KINDS = Object.freeze({
     placeholder: 'เช่น งบประมาณองค์การบริหารส่วนตำบล',
     emptyLabel: 'ยังไม่มีแหล่งเงิน',
   },
+  strategy: {
+    key: 'strategy',
+    path: '/admin/master-data/strategies',
+    pageTitle: 'ยุทธศาสตร์',
+    summaryLabel: 'ยุทธศาสตร์',
+    fieldLabel: 'ชื่อยุทธศาสตร์',
+    placeholder: 'เช่น พัฒนาโครงสร้างพื้นฐาน',
+    emptyLabel: 'ยังไม่มียุทธศาสตร์',
+  },
 })
 
 // ลำดับการแสดงผลบนหน้า (ตรงกับเมนู sidebar)
-export const MASTER_ORDER = Object.freeze(['infra', 'agency', 'funding'])
+export const MASTER_ORDER = Object.freeze(['village', 'infra', 'agency', 'funding', 'strategy'])
 
 export const MASTER_SUBTITLE =
   'ตัวเลือกที่ใช้ในรายการเลือกตอนกรอกโครงการ สำหรับเจ้าหน้าที่ท้องถิ่นและผู้นำชุมชน'
