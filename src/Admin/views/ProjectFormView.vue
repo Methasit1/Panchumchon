@@ -984,10 +984,6 @@ const statusLabel = computed(() => project.value?.status ?? '')
         <div class="rounded-[14px] border border-[#BFC9C3]/70 bg-white p-5">
           <div class="flex items-start justify-between gap-3">
             <div>
-              <h2 class="text-[16px] font-semibold leading-[22px] text-[#181C1B]">เอกสารประกอบ</h2>
-              <p class="mt-1 text-[11px] leading-[17px] text-[#505F76]">
-                แนบไฟล์อย่างน้อย 1 ไฟล์ (BR-11) — ประเภทเอกสารเลือกจากรายการ
-              </p>
             </div>
             <button
               v-if="!isLocked && readonly && !isEditing('plan')"
@@ -1004,6 +1000,7 @@ const statusLabel = computed(() => project.value?.status ?? '')
           <div v-if="!isLocked && (readonly ? isEditing('plan') : true)" class="mt-4 space-y-4">
             <!-- 1. เอกสารประกอบ (บังคับ) -->
             <div class="rounded-[10px] border border-[#BFC9C3]/70 bg-[#F1F4F2]/40 p-4">
+              <h3 class="text-[13px] font-semibold text-[#181C1B]">เอกสารประกอบ <span class="text-[#B91C1C]">*</span></h3>
               <div
                 v-if="showInput.doc"
                 class="mt-2 flex flex-col items-center justify-center rounded-[8px] border-2 border-dashed border-[#BFC9C3] bg-white px-4 py-4 text-[12px] text-[#505F76]"
