@@ -697,11 +697,6 @@ const statusLabel = computed(() => project.value?.status ?? '')
             <template v-if="!isCreateMode">
               {{ project?.code ?? '' }} · {{ project ? villageLabel(project.villageName) + ' หมู่ ' + project.mooNo : '' }}{{ project?.typeName ? ' · ประเภท: ' + project.typeName : '' }}{{ project?.strategyName ? ' · ยุทธศาสตร์: ' + project.strategyName : '' }}
             </template>
-
-<style scoped>
-.toast-enter-active, .toast-leave-active { transition: opacity 0.3s, transform 0.3s; }
-.toast-enter-from, .toast-leave-to { opacity: 0; transform: translateY(10px); }
-</style>
           </p>
         </div>
       </div>
@@ -1475,3 +1470,8 @@ const statusLabel = computed(() => project.value?.status ?? '')
     </transition>
   </section>
 </template>
+
+<style scoped>
+.toast-enter-active, .toast-leave-active { transition: opacity 0.3s, transform 0.3s; }
+.toast-enter-from, .toast-leave-to { opacity: 0; transform: translateY(10px); }
+</style>
