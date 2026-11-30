@@ -3,7 +3,6 @@ import { supabase } from './supabase'
 
 const MANAGE_SELECT = `
   project_id,
-  project_code,
   project_name,
   objective,
   structure_status,
@@ -33,7 +32,7 @@ function normalizeProject(row) {
 
   return {
     id: row.project_id,
-    code: row.project_code,
+    code: '',
     name: row.project_name,
     objective: row.objective,
     structureStatus: row.structure_status,
@@ -89,7 +88,6 @@ function computeDelayed(status, plannedEnd, actualEnd) {
 
 const PROJECT_DETAIL_SELECT = `
   project_id,
-  project_code,
   project_name,
   objective,
   structure_status,
@@ -366,11 +364,10 @@ async function nextProjectCode(planYear) {
 
 // BR-06, BR-27: ชื่อ ประเภท วัตถุประสงค์ และปีแผนบังคับ; เริ่มที่สถานะรออนุมัติ
 export async function createProject(payload) {
-  const insert = async (projectCode) => {
+  const insert = async () => {
     const { data, error } = await supabase
       .from('project')
       .insert({
-        project_code: projectCode,
         project_name: payload.name.trim(),
         infra_type_id: payload.infraTypeId,
         village_id: payload.villageId,
@@ -387,15 +384,9 @@ export async function createProject(payload) {
     return data
   }
 
-  const code = await nextProjectCode(payload.planYear)
-
   try {
-    return await insert(code)
+    return await insert(null)
   } catch (error) {
-    // กรณีรหัสชนกัน (unique violation) ให้สร้างรหัสใหม่แล้วลองอีกครั้ง
-    if (error?.code === '23505' || /duplicate key/i.test(error?.message ?? '')) {
-      return await insert(await nextProjectCode(payload.planYear))
-    }
     throw error
   }
 }
