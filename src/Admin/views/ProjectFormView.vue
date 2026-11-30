@@ -155,6 +155,7 @@ async function submitPhotos() {
 }
 const attachmentSaving = ref(false)
 const attachmentDeleting = ref(false)
+const stagedFiles = ref([])
 const attachmentError = ref('')
 const previewUrl = ref('')
 const previewName = ref('')
@@ -393,6 +394,15 @@ async function savePlan() {
 
   saving.value = true
   try {
+    // Upload staged files first
+    if (stagedFiles.value.length) {
+      saving.value = true
+      for (const sf of stagedFiles.value) {
+        const dt = sf.docTypeId || docTypeIdForGroup(sf.group)
+        if (dt) await uploadProjectAttachment(projectId.value, Number(dt), sf.file)
+      }
+      stagedFiles.value = []
+    }
     await upsertProjectPlan(projectId.value, {
       plannedStart: planForm.plannedStart,
       plannedEnd: planForm.plannedEnd,
@@ -491,19 +501,26 @@ function docTypeIdForGroup(group) {
 function onFileChangeGroup(group, event) {
   const files = event.target?.files
   if (files && files.length) {
-    attachmentForm.file = files[0]
-    attachmentForm.docTypeId = docTypeIdForGroup(group)
-  } else {
-    attachmentForm.file = null
+    const dt = docTypeIdForGroup(group)
+    for (const f of files) {
+      stagedFiles.value.push({ file: f, group, docTypeId: dt })
+    }
   }
+  event.target.value = ''
 }
 
 function onDropGroup(group, event) {
   const files = event.dataTransfer?.files
   if (files && files.length) {
-    attachmentForm.file = files[0]
-    attachmentForm.docTypeId = docTypeIdForGroup(group)
+    const dt = docTypeIdForGroup(group)
+    for (const f of files) {
+      stagedFiles.value.push({ file: f, group, docTypeId: dt })
+    }
   }
+}
+
+function removeStagedFile(index) {
+  stagedFiles.value.splice(index, 1)
 }
 
 async function submitAttachmentGroup(group) {
@@ -990,16 +1007,6 @@ const statusLabel = computed(() => project.value?.status ?? '')
                 <p class="mt-2 text-[10px] text-[#707974]">ลากไฟล์มาวาง (Drag & Drop) หรือเลือกไฟล์</p>
               </div>
               <p v-if="attachmentError" class="mt-2 text-[11px] text-red-700">{{ attachmentError }}</p>
-              <div class="mt-3 flex justify-end">
-                <button
-                  type="button"
-                  class="h-9 rounded-[8px] bg-[#1D5C48] px-4 text-[12px] font-medium text-white transition hover:bg-[#174C3B] disabled:cursor-not-allowed disabled:opacity-60"
-                  :disabled="attachmentSaving || isLocked || (readonly && !isEditing('plan')) || !attachmentForm.file"
-                  @click="() => submitAttachmentGroup('doc')"
-                >
-                  {{ attachmentSaving ? 'กำลังอัปโหลด…' : 'อัปโหลดเอกสาร' }}
-                </button>
-              </div>
             </div>
 
             <!-- 2. ภาพถ่ายก่อนทำ (ไม่บังคับ) -->
@@ -1019,16 +1026,6 @@ const statusLabel = computed(() => project.value?.status ?? '')
                   @change="(e) => onFileChangeGroup('before', e)"
                 />
                 <p class="mt-2 text-[10px] text-[#707974]">ลากไฟล์มาวาง (Drag & Drop) หรือเลือกไฟล์</p>
-              </div>
-              <div class="mt-3 flex justify-end">
-                <button
-                  type="button"
-                  class="h-9 rounded-[8px] bg-[#1D5C48] px-4 text-[12px] font-medium text-white transition hover:bg-[#174C3B] disabled:cursor-not-allowed disabled:opacity-60"
-                  :disabled="attachmentSaving || isLocked || (readonly && !isEditing('plan')) || !attachmentForm.file"
-                  @click="() => submitAttachmentGroup('before')"
-                >
-                  {{ attachmentSaving ? 'กำลังอัปโหลด…' : 'อัปโหลดภาพ' }}
-                </button>
               </div>
             </div>
 
@@ -1050,17 +1047,34 @@ const statusLabel = computed(() => project.value?.status ?? '')
                 />
                 <p class="mt-2 text-[10px] text-[#707974]">ลากไฟล์มาวาง (Drag & Drop) หรือเลือกไฟล์</p>
               </div>
-              <div class="mt-3 flex justify-end">
-                <button
-                  type="button"
-                  class="h-9 rounded-[8px] bg-[#1D5C48] px-4 text-[12px] font-medium text-white transition hover:bg-[#174C3B] disabled:cursor-not-allowed disabled:opacity-60"
-                  :disabled="attachmentSaving || isLocked || (readonly && !isEditing('plan')) || !attachmentForm.file"
-                  @click="() => submitAttachmentGroup('after')"
-                >
-                  {{ attachmentSaving ? 'กำลังอัปโหลด…' : 'อัปโหลดภาพ' }}
-                </button>
-              </div>
             </div>
+            <!-- ไฟล์ที่เลือก (รออัปโหลดเมื่อกดบันทึก) -->
+            <div v-if="stagedFiles.length" class="rounded-[10px] border border-[#BFC9C3]/70 bg-white p-3">
+              <p class="text-[12px] font-medium text-[#181C1B]">ไฟล์ที่เลือก (จะอัปโหลดเมื่อกดบันทึกแท็บ 3)</p>
+              <ul class="mt-2 space-y-1">
+                <li
+                  v-for="(sf, idx) in stagedFiles"
+                  :key="idx"
+                  class="flex items-center justify-between gap-2 rounded-[6px] bg-[#F1F4F2] px-3 py-1.5 text-[12px] text-[#181C1B]"
+                >
+                  <span class="truncate">{{ sf.file.name }}</span>
+                  <button
+                    type="button"
+                    class="shrink-0 text-[11px] text-red-700 hover:underline"
+                    @click="removeStagedFile(idx)"
+                  >
+                    ลบ
+                  </button>
+                </li>
+              </ul>
+            </div>
+
+            <!-- กำลังอัปโหลด -->
+            <p v-if="attachmentSaving" class="text-[12px] text-[#1D5C48]">
+              <span class="inline-block h-3 w-3 animate-spin rounded-full border-2 border-[#1D5C48] border-t-transparent mr-1"></span>
+              กำลังอัปโหลดไฟล์…
+            </p>
+
         </div>
 
         <!-- Plan (หลังเอกสารประกอบ) -->
