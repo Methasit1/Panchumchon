@@ -178,7 +178,7 @@ async function handleCreate(payload) {
   try {
     await createProject(payload)
     await loadProjects()
-    showNotice('สร้างการ์ดโครงการเรียบร้อยแล้ว — เผยแพร่ในสถานะรออนุมัติแผนงาน')
+    showNotice('สร้างการ์ดโครงการเรียบร้อยแล้ว — เผยแพร่ในสถานะรอดำเนินการ')
     createOpen.value = false
     if (route.query.create) {
       const query = { ...route.query }

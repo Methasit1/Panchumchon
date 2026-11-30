@@ -31,16 +31,16 @@ onMounted(() => loadVillages())
   <div class="min-h-screen w-full bg-[#F8FAFC] text-[#181C1B]">
     <!-- <PublicNavbar /> -->
 
-    <main class="mx-auto w-full max-w-6xl px-4 pb-10 sm:px-6 sm:pt-10 lg:px-8">
+    <main class="mx-auto w-full max-w-6xl px-4 py-4 pb-10 sm:px-6 sm:pt-10 lg:px-8">
       <section aria-labelledby="village-heading">
-        <h2
+        <h1
           id="village-heading"
-          class="mt-2 text-[28px] font-semibold leading-tight text-[#181C1B] sm:text-[34px]"
+          class="mt-2 text-[24px] font-semibold leading-tight text-[#181C1B] sm:text-[30px]"
         >
           เลือกหมู่บ้าน
-        </h2>
+        </h1>
         <p class="mt-3 max-w-2xl text-[14px] leading-6 text-[#505F76] sm:text-[15px]">
-          เลือกหมู่บ้านเพื่อดูรายการโครงการและความคืบหน้าการดำเนินงาน โดยไม่ต้องเข้าสู่ระบบ
+          เลือกหมู่บ้านเพื่อดูรายการโครงการและความคืบหน้าการดำเนินงาน
         </p>
 
         <div class="mt-6 flex items-center justify-between gap-3 sm:mt-8">
@@ -99,11 +99,8 @@ onMounted(() => loadVillages())
                 <template v-if="village.projectCount != null">
                   {{ village.projectCount }} โครงการ
                 </template>
-                <template v-else-if="village.description">
-                  {{ village.description }}
-                </template>
                 <template v-else>
-                  ดูรายละเอียดโครงการ
+                  0 โครงการ
                 </template>
               </p>
             </div>

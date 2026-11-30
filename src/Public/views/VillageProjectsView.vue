@@ -1,30 +1,39 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import PublicNavbar from '@/Public/components/PublicNavbar.vue'
 import { PROJECT_STATUS, STATUS_LABEL } from '@/shared/constants/status'
 import {
   getCachedProjects,
   getCachedVillage,
   getVillage,
+  listBudgetYears,
   listProjectsByVillage,
 } from '@/services/public'
 
 const route = useRoute()
+const router = useRouter()
 const villageId = computed(() => String(route.params.villageId ?? ''))
+
+function yearFromQuery() {
+  const raw = route.query.year
+  if (raw === undefined || raw === '') return ''
+  const value = Number(raw)
+  return Number.isFinite(value) && value > 0 ? value : ''
+}
 
 const STATUS_STYLE = {
   [PROJECT_STATUS.PENDING_APPROVAL]: {
-    chip: 'bg-[#E2E8F0] text-[#475569]',
-    dot: 'bg-[#94A3B8]',
-    top: 'bg-[#64748B]',
-    bar: 'bg-[#64748B]',
-  },
-  [PROJECT_STATUS.IN_PROGRESS]: {
     chip: 'bg-[#FEF3C7] text-[#92400E]',
     dot: 'bg-[#F2B705]',
     top: 'bg-[#F2B705]',
     bar: 'bg-[#F2B705]',
+  },
+  [PROJECT_STATUS.IN_PROGRESS]: {
+    chip: 'bg-[#DBEAFE] text-[#1D4ED8]',
+    dot: 'bg-[#3B82F6]',
+    top: 'bg-[#3B82F6]',
+    bar: 'bg-[#3B82F6]',
   },
   [PROJECT_STATUS.COMPLETED]: {
     chip: 'bg-[#DCFCE7] text-[#166534]',
@@ -33,10 +42,10 @@ const STATUS_STYLE = {
     bar: 'bg-[#2E9E5B]',
   },
   [PROJECT_STATUS.CANCELLED]: {
-    chip: 'bg-[#F3F4F6] text-[#4B5563]',
-    dot: 'bg-[#94A3B8]',
-    top: 'bg-[#CBD5E1]',
-    bar: 'bg-[#94A3B8]',
+    chip: 'bg-[#FEE2E2] text-[#991B1B]',
+    dot: 'bg-[#F87171]',
+    top: 'bg-[#F87171]',
+    bar: 'bg-[#F87171]',
   },
 }
 
@@ -54,7 +63,21 @@ const projects = ref([])
 const loading = ref(true)
 const errorMessage = ref('')
 
+const years = ref([])
+const selectedYear = ref(yearFromQuery())
+const activeYear = computed(() =>
+  selectedYear.value === '' || selectedYear.value == null ? null : Number(selectedYear.value),
+)
+
 const villageName = computed(() => village.value?.name || 'หมู่บ้าน')
+
+const filterCounts = computed(() => {
+  const counts = { ALL: projects.value.length }
+  for (const p of projects.value) {
+    counts[p.status] = (counts[p.status] || 0) + 1
+  }
+  return counts
+})
 
 const visibleProjects = computed(() => {
   if (activeFilter.value === 'ALL') return projects.value
@@ -70,20 +93,39 @@ function statusLabel(status) {
 }
 
 function formatBudget(value) {
+  if (value == null || value === '') return 'รอจัดสรรงบประมาณ'
   const num = Number(value)
-  if (!Number.isFinite(num)) return '-'
-  return `฿${num.toLocaleString('th-TH', { maximumFractionDigits: 2 })}`
+  if (!Number.isFinite(num) || num <= 0) return 'รอจัดสรรงบประมาณ'
+  return `${num.toLocaleString('th-TH', { maximumFractionDigits: 2 })} บาท`
 }
 
-function formatThaiDate(value) {
-  if (!value) return '-'
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return '-'
-  return date.toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: 'numeric' })
+function planRange(project) {
+  const start = project?.planYear
+  if (start == null) return ''
+  const end = project?.planEndYear ?? start
+  return start === end ? String(start) : `${start}–${end}`
 }
 
-function displayStartDate(project) {
-  return project?.actualStart || project?.plannedStart || null
+async function loadYears() {
+  try {
+    const list = await listBudgetYears()
+    years.value = list
+    if (selectedYear.value !== '' && !list.includes(Number(selectedYear.value))) {
+      selectedYear.value = ''
+    }
+  } catch (error) {
+    // ตาราง project_budget_year ยังไม่พร้อม → ยัง browsing แบบ "ทุกปี" ได้
+    console.warn('Failed to load budget years', error)
+    years.value = []
+    selectedYear.value = ''
+  }
+}
+
+function syncYearQuery() {
+  const query = { ...route.query }
+  if (selectedYear.value === '') delete query.year
+  else query.year = String(selectedYear.value)
+  router.replace({ query })
 }
 
 async function loadData({ force = false } = {}) {
@@ -96,7 +138,7 @@ async function loadData({ force = false } = {}) {
   }
 
   const cachedVillage = getCachedVillage(id)
-  const cachedProjects = getCachedProjects(id)
+  const cachedProjects = getCachedProjects(id, activeYear.value)
   if (cachedVillage) village.value = cachedVillage
   if (cachedProjects) projects.value = cachedProjects
 
@@ -107,7 +149,7 @@ async function loadData({ force = false } = {}) {
   try {
     const [villageResult, projectsResult] = await Promise.allSettled([
       getVillage(id, { force }),
-      listProjectsByVillage(id, { force }),
+      listProjectsByVillage(id, { force, year: activeYear.value }),
     ])
 
     if (villageResult.status === 'fulfilled') {
@@ -135,11 +177,20 @@ async function loadData({ force = false } = {}) {
 watch(villageId, () => {
   activeFilter.value = 'ALL'
   village.value = getCachedVillage(villageId.value)
-  projects.value = getCachedProjects(villageId.value) ?? []
+  projects.value = getCachedProjects(villageId.value, activeYear.value) ?? []
   loadData()
 })
 
-onMounted(() => loadData())
+watch(selectedYear, () => {
+  syncYearQuery()
+  projects.value = getCachedProjects(villageId.value, activeYear.value) ?? []
+  loadData()
+})
+
+onMounted(async () => {
+  await loadYears()
+  await loadData()
+})
 </script>
 
 <template>
@@ -182,7 +233,7 @@ onMounted(() => loadData())
           "
           @click="activeFilter = filter.id"
         >
-          {{ filter.label }}
+          {{ filter.label }} ({{ filterCounts[filter.id] ?? 0 }})
         </button>
       </div>
 
@@ -224,7 +275,8 @@ onMounted(() => loadData())
         v-else-if="visibleProjects.length === 0"
         class="mt-4 rounded-[12px] border border-[#BFC9C3] bg-white px-4 py-8 text-center text-[14px] text-[#505F76]"
       >
-        <span v-if="projects.length === 0">ยังไม่มีโครงการในหมู่บ้านนี้</span>
+        <span v-if="projects.length === 0 && activeYear">ไม่พบโครงการในปีที่เลือก</span>
+        <span v-else-if="projects.length === 0">ยังไม่มีโครงการในหมู่บ้านนี้</span>
         <span v-else>ไม่พบโครงการในสถานะที่เลือก</span>
       </p>
 
@@ -232,16 +284,45 @@ onMounted(() => loadData())
         <article
           v-for="project in visibleProjects"
           :key="project.id"
+          :class="project.status === PROJECT_STATUS.CANCELLED ? 'opacity-70' : ''"
           class="overflow-hidden rounded-[12px] border border-[#BFC9C3] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
         >
           <div class="h-1 w-full" :class="statusStyle(project.status).top" aria-hidden="true" />
 
           <div class="p-4 sm:p-5">
-            <div class=" flex items-start justify-between gap-3">
-              <h2 class="min-w-0 text-[16px] font-semibold leading-snug text-[#181C1B]">
-                {{ project.name }}
-              </h2>
-              <span
+            <div class="flex items-start justify-between gap-3 border-b border-[#E5E7EB] pb-4">
+              <div class="min-w-0">
+                <h2 class="text-[16px] font-semibold leading-snug text-[#181C1B]">
+                  {{ project.name }}
+                </h2>
+                
+                <p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] leading-snug text-[#505F76]">
+                  <span>
+                    <!-- <span class="text-[#707974]">ประเภทโครงสร้าง: </span> -->
+                    <span class="font-medium text-[#181C1B]">{{ project.infraType || '-' }}</span>
+                  </span>
+                  <span class="text-[#BFC9C3]" aria-hidden="true">•</span>
+                  <span>
+                    <!-- <span class="text-[#707974]">ประเภทยุทธศาสตร์: </span> -->
+                    <span class="font-medium text-[#181C1B]">{{ project.strategyName || '-' }}</span>
+                  </span>
+                </p>
+
+                <div class="mt-1.5">
+                  <span
+                  class=" mt-1 inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[12px] font-medium leading-none"
+                  :class="statusStyle(project.status).chip"
+                >
+                  <span
+                    class="h-1.5 w-1.5 shrink-0 rounded-full"
+                    :class="statusStyle(project.status).dot"
+                    aria-hidden="true"
+                  />
+                    {{ statusLabel(project.status) }}
+                  </span>
+                </div>
+              </div>
+              <!-- <span
                 class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[12px] font-medium leading-none"
                 :class="statusStyle(project.status).chip"
               >
@@ -251,30 +332,26 @@ onMounted(() => loadData())
                   aria-hidden="true"
                 />
                 {{ statusLabel(project.status) }}
-              </span>
+              </span> -->
             </div>
 
             <dl class="mt-3 flex flex-col gap-1.5 text-[13px]">
-              <div
-                v-if="project.budgetAmount != null && Number.isFinite(project.budgetAmount)"
-                class="flex items-baseline gap-2"
-              >
+              <div class="flex items-baseline gap-2">
                 <dt class="shrink-0 text-[#707974]">งบประมาณ:</dt>
                 <dd class="font-semibold tabular-nums text-[#004432]">
-                  {{ formatBudget(project.budgetAmount) }}
+                  {{ project.status === PROJECT_STATUS.CANCELLED ? '-' : formatBudget(project.budgetAmount) }}
                 </dd>
               </div>
               <div class="flex items-baseline gap-2">
-                <dt class="shrink-0 text-[#707974]">วันที่เริ่ม:</dt>
-                <dd class="font-medium text-[#181C1B]">
-                  {{ displayStartDate(project) ? formatThaiDate(displayStartDate(project)) : '-' }}
+                <dt class="shrink-0 text-[#707974]">ช่วงปีแผน:</dt>
+                <dd class="min-w-0 font-medium leading-snug text-[#181C1B]">
+                  {{ planRange(project) || 'ยังไม่ระบุช่วงปีแผน' }}
                 </dd>
               </div>
-
               <div class="flex items-baseline gap-2">
                 <dt class="shrink-0 text-[#707974]">หน่วยงานที่รับผิดชอบ:</dt>
                 <dd class="min-w-0 font-medium leading-snug text-[#181C1B]">
-                  {{ project.agencies?.length ? project.agencies.join(', ') : '-' }}
+                  {{ project.agencies?.length ? project.agencies.join(', ') : 'ยังไม่ระบุหน่วยงาน' }}
                 </dd>
               </div>
             </dl>

@@ -27,7 +27,7 @@ async function handleLogout() {
           <RouterLink to="/public/villages" class="flex min-w-0 items-center gap-[7px]">
             <img :src="logo" alt="" class="h-[29px] w-[29px] shrink-0" />
             <span class="truncate text-[14px] font-normal leading-none text-[#181C1B] sm:text-[15px]">
-              ระบบติดตามโครงการ
+              แผนชุมชนเทศบาลตำบลเชียงม่วน
             </span>
           </RouterLink>
 
