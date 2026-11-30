@@ -162,6 +162,17 @@ const previewUrl = ref('')
 const previewName = ref('')
 const previewLoading = ref(false)
 
+function previewStaged(file) {
+  try {
+    const url = URL.createObjectURL(file)
+    window.open(url, '_blank', 'noopener,noreferrer')
+    // revoke after a delay
+    setTimeout(() => URL.revokeObjectURL(url), 60000)
+  } catch (e) {
+    alert('ไม่สามารถดูตัวอย่างไฟล์นี้ได้')
+  }
+}
+
 function previewAttachment(attachment) {
   if (attachment.previewUrl) {
     window.open(attachment.previewUrl, '_blank', 'noopener,noreferrer')
@@ -1027,6 +1038,7 @@ const statusLabel = computed(() => project.value?.status ?? '')
                   class="flex items-center justify-between gap-2 rounded-[6px] bg-[#F1F4F2] px-3 py-1.5 text-[12px] text-[#181C1B]"
                 >
                   <span class="truncate text-[#707974]">{{ sf.file.name }}</span>
+                  <button type="button" class="shrink-0 rounded-[6px] border border-[#BFC9C3] bg-white px-2 py-1 text-[11px] text-[#181C1B] transition hover:bg-[#F1F4F2]" @click="previewStaged(sf.file)">ดูตัวอย่าง</button>
                   <button type="button" class="shrink-0 text-[11px] text-red-700 hover:underline" @click="removeStagedFile(stagedFiles.indexOf(sf))">ลบ</button>
                 </li>
                 <li
@@ -1082,6 +1094,7 @@ const statusLabel = computed(() => project.value?.status ?? '')
                   class="flex items-center justify-between gap-2 rounded-[6px] bg-[#F1F4F2] px-3 py-1.5 text-[12px] text-[#181C1B]"
                 >
                   <span class="truncate text-[#707974]">{{ sf.file.name }}</span>
+                  <button type="button" class="shrink-0 rounded-[6px] border border-[#BFC9C3] bg-white px-2 py-1 text-[11px] text-[#181C1B] transition hover:bg-[#F1F4F2]" @click="previewStaged(sf.file)">ดูตัวอย่าง</button>
                   <button type="button" class="shrink-0 text-[11px] text-red-700 hover:underline" @click="removeStagedFile(stagedFiles.indexOf(sf))">ลบ</button>
                 </li>
                 <li
@@ -1136,6 +1149,7 @@ const statusLabel = computed(() => project.value?.status ?? '')
                   class="flex items-center justify-between gap-2 rounded-[6px] bg-[#F1F4F2] px-3 py-1.5 text-[12px] text-[#181C1B]"
                 >
                   <span class="truncate text-[#707974]">{{ sf.file.name }}</span>
+                  <button type="button" class="shrink-0 rounded-[6px] border border-[#BFC9C3] bg-white px-2 py-1 text-[11px] text-[#181C1B] transition hover:bg-[#F1F4F2]" @click="previewStaged(sf.file)">ดูตัวอย่าง</button>
                   <button type="button" class="shrink-0 text-[11px] text-red-700 hover:underline" @click="removeStagedFile(stagedFiles.indexOf(sf))">ลบ</button>
                 </li>
                 <li
