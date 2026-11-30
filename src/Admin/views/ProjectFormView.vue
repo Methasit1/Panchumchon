@@ -1210,6 +1210,8 @@ const statusLabel = computed(() => project.value?.status ?? '')
 
         </div>
 
+        <div class="h-6"></div>
+
         <!-- Plan (หลังเอกสารประกอบ) -->
         <div class="rounded-[14px] border border-[#BFC9C3]/70 bg-white p-5">
           <div class="flex items-start justify-between gap-3">
