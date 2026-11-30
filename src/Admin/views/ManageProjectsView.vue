@@ -324,7 +324,7 @@ function goToForm(project) {
         <button
           type="button"
           class="flex h-9 items-center gap-2 rounded-[8px] bg-[#1D5C48] px-4 text-[13px] font-medium text-white transition hover:bg-[#174C3B] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5C48]/30"
-          @click="openCreate"
+          @click="router.push('/admin/projects/new')"
         >
           <AdminIcon name="plus" class="h-4 w-4" />
           สร้างโครงการใหม่
@@ -395,7 +395,7 @@ function goToForm(project) {
         <button
           type="button"
           class="flex h-9 items-center gap-2 rounded-[8px] bg-[#1D5C48] px-4 text-[12px] font-medium text-white transition hover:bg-[#174C3B]"
-          @click="openCreate"
+          @click="router.push('/admin/projects/new')"
         >
           <AdminIcon name="plus" class="h-4 w-4" />
           สร้างโครงการใหม่

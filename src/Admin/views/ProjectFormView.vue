@@ -12,6 +12,7 @@ import {
   getStartBlockers,
   setProjectAgencies,
   startProject,
+  createProject,
   updateProjectCore,
   upsertProjectLocationBudget,
   upsertProjectPlan,
@@ -35,7 +36,8 @@ import StatusBadge from '@/Admin/components/StatusBadge.vue'
 const route = useRoute()
 const router = useRouter()
 
-const projectId = computed(() => Number(route.params.projectId))
+const isCreateMode = computed(() => route.name === 'admin-project-create' || route.params.projectId === 'new' || !route.params.projectId)
+const projectId = computed(() => isCreateMode.value ? null : Number(route.params.projectId))
 
 const project = ref(null)
 const loading = ref(true)
@@ -198,11 +200,11 @@ async function openPreview(attachment) {
 
 const isLocked = computed(
   () =>
-    project.value?.status === PROJECT_STATUS.COMPLETED ||
-    project.value?.status === PROJECT_STATUS.CANCELLED,
+    !isCreateMode.value && (project.value?.status === PROJECT_STATUS.COMPLETED ||
+    project.value?.status === PROJECT_STATUS.CANCELLED),
 )
 
-const readonly = computed(() => route.query.mode === 'view')
+const readonly = computed(() => !isCreateMode.value && route.query.mode === 'view')
 const isReadOnly = computed(() => readonly.value || isLocked.value)
 
 const editingSection = ref(null)
@@ -257,6 +259,7 @@ async function loadLookups() {
 }
 
 async function loadProject() {
+  if (isCreateMode.value) { loading.value = false; return }
   loading.value = true
   error.value = ''
   try {
@@ -320,7 +323,12 @@ async function loadProject() {
 
 onMounted(async () => {
   await loadLookups()
-  await loadProject()
+  if (isCreateMode.value) {
+    project.value = { name: '', code: '', status: 'PENDING_APPROVAL', villageName: '', mooNo: '', typeName: '', strategyName: '' }
+    loading.value = false
+  } else {
+    await loadProject()
+  }
 })
 
 onBeforeUnmount(() => {
@@ -349,6 +357,38 @@ function onPlanRangeChange() {
 
 async function saveCore() {
   if (isReadOnly.value) return
+
+  if (isCreateMode.value) {
+    // create the card
+    if (!coreForm.name.trim() || !coreForm.villageId || !coreForm.infraTypeId || !coreForm.strategyId || !coreForm.objective.trim() || !coreForm.planYear) {
+      showSaveMessage('กรุณากรอกข้อมูลให้ครบ (ชื่อ, หมู่บ้าน, ประเภท,  underside..., วัตถุประสงค์, ปีแผน)', true)
+      return
+    }
+    saving.value = true
+    try {
+      const created = await createProject({
+        name: coreForm.name,
+        villageId: Number(coreForm.villageId),
+        infraTypeId: Number(coreForm.infraTypeId),
+        strategyId: coreForm.strategyId,
+        objective: coreForm.objective,
+        planYear: Number(coreForm.planYear),
+        planEndYear: Number(coreForm.planEndYear),
+      })
+      // navigate to edit mode
+      router.replace('/admin/projects/' + created.project_id)
+      await loadLookups()
+      await loadProject()
+      showSaveMessage('สร้างการ์ดโครงการเรียบร้อยแล้ว — ไปยังแท็บ 2')
+      activeTab.value = 'location'
+    } catch (err) {
+      showSaveMessage(err.message, true)
+    } finally {
+      saving.value = false
+    }
+    return
+  }
+
   saving.value = true
   try {
     await updateProjectCore(projectId.value, {
@@ -670,7 +710,7 @@ const statusLabel = computed(() => project.value?.status ?? '')
       <div v-for="i in 3" :key="i" class="h-[120px] animate-pulse rounded-[14px] border border-[#BFC9C3]/50 bg-white" />
     </div>
 
-    <template v-else-if="project">
+    <template v-else-if="project || isCreateMode">
       <!-- Tabs -->
       <div class="mt-4 flex gap-1 border-b border-[#BFC9C3]/60">
         <button
@@ -679,11 +719,12 @@ const statusLabel = computed(() => project.value?.status ?? '')
           type="button"
           :class="[
             'px-4 py-2 text-[13px] font-medium transition border-b-2 -mb-px',
+            isCreateMode && tab.key !== 'core' ? 'opacity-40 cursor-not-allowed border-transparent text-[#9AA5A0]' :
             activeTab === tab.key
               ? 'border-[#1D5C48] text-[#1D5C48]'
               : 'border-transparent text-[#505F76] hover:text-[#181C1B]',
           ]"
-          @click="activeTab = tab.key"
+          @click="isCreateMode && tab.key !== 'core' ? null : (activeTab = tab.key)"
         >
           {{ tab.label }}
         </button>
@@ -724,11 +765,29 @@ const statusLabel = computed(() => project.value?.status ?? '')
           </div>
 
           <div>
-            <label class="block text-[13px] font-medium text-[#181C1B]">หมู่บ้าน</label>
-            <p class="mt-1 rounded-[8px] border border-[#E3E8E5] bg-[#F8FAFC] px-3 py-2.5 text-[13px] text-[#505F76]">
-              {{ villageLabel(project.villageName) }} หมู่ {{ project.mooNo }}
-            </p>
-            <p class="mt-1 text-[10px] leading-[15px] text-[#707974]">หมู่บ้านย้ายไม่ได้หลังสร้าง (BR-04)</p>
+            <label class="block text-[13px] font-medium text-[#181C1B]">
+              หมู่บ้าน <span class="text-[#B91C1C]">*</span>
+            </label>
+            <template v-if="isCreateMode">
+              <div class="relative mt-1">
+                <select
+                  v-model="coreForm.villageId"
+                  class="h-11 w-full appearance-none rounded-[8px] border border-[#BFC9C3] bg-white pl-3 pr-8 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
+                >
+                  <option value="">เลือกหมู่บ้าน</option>
+                  <option v-for="v in villages" :key="v.village_id" :value="v.village_id">
+                    {{ villageLabel(v.village_name) }} หมู่ {{ v.moo_no }}
+                  </option>
+                </select>
+                <AdminIcon name="chevron-down" class="pointer-events-none absolute right-3 top-[13px] h-4 w-4 text-[#505F76]" />
+              </div>
+            </template>
+            <template v-else>
+              <p class="mt-1 rounded-[8px] border border-[#E3E8E5] bg-[#F8FAFC] px-3 py-2.5 text-[13px] text-[#505F76]">
+                {{ villageLabel(project.villageName) }} หมู่ {{ project.mooNo }}
+              </p>
+              <p class="mt-1 text-[10px] leading-[15px] text-[#707974]">หมู่บ้านย้ายไม่ได้หลังสร้าง (BR-04)</p>
+            </template>
           </div>
 
           <div>
@@ -828,7 +887,10 @@ const statusLabel = computed(() => project.value?.status ?? '')
       </div>
 
       <!-- Tab 2: Location & Budget -->
-      <div v-else-if="activeTab === 'location'" class="mt-4 rounded-[14px] border border-[#BFC9C3]/70 bg-white p-5">
+      <div v-if="isCreateMode && activeTab === 'location'" class="mt-4 rounded-[14px] border border-[#BFC9C3]/70 bg-white p-5">
+      <p class="text-[13px] text-[#505F76]">กรุณาบันทึกแท็บ 1 ก่อน เพื่อสร้างการ์ดโครงการ</p>
+    </div>
+    <div v-else-if="activeTab === 'location'" class="mt-4 rounded-[14px] border border-[#BFC9C3]/70 bg-white p-5">
         <div class="flex items-start justify-between gap-3">
           <div>
             <h2 class="text-[16px] font-semibold leading-[22px] text-[#181C1B]">พื้นที่และงบประมาณ</h2>
@@ -974,7 +1036,10 @@ const statusLabel = computed(() => project.value?.status ?? '')
       </div>
 
       <!-- Tab 3: Plan, agencies, attachments, notes -->
-      <div v-else-if="activeTab === 'plan'" class="mt-4 space-y-4">
+      <div v-if="isCreateMode && activeTab === 'plan'" class="mt-4 rounded-[14px] border border-[#BFC9C3]/70 bg-white p-5">
+      <p class="text-[13px] text-[#505F76]">กรุณาบันทึกแท็บ 1 ก่อน เพื่อสร้างการ์ดโครงการ</p>
+    </div>
+    <div v-else-if="activeTab === 'plan'" class="mt-4 space-y-4">
         <!-- Attachments (มาก่อนแผนการดำเนินงาน) -->
         <div class="rounded-[14px] border border-[#BFC9C3]/70 bg-white p-5">
           <div class="flex items-start justify-between gap-3">
