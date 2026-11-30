@@ -11,27 +11,27 @@ export const STATUS_COLOR = Object.freeze({
 // หมายเหตุ: เอกสารยังไม่ระบุสีของสถานะ "ยกเลิก" (ข้อ 18.2) — ดีไซน์ใช้สีเทา
 export const STATUS_BADGE = Object.freeze({
   [PROJECT_STATUS.PENDING_APPROVAL]: {
-    pill: 'bg-[#F1F4F2] text-[#505F76]',
-    dot: 'bg-[#9AA5A0]',
+    pill: 'bg-[#FEF3C7] text-[#92400E]',
+    dot: 'bg-[#F59E0B]',
   },
   [PROJECT_STATUS.IN_PROGRESS]: {
-    pill: 'bg-[#FDF6D8] text-[#8A6A00]',
-    dot: 'bg-[#F0B429]',
+    pill: 'bg-[#DBEAFE] text-[#1D4ED8]',
+    dot: 'bg-[#3B82F6]',
   },
   [PROJECT_STATUS.COMPLETED]: {
-    pill: 'bg-[#E7F6EC] text-[#157A45]',
+    pill: 'bg-[#DCFCE7] text-[#166534]',
     dot: 'bg-[#22C55E]',
   },
   [PROJECT_STATUS.CANCELLED]: {
-    pill: 'bg-[#F1F4F2] text-[#6B7280]',
-    dot: 'bg-[#9AA5A0]',
+    pill: 'bg-[#FEE2E2] text-[#991B1B]',
+    dot: 'bg-[#EF4444]',
   },
 })
 
 // สีจุดบนการ์ด KPI ตามสถานะ
 export const STATUS_DOT = Object.freeze({
-  [PROJECT_STATUS.PENDING_APPROVAL]: 'bg-[#9AA5A0]',
-  [PROJECT_STATUS.IN_PROGRESS]: 'bg-[#F0B429]',
+  [PROJECT_STATUS.PENDING_APPROVAL]: 'bg-[#F59E0B]',
+  [PROJECT_STATUS.IN_PROGRESS]: 'bg-[#3B82F6]',
   [PROJECT_STATUS.COMPLETED]: 'bg-[#22C55E]',
-  [PROJECT_STATUS.CANCELLED]: 'bg-[#9AA5A0]',
+  [PROJECT_STATUS.CANCELLED]: 'bg-[#EF4444]',
 })
