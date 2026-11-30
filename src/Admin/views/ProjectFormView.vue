@@ -1026,23 +1026,20 @@ const statusLabel = computed(() => project.value?.status ?? '')
                   :key="att.id"
                   class="flex items-center justify-between gap-2 rounded-[6px] bg-white px-3 py-1.5 text-[12px] text-[#181C1B]"
                 >
+                  <span class="truncate text-[#181C1B]">{{ att.fileName }}</span>
                   <a
                     v-if="att.previewUrl"
                     :href="att.previewUrl"
                     target="_blank"
                     rel="noopener noreferrer"
-                    class="truncate text-[#1D5C48] hover:underline"
-                  >{{ att.fileName }}</a>
-                  <button
-                    v-else
-                    type="button"
-                    class="truncate text-[#1D5C48] hover:underline"
-                    @click="openPreview(att)"
-                  >{{ att.fileName }}</button>
+                    class="shrink-0 rounded-[6px] border border-[#BFC9C3] bg-white px-2 py-1 text-[11px] text-[#181C1B] transition hover:bg-[#F1F4F2]"
+                  >
+                    ดูตัวอย่าง
+                  </a>
                   <button
                     v-if="!isLocked && (readonly ? isEditing('plan') : true)"
                     type="button"
-                    class="shrink-0 text-[11px] text-red-700 hover:underline"
+                    class="shrink-0 rounded-[6px] border border-red-200 bg-red-50 px-2 py-1 text-[11px] text-red-700 transition hover:bg-red-100 disabled:opacity-50"
                     :disabled="attachmentDeleting"
                     @click="deleteAttachment(att)"
                   >
@@ -1085,23 +1082,20 @@ const statusLabel = computed(() => project.value?.status ?? '')
                   :key="att.id"
                   class="flex items-center justify-between gap-2 rounded-[6px] bg-white px-3 py-1.5 text-[12px] text-[#181C1B]"
                 >
+                  <span class="truncate text-[#181C1B]">{{ att.fileName }}</span>
                   <a
                     v-if="att.previewUrl"
                     :href="att.previewUrl"
                     target="_blank"
                     rel="noopener noreferrer"
-                    class="truncate text-[#1D5C48] hover:underline"
-                  >{{ att.fileName }}</a>
-                  <button
-                    v-else
-                    type="button"
-                    class="truncate text-[#1D5C48] hover:underline"
-                    @click="openPreview(att)"
-                  >{{ att.fileName }}</button>
+                    class="shrink-0 rounded-[6px] border border-[#BFC9C3] bg-white px-2 py-1 text-[11px] text-[#181C1B] transition hover:bg-[#F1F4F2]"
+                  >
+                    ดูตัวอย่าง
+                  </a>
                   <button
                     v-if="!isLocked && (readonly ? isEditing('plan') : true)"
                     type="button"
-                    class="shrink-0 text-[11px] text-red-700 hover:underline"
+                    class="shrink-0 rounded-[6px] border border-red-200 bg-red-50 px-2 py-1 text-[11px] text-red-700 transition hover:bg-red-100 disabled:opacity-50"
                     :disabled="attachmentDeleting"
                     @click="deleteAttachment(att)"
                   >
@@ -1143,23 +1137,20 @@ const statusLabel = computed(() => project.value?.status ?? '')
                   :key="att.id"
                   class="flex items-center justify-between gap-2 rounded-[6px] bg-white px-3 py-1.5 text-[12px] text-[#181C1B]"
                 >
+                  <span class="truncate text-[#181C1B]">{{ att.fileName }}</span>
                   <a
                     v-if="att.previewUrl"
                     :href="att.previewUrl"
                     target="_blank"
                     rel="noopener noreferrer"
-                    class="truncate text-[#1D5C48] hover:underline"
-                  >{{ att.fileName }}</a>
-                  <button
-                    v-else
-                    type="button"
-                    class="truncate text-[#1D5C48] hover:underline"
-                    @click="openPreview(att)"
-                  >{{ att.fileName }}</button>
+                    class="shrink-0 rounded-[6px] border border-[#BFC9C3] bg-white px-2 py-1 text-[11px] text-[#181C1B] transition hover:bg-[#F1F4F2]"
+                  >
+                    ดูตัวอย่าง
+                  </a>
                   <button
                     v-if="!isLocked && (readonly ? isEditing('plan') : true)"
                     type="button"
-                    class="shrink-0 text-[11px] text-red-700 hover:underline"
+                    class="shrink-0 rounded-[6px] border border-red-200 bg-red-50 px-2 py-1 text-[11px] text-red-700 transition hover:bg-red-100 disabled:opacity-50"
                     :disabled="attachmentDeleting"
                     @click="deleteAttachment(att)"
                   >
