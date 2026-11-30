@@ -667,12 +667,14 @@ const statusLabel = computed(() => project.value?.status ?? '')
             {{ project?.name ?? 'เริ่มดำเนินการ / แก้ไขโครงการ' }}
           </h1>
           <p class="mt-[2px] text-[11px] leading-[17px] text-[#505F76]">
-            {{ project?.code ?? '' }} · {{ project ? villageLabel(project.villageName) + ' หมู่ ' + project.mooNo : '' }}{{ project?.typeName ? ' · ประเภท: ' + project.typeName : '' }}{{ project?.strategyName ? ' · ยุทธศาสตร์: ' + project.strategyName : '' }}
+            <template v-if="!isCreateMode">
+              {{ project?.code ?? '' }} · {{ project ? villageLabel(project.villageName) + ' หมู่ ' + project.mooNo : '' }}{{ project?.typeName ? ' · ประเภท: ' + project.typeName : '' }}{{ project?.strategyName ? ' · ยุทธศาสตร์: ' + project.strategyName : '' }}
+            </template>
           </p>
         </div>
       </div>
       <div class="flex items-center gap-2">
-        <StatusBadge v-if="project" :status="project.status" />
+        <StatusBadge v-if="!isCreateMode && project" :status="project.status" />
       </div>
     </div>
 
