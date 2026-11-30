@@ -1073,6 +1073,7 @@ const statusLabel = computed(() => project.value?.status ?? '')
             <div class="rounded-[10px] border border-[#BFC9C3]/70 bg-[#F1F4F2]/40 p-4">
               <h3 class="text-[13px] font-semibold text-[#181C1B]">ภาพถ่ายก่อนทำ (ไม่บังคับ)</h3>
               <div
+                v-if="showInput.before"
                 class="mt-2 flex flex-col items-center justify-center rounded-[8px] border-2 border-dashed border-[#BFC9C3] bg-white px-4 py-4 text-[12px] text-[#505F76]"
                 @dragover.prevent
                 @drop.prevent="onDropGroup('before', $event)"
@@ -1087,6 +1088,14 @@ const statusLabel = computed(() => project.value?.status ?? '')
                 />
                 <p class="mt-2 text-[10px] text-[#707974]">ลากไฟล์มาวาง (Drag & Drop) หรือเลือกไฟล์</p>
               </div>
+              <button
+                v-else
+                type="button"
+                class="mt-2 text-[11px] text-[#1D5C48] hover:underline"
+                @click="showInput.before = true"
+              >
+                + เพิ่มไฟล์
+              </button>
               <ul v-if="stagedFiles.filter(sf => sf.group === 'before').length || (project.attachments || []).filter(a => /ก่อนทำ/.test(a.docTypeName)).length" class="mt-2 space-y-1">
                 <li
                   v-for="(sf, idx) in stagedFiles.filter(sf => sf.group === 'before')"
@@ -1128,6 +1137,7 @@ const statusLabel = computed(() => project.value?.status ?? '')
             <div class="rounded-[10px] border border-[#BFC9C3]/70 bg-[#F1F4F2]/40 p-4">
               <h3 class="text-[13px] font-semibold text-[#181C1B]">ภาพถ่ายหลังทำ (ไม่บังคับ)</h3>
               <div
+                v-if="showInput.after"
                 class="mt-2 flex flex-col items-center justify-center rounded-[8px] border-2 border-dashed border-[#BFC9C3] bg-white px-4 py-4 text-[12px] text-[#505F76]"
                 @dragover.prevent
                 @drop.prevent="onDropGroup('after', $event)"
@@ -1142,6 +1152,14 @@ const statusLabel = computed(() => project.value?.status ?? '')
                 />
                 <p class="mt-2 text-[10px] text-[#707974]">ลากไฟล์มาวาง (Drag & Drop) หรือเลือกไฟล์</p>
               </div>
+              <button
+                v-else
+                type="button"
+                class="mt-2 text-[11px] text-[#1D5C48] hover:underline"
+                @click="showInput.after = true"
+              >
+                + เพิ่มไฟล์
+              </button>
               <ul v-if="stagedFiles.filter(sf => sf.group === 'after').length || (project.attachments || []).filter(a => /หลังทำ/.test(a.docTypeName)).length" class="mt-2 space-y-1">
                 <li
                   v-for="(sf, idx) in stagedFiles.filter(sf => sf.group === 'after')"
