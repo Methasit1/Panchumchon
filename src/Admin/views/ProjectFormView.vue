@@ -179,20 +179,33 @@ function previewStaged(file) {
     alert('ไม่สามารถสร้างตัวอย่างได้: ' + (e?.message || e))
     return
   }
+  // Try window.open first (works for most file types)
+  let opened = false
   try {
-    const a = document.createElement('a')
-    a.href = url
-    a.target = '_blank'
-    a.rel = 'noopener noreferrer'
-    a.download = ''
-    document.body.appendChild(a)
-    a.click()
-    document.body.removeChild(a)
-  } catch (e) {
-    alert('ไม่สามารถเปิดตัวอย่างได้: ' + (e?.message || e))
+    const w = window.open(url, '_blank', 'noopener,noreferrer')
+    if (w) opened = true
+  } catch (e) {}
+  // Fallback: create <a> and click
+  if (!opened) {
+    try {
+      const a = document.createElement('a')
+      a.href = url
+      a.target = '_blank'
+      a.rel = 'noopener noreferrer'
+      document.body.appendChild(a)
+      a.click()
+      document.body.removeChild(a)
+      opened = true
+    } catch (e) {
+      alert('ไม่สามารถเปิดตัวอย่างได้: ' + (e?.message || e))
+    }
   }
-  // revoke after 2 minutes (give browser time to load)
-  setTimeout(() => { try { URL.revokeObjectURL(url) } catch (e) {} }, 120000)
+  // If still not opened, inform user
+  if (!opened) {
+    alert('เบราว์เซอร์บล็อกการเปิดไฟล์ — ลองคลิกขวาที่ชื่อไฟล์ → "บันทึกเป็น" หรือใช้ปุ่มดาวน์โหลด')
+  }
+  // revoke after 5 minutes (give browser time to load)
+  setTimeout(() => { try { URL.revokeObjectURL(url) } catch (e) {} }, 300000)
 }
 
 function previewAttachment(attachment) {
