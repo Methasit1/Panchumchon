@@ -156,6 +156,7 @@ async function submitPhotos() {
 const attachmentSaving = ref(false)
 const attachmentDeleting = ref(false)
 const stagedFiles = ref([])
+const showInput = reactive({ doc: true, before: true, after: true })
 const attachmentError = ref('')
 const previewUrl = ref('')
 const previewName = ref('')
@@ -241,6 +242,18 @@ async function loadProject() {
   error.value = ''
   try {
     const data = await fetchProject(projectId.value)
+    // Pre-fetch signed URLs for attachments (so preview link works without popup blocker)
+    if (data.attachments?.length) {
+      await Promise.all(
+        data.attachments.map(async (att) => {
+          try {
+            att.previewUrl = await getAttachmentSignedUrl(att.filePath)
+          } catch (e) {
+            att.previewUrl = ''
+          }
+        }),
+      )
+    }
     project.value = data
 
     coreForm.name = data.name ?? ''
@@ -270,6 +283,14 @@ async function loadProject() {
     planForm.agencyIds = (data.agencies ?? []).map((a) => a.id)
     const main = (data.agencies ?? []).find((a) => a.role === 'MAIN')
     planForm.mainAgencyId = main ? String(main.id) : (planForm.agencyIds[0] ? String(planForm.agencyIds[0]) : '')
+
+    // sync showInput with file presence
+    const hasDoc = (data.attachments || []).some((a) => !/ก่อนทำ|หลังทำ/.test(a.docTypeName))
+    const hasBefore = (data.attachments || []).some((a) => /ก่อนทำ/.test(a.docTypeName))
+    const hasAfter = (data.attachments || []).some((a) => /หลังทำ/.test(a.docTypeName))
+    showInput.doc = !hasDoc && !stagedFiles.value.some((sf) => sf.group === 'doc')
+    showInput.before = !hasBefore && !stagedFiles.value.some((sf) => sf.group === 'before')
+    showInput.after = !hasAfter && !stagedFiles.value.some((sf) => sf.group === 'after')
   } catch (err) {
     error.value = err.message
     project.value = null
@@ -505,6 +526,7 @@ function onFileChangeGroup(group, event) {
     for (const f of files) {
       stagedFiles.value.push({ file: f, group, docTypeId: dt })
     }
+    showInput[group] = false
   }
   event.target.value = ''
 }
@@ -516,11 +538,16 @@ function onDropGroup(group, event) {
     for (const f of files) {
       stagedFiles.value.push({ file: f, group, docTypeId: dt })
     }
+    showInput[group] = false
   }
 }
 
 function removeStagedFile(index) {
+  const g = stagedFiles.value[index]?.group
   stagedFiles.value.splice(index, 1)
+  if (g && !stagedFiles.value.some((sf) => sf.group === g)) {
+    showInput[g] = true
+  }
 }
 
 async function submitAttachmentGroup(group) {
@@ -954,38 +981,7 @@ const statusLabel = computed(() => project.value?.status ?? '')
             </button>
           </div>
 
-          <ul v-if="project.attachments?.length" class="mt-3 space-y-2">
-            <li
-              v-for="attachment in project.attachments"
-              :key="attachment.id"
-              class="flex items-center justify-between gap-2 rounded-[8px] border border-[#E3E8E5] bg-[#F8FAFC] px-3 py-2 text-[12px] text-[#181C1B]"
-            >
-              <div class="min-w-0">
-                <p class="truncate">{{ attachment.fileName }}</p>
-                <p class="text-[10px] text-[#707974]">{{ attachment.docTypeName }}</p>
-              </div>
-              <div class="flex shrink-0 gap-1">
-                 <button
-                   type="button"
-                   class="shrink-0 rounded-[6px] border border-[#BFC9C3] bg-white px-2 py-1 text-[11px] text-[#181C1B] transition hover:bg-[#F1F4F2] disabled:opacity-50"
-                   :disabled="previewLoading"
-                   @click="openPreview(attachment)"
-                 >
-                   ดูตัวอย่าง
-                 </button>
-                 <button
-                   v-if="!isLocked && (readonly ? isEditing('plan') : true)"
-                   type="button"
-                   class="shrink-0 rounded-[6px] border border-red-200 bg-red-50 px-2 py-1 text-[11px] text-red-700 transition hover:bg-red-100 disabled:opacity-50"
-                   :disabled="attachmentDeleting"
-                   @click="deleteAttachment(attachment)"
-                 >
-                   ลบ
-                 </button>
-               </div>
-            </li>
-          </ul>
-          <EmptyState v-else title="ยังไม่มีเอกสารแนบ" description="อัปโหลดไฟล์อย่างน้อย 1 ไฟล์ก่อนเริ่มดำเนินการ" />
+          <EmptyState v-if="!(project.attachments?.length) && !stagedFiles.length" title="ยังไม่มีเอกสารแนบ" description="อัปโหลดไฟล์อย่างน้อย 1 ไฟล์ก่อนเริ่มดำเนินการ" />
 
           <div v-if="!isLocked && (readonly ? isEditing('plan') : true)" class="mt-4 space-y-4">
             <!-- 1. เอกสารประกอบ (บังคับ) -->
@@ -993,6 +989,7 @@ const statusLabel = computed(() => project.value?.status ?? '')
               <h3 class="text-[13px] font-semibold text-[#181C1B]">เอกสารประกอบ <span class="text-[#B91C1C]">*</span></h3>
               <p class="mt-1 text-[10px] text-[#707974]">แนบไฟล์อย่างน้อย 1 ไฟล์ (BR-11)</p>
               <div
+                v-if="showInput.doc"
                 class="mt-2 flex flex-col items-center justify-center rounded-[8px] border-2 border-dashed border-[#BFC9C3] bg-white px-4 py-4 text-[12px] text-[#505F76]"
                 @dragover.prevent
                 @drop.prevent="onDropGroup('doc', $event)"
@@ -1006,6 +1003,53 @@ const statusLabel = computed(() => project.value?.status ?? '')
                 />
                 <p class="mt-2 text-[10px] text-[#707974]">ลากไฟล์มาวาง (Drag & Drop) หรือเลือกไฟล์</p>
               </div>
+              <button
+                v-else
+                type="button"
+                class="mt-2 text-[11px] text-[#1D5C48] hover:underline"
+                @click="showInput.doc = true"
+              >
+                + เพิ่มไฟล์
+              </button>
+              <!-- ไฟล์ในกลุ่มนี้ -->
+              <ul v-if="stagedFiles.filter(sf => sf.group === 'doc').length || (project.attachments || []).filter(a => !/ก่อนทำ|หลังทำ/.test(a.docTypeName)).length" class="mt-2 space-y-1">
+                <li
+                  v-for="(sf, idx) in stagedFiles.filter(sf => sf.group === 'doc')"
+                  :key="'s'+idx"
+                  class="flex items-center justify-between gap-2 rounded-[6px] bg-[#F1F4F2] px-3 py-1.5 text-[12px] text-[#181C1B]"
+                >
+                  <span class="truncate text-[#707974]">{{ sf.file.name }}</span>
+                  <button type="button" class="shrink-0 text-[11px] text-red-700 hover:underline" @click="removeStagedFile(stagedFiles.indexOf(sf))">ลบ</button>
+                </li>
+                <li
+                  v-for="att in (project.attachments || []).filter(a => !/ก่อนทำ|หลังทำ/.test(a.docTypeName))"
+                  :key="att.id"
+                  class="flex items-center justify-between gap-2 rounded-[6px] bg-white px-3 py-1.5 text-[12px] text-[#181C1B]"
+                >
+                  <a
+                    v-if="att.previewUrl"
+                    :href="att.previewUrl"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="truncate text-[#1D5C48] hover:underline"
+                  >{{ att.fileName }}</a>
+                  <button
+                    v-else
+                    type="button"
+                    class="truncate text-[#1D5C48] hover:underline"
+                    @click="openPreview(att)"
+                  >{{ att.fileName }}</button>
+                  <button
+                    v-if="!isLocked && (readonly ? isEditing('plan') : true)"
+                    type="button"
+                    class="shrink-0 text-[11px] text-red-700 hover:underline"
+                    :disabled="attachmentDeleting"
+                    @click="deleteAttachment(att)"
+                  >
+                    ลบ
+                  </button>
+                </li>
+              </ul>
               <p v-if="attachmentError" class="mt-2 text-[11px] text-red-700">{{ attachmentError }}</p>
             </div>
 
@@ -1027,6 +1071,44 @@ const statusLabel = computed(() => project.value?.status ?? '')
                 />
                 <p class="mt-2 text-[10px] text-[#707974]">ลากไฟล์มาวาง (Drag & Drop) หรือเลือกไฟล์</p>
               </div>
+              <ul v-if="stagedFiles.filter(sf => sf.group === 'before').length || (project.attachments || []).filter(a => /ก่อนทำ/.test(a.docTypeName)).length" class="mt-2 space-y-1">
+                <li
+                  v-for="(sf, idx) in stagedFiles.filter(sf => sf.group === 'before')"
+                  :key="'sb'+idx"
+                  class="flex items-center justify-between gap-2 rounded-[6px] bg-[#F1F4F2] px-3 py-1.5 text-[12px] text-[#181C1B]"
+                >
+                  <span class="truncate text-[#707974]">{{ sf.file.name }}</span>
+                  <button type="button" class="shrink-0 text-[11px] text-red-700 hover:underline" @click="removeStagedFile(stagedFiles.indexOf(sf))">ลบ</button>
+                </li>
+                <li
+                  v-for="att in (project.attachments || []).filter(a => /ก่อนทำ/.test(a.docTypeName))"
+                  :key="att.id"
+                  class="flex items-center justify-between gap-2 rounded-[6px] bg-white px-3 py-1.5 text-[12px] text-[#181C1B]"
+                >
+                  <a
+                    v-if="att.previewUrl"
+                    :href="att.previewUrl"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="truncate text-[#1D5C48] hover:underline"
+                  >{{ att.fileName }}</a>
+                  <button
+                    v-else
+                    type="button"
+                    class="truncate text-[#1D5C48] hover:underline"
+                    @click="openPreview(att)"
+                  >{{ att.fileName }}</button>
+                  <button
+                    v-if="!isLocked && (readonly ? isEditing('plan') : true)"
+                    type="button"
+                    class="shrink-0 text-[11px] text-red-700 hover:underline"
+                    :disabled="attachmentDeleting"
+                    @click="deleteAttachment(att)"
+                  >
+                    ลบ
+                  </button>
+                </li>
+              </ul>
             </div>
 
             <!-- 3. ภาพถ่ายหลังทำ (ไม่บังคับ) -->
@@ -1047,28 +1129,45 @@ const statusLabel = computed(() => project.value?.status ?? '')
                 />
                 <p class="mt-2 text-[10px] text-[#707974]">ลากไฟล์มาวาง (Drag & Drop) หรือเลือกไฟล์</p>
               </div>
-            </div>
-            <!-- ไฟล์ที่เลือก (รออัปโหลดเมื่อกดบันทึก) -->
-            <div v-if="stagedFiles.length" class="rounded-[10px] border border-[#BFC9C3]/70 bg-white p-3">
-              <p class="text-[12px] font-medium text-[#181C1B]">ไฟล์ที่เลือก (จะอัปโหลดเมื่อกดบันทึกแท็บ 3)</p>
-              <ul class="mt-2 space-y-1">
+              <ul v-if="stagedFiles.filter(sf => sf.group === 'after').length || (project.attachments || []).filter(a => /หลังทำ/.test(a.docTypeName)).length" class="mt-2 space-y-1">
                 <li
-                  v-for="(sf, idx) in stagedFiles"
-                  :key="idx"
+                  v-for="(sf, idx) in stagedFiles.filter(sf => sf.group === 'after')"
+                  :key="'sa'+idx"
                   class="flex items-center justify-between gap-2 rounded-[6px] bg-[#F1F4F2] px-3 py-1.5 text-[12px] text-[#181C1B]"
                 >
-                  <span class="truncate">{{ sf.file.name }}</span>
+                  <span class="truncate text-[#707974]">{{ sf.file.name }}</span>
+                  <button type="button" class="shrink-0 text-[11px] text-red-700 hover:underline" @click="removeStagedFile(stagedFiles.indexOf(sf))">ลบ</button>
+                </li>
+                <li
+                  v-for="att in (project.attachments || []).filter(a => /หลังทำ/.test(a.docTypeName))"
+                  :key="att.id"
+                  class="flex items-center justify-between gap-2 rounded-[6px] bg-white px-3 py-1.5 text-[12px] text-[#181C1B]"
+                >
+                  <a
+                    v-if="att.previewUrl"
+                    :href="att.previewUrl"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="truncate text-[#1D5C48] hover:underline"
+                  >{{ att.fileName }}</a>
                   <button
+                    v-else
+                    type="button"
+                    class="truncate text-[#1D5C48] hover:underline"
+                    @click="openPreview(att)"
+                  >{{ att.fileName }}</button>
+                  <button
+                    v-if="!isLocked && (readonly ? isEditing('plan') : true)"
                     type="button"
                     class="shrink-0 text-[11px] text-red-700 hover:underline"
-                    @click="removeStagedFile(idx)"
+                    :disabled="attachmentDeleting"
+                    @click="deleteAttachment(att)"
                   >
                     ลบ
                   </button>
                 </li>
               </ul>
             </div>
-
             <!-- กำลังอัปโหลด -->
             <p v-if="attachmentSaving" class="text-[12px] text-[#1D5C48]">
               <span class="inline-block h-3 w-3 animate-spin rounded-full border-2 border-[#1D5C48] border-t-transparent mr-1"></span>
