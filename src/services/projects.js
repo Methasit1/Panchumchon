@@ -300,6 +300,22 @@ export async function uploadProjectAttachment(projectId, docTypeId, file) {
 }
 
 // สร้าง signed URL สำหรับดู/ดาวน์โหลดไฟล์แนบ (bucket เป็น private)
+export async function deleteProjectAttachment(attachmentId, filePath) {
+  if (filePath) {
+    const { error: storageError } = await supabase.storage
+      .from('project-docs')
+      .remove([filePath])
+    if (storageError) throw storageError
+  }
+
+  const { error } = await supabase
+    .from('project_attachment')
+    .delete()
+    .eq('attachment_id', attachmentId)
+
+  if (error) throw error
+}
+
 export async function getAttachmentSignedUrl(filePath, expiresIn = 3600) {
   const { data, error } = await supabase.storage
     .from('project-docs')

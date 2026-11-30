@@ -16,6 +16,7 @@ import {
   upsertProjectLocationBudget,
   upsertProjectPlan,
   getAttachmentSignedUrl,
+  deleteProjectAttachment,
   uploadProjectAttachment,
 } from '@/services/projects'
 import {
@@ -153,6 +154,7 @@ async function submitPhotos() {
   }
 }
 const attachmentSaving = ref(false)
+const attachmentDeleting = ref(false)
 const attachmentError = ref('')
 const previewUrl = ref('')
 const previewName = ref('')
@@ -435,6 +437,72 @@ async function submitAttachment() {
     attachmentForm.file = null
     attachmentForm.docTypeId = ''
     await loadProject()
+  } catch (err) {
+    attachmentError.value = err.message
+  } finally {
+    attachmentSaving.value = false
+  }
+}
+
+async function deleteAttachment(attachment) {
+  if (isReadOnly.value) return
+  if (!window.confirm('ลบไฟล์ ' + attachment.fileName + ' ?')) return
+  attachmentDeleting.value = true
+  attachmentError.value = ''
+  try {
+    await deleteProjectAttachment(attachment.id, attachment.filePath)
+    await loadProject()
+    showSaveMessage('ลบไฟล์เรียบร้อยแล้ว')
+  } catch (err) {
+    attachmentError.value = err.message
+  } finally {
+    attachmentDeleting.value = false
+  }
+}
+
+function docTypeIdForGroup(group) {
+  if (group === 'before') {
+    const d = docTypes.value.find((x) => /ก่อนทำ/.test(x.doc_type_name))
+    return d ? String(d.doc_type_id) : ''
+  }
+  if (group === 'after') {
+    const d = docTypes.value.find((x) => /หลังทำ/.test(x.doc_type_name))
+    return d ? String(d.doc_type_id) : ''
+  }
+  const d = docTypes.value.find((x) => /อื่น/.test(x.doc_type_name))
+  return d ? String(d.doc_type_id) : (docTypes.value[0] ? String(docTypes.value[0].doc_type_id) : '')
+}
+
+function onFileChangeGroup(group, event) {
+  const files = event.target?.files
+  if (files && files.length) {
+    attachmentForm.file = files[0]
+    attachmentForm.docTypeId = docTypeIdForGroup(group)
+  } else {
+    attachmentForm.file = null
+  }
+}
+
+function onDropGroup(group, event) {
+  const files = event.dataTransfer?.files
+  if (files && files.length) {
+    attachmentForm.file = files[0]
+    attachmentForm.docTypeId = docTypeIdForGroup(group)
+  }
+}
+
+async function submitAttachmentGroup(group) {
+  if (isReadOnly.value || !attachmentForm.file) return
+  if (!attachmentForm.docTypeId) attachmentForm.docTypeId = docTypeIdForGroup(group)
+  if (!attachmentForm.docTypeId) return
+  attachmentSaving.value = true
+  attachmentError.value = ''
+  try {
+    await uploadProjectAttachment(projectId.value, Number(attachmentForm.docTypeId), attachmentForm.file)
+    attachmentForm.file = null
+    attachmentForm.docTypeId = ''
+    await loadProject()
+    showSaveMessage('อัปโหลดไฟล์เรียบร้อยแล้ว')
   } catch (err) {
     attachmentError.value = err.message
   } finally {
@@ -864,46 +932,120 @@ const statusLabel = computed(() => project.value?.status ?? '')
                 <p class="truncate">{{ attachment.fileName }}</p>
                 <p class="text-[10px] text-[#707974]">{{ attachment.docTypeName }}</p>
               </div>
-              <button
-                type="button"
-                class="shrink-0 rounded-[6px] border border-[#BFC9C3] bg-white px-2 py-1 text-[11px] text-[#181C1B] transition hover:bg-[#F1F4F2] disabled:opacity-50"
-                :disabled="previewLoading"
-                @click="openPreview(attachment)"
-              >
-                ดูตัวอย่าง
-              </button>
+              <div class="flex shrink-0 gap-1">
+                 <button
+                   type="button"
+                   class="shrink-0 rounded-[6px] border border-[#BFC9C3] bg-white px-2 py-1 text-[11px] text-[#181C1B] transition hover:bg-[#F1F4F2] disabled:opacity-50"
+                   :disabled="previewLoading"
+                   @click="openPreview(attachment)"
+                 >
+                   ดูตัวอย่าง
+                 </button>
+                 <button
+                   v-if="!isLocked && (readonly ? isEditing('plan') : true)"
+                   type="button"
+                   class="shrink-0 rounded-[6px] border border-red-200 bg-red-50 px-2 py-1 text-[11px] text-red-700 transition hover:bg-red-100 disabled:opacity-50"
+                   :disabled="attachmentDeleting"
+                   @click="deleteAttachment(attachment)"
+                 >
+                   ลบ
+                 </button>
+               </div>
             </li>
           </ul>
           <EmptyState v-else title="ยังไม่มีเอกสารแนบ" description="อัปโหลดไฟล์อย่างน้อย 1 ไฟล์ก่อนเริ่มดำเนินการ" />
 
-          <div v-if="!isLocked && (readonly ? isEditing('plan') : true)" class="mt-4 rounded-[10px] border-2 border-dashed border-[#BFC9C3] bg-[#F1F4F2]/40 p-4">
-            <label class="block text-[12px] font-medium text-[#181C1B]">อัปโหลดไฟล์ (ลากและวาง หรือเลือกไฟล์)</label>
-            <div
-              class="mt-2 flex flex-col items-center justify-center rounded-[8px] border border-dashed border-[#BFC9C3] bg-white px-4 py-6 text-[12px] text-[#505F76]"
-              @dragover.prevent
-              @drop.prevent="onDrop"
-            >
-              <input
-                type="file"
-                multiple
-                class="block w-full text-[12px] text-[#505F76] file:mr-2 file:rounded-[6px] file:border-0 file:bg-[#1D5C48] file:px-3 file:py-1.5 file:text-[12px] file:font-medium file:text-white hover:file:bg-[#174C3B]"
-                :disabled="isLocked || (readonly && !isEditing('plan'))"
-                @change="onFileChange"
-              />
-              <p class="mt-2 text-[10px] text-[#707974]">รองรับการลากไฟล์มาวาง (Drag & Drop)</p>
-            </div>
-            <p v-if="attachmentError" class="mt-2 text-[11px] text-red-700">{{ attachmentError }}</p>
-            <div class="mt-3 flex justify-end">
-              <button
-                type="button"
-                class="h-9 rounded-[8px] bg-[#1D5C48] px-4 text-[12px] font-medium text-white transition hover:bg-[#174C3B] disabled:cursor-not-allowed disabled:opacity-60"
-                :disabled="attachmentSaving || isLocked || (readonly && !isEditing('plan')) || !attachmentForm.file"
-                @click="submitAttachment"
+          <div v-if="!isLocked && (readonly ? isEditing('plan') : true)" class="mt-4 space-y-4">
+            <!-- 1. เอกสารประกอบ (บังคับ) -->
+            <div class="rounded-[10px] border border-[#BFC9C3]/70 bg-[#F1F4F2]/40 p-4">
+              <h3 class="text-[13px] font-semibold text-[#181C1B]">เอกสารประกอบ <span class="text-[#B91C1C]">*</span></h3>
+              <p class="mt-1 text-[10px] text-[#707974]">แนบไฟล์อย่างน้อย 1 ไฟล์ (BR-11)</p>
+              <div
+                class="mt-2 flex flex-col items-center justify-center rounded-[8px] border-2 border-dashed border-[#BFC9C3] bg-white px-4 py-4 text-[12px] text-[#505F76]"
+                @dragover.prevent
+                @drop.prevent="onDropGroup('doc', $event)"
               >
-                {{ attachmentSaving ? 'กำลังอัปโหลด…' : 'อัปโหลดเอกสาร' }}
-              </button>
+                <input
+                  type="file"
+                  multiple
+                  class="block w-full text-[12px] text-[#505F76] file:mr-2 file:rounded-[6px] file:border-0 file:bg-[#1D5C48] file:px-3 file:py-1.5 file:text-[12px] file:font-medium file:text-white hover:file:bg-[#174C3B]"
+                  :disabled="isLocked || (readonly && !isEditing('plan'))"
+                  @change="(e) => onFileChangeGroup('doc', e)"
+                />
+                <p class="mt-2 text-[10px] text-[#707974]">ลากไฟล์มาวาง (Drag & Drop) หรือเลือกไฟล์</p>
+              </div>
+              <p v-if="attachmentError" class="mt-2 text-[11px] text-red-700">{{ attachmentError }}</p>
+              <div class="mt-3 flex justify-end">
+                <button
+                  type="button"
+                  class="h-9 rounded-[8px] bg-[#1D5C48] px-4 text-[12px] font-medium text-white transition hover:bg-[#174C3B] disabled:cursor-not-allowed disabled:opacity-60"
+                  :disabled="attachmentSaving || isLocked || (readonly && !isEditing('plan')) || !attachmentForm.file"
+                  @click="() => submitAttachmentGroup('doc')"
+                >
+                  {{ attachmentSaving ? 'กำลังอัปโหลด…' : 'อัปโหลดเอกสาร' }}
+                </button>
+              </div>
             </div>
-          </div>
+
+            <!-- 2. ภาพถ่ายก่อนทำ (ไม่บังคับ) -->
+            <div class="rounded-[10px] border border-[#BFC9C3]/70 bg-[#F1F4F2]/40 p-4">
+              <h3 class="text-[13px] font-semibold text-[#181C1B]">ภาพถ่ายก่อนทำ (ไม่บังคับ)</h3>
+              <div
+                class="mt-2 flex flex-col items-center justify-center rounded-[8px] border-2 border-dashed border-[#BFC9C3] bg-white px-4 py-4 text-[12px] text-[#505F76]"
+                @dragover.prevent
+                @drop.prevent="onDropGroup('before', $event)"
+              >
+                <input
+                  type="file"
+                  multiple
+                  accept="image/*"
+                  class="block w-full text-[12px] text-[#505F76] file:mr-2 file:rounded-[6px] file:border-0 file:bg-[#1D5C48] file:px-3 file:py-1.5 file:text-[12px] file:font-medium file:text-white hover:file:bg-[#174C3B]"
+                  :disabled="isLocked || (readonly && !isEditing('plan'))"
+                  @change="(e) => onFileChangeGroup('before', e)"
+                />
+                <p class="mt-2 text-[10px] text-[#707974]">ลากไฟล์มาวาง (Drag & Drop) หรือเลือกไฟล์</p>
+              </div>
+              <div class="mt-3 flex justify-end">
+                <button
+                  type="button"
+                  class="h-9 rounded-[8px] bg-[#1D5C48] px-4 text-[12px] font-medium text-white transition hover:bg-[#174C3B] disabled:cursor-not-allowed disabled:opacity-60"
+                  :disabled="attachmentSaving || isLocked || (readonly && !isEditing('plan')) || !attachmentForm.file"
+                  @click="() => submitAttachmentGroup('before')"
+                >
+                  {{ attachmentSaving ? 'กำลังอัปโหลด…' : 'อัปโหลดภาพ' }}
+                </button>
+              </div>
+            </div>
+
+            <!-- 3. ภาพถ่ายหลังทำ (ไม่บังคับ) -->
+            <div class="rounded-[10px] border border-[#BFC9C3]/70 bg-[#F1F4F2]/40 p-4">
+              <h3 class="text-[13px] font-semibold text-[#181C1B]">ภาพถ่ายหลังทำ (ไม่บังคับ)</h3>
+              <div
+                class="mt-2 flex flex-col items-center justify-center rounded-[8px] border-2 border-dashed border-[#BFC9C3] bg-white px-4 py-4 text-[12px] text-[#505F76]"
+                @dragover.prevent
+                @drop.prevent="onDropGroup('after', $event)"
+              >
+                <input
+                  type="file"
+                  multiple
+                  accept="image/*"
+                  class="block w-full text-[12px] text-[#505F76] file:mr-2 file:rounded-[6px] file:border-0 file:bg-[#1D5C48] file:px-3 file:py-1.5 file:text-[12px] file:font-medium file:text-white hover:file:bg-[#174C3B]"
+                  :disabled="isLocked || (readonly && !isEditing('plan'))"
+                  @change="(e) => onFileChangeGroup('after', e)"
+                />
+                <p class="mt-2 text-[10px] text-[#707974]">ลากไฟล์มาวาง (Drag & Drop) หรือเลือกไฟล์</p>
+              </div>
+              <div class="mt-3 flex justify-end">
+                <button
+                  type="button"
+                  class="h-9 rounded-[8px] bg-[#1D5C48] px-4 text-[12px] font-medium text-white transition hover:bg-[#174C3B] disabled:cursor-not-allowed disabled:opacity-60"
+                  :disabled="attachmentSaving || isLocked || (readonly && !isEditing('plan')) || !attachmentForm.file"
+                  @click="() => submitAttachmentGroup('after')"
+                >
+                  {{ attachmentSaving ? 'กำลังอัปโหลด…' : 'อัปโหลดภาพ' }}
+                </button>
+              </div>
+            </div>
         </div>
 
         <!-- Plan (หลังเอกสารประกอบ) -->
@@ -1026,6 +1168,7 @@ const statusLabel = computed(() => project.value?.status ?? '')
           </div>
         </div>
 
+        </div>
         </div>
       <div v-else-if="activeTab === 'notes'" class="mt-4 rounded-[14px] border border-[#BFC9C3]/70 bg-white p-5">
         <h2 class="text-[16px] font-semibold leading-[22px] text-[#181C1B]">หมายเหตุ</h2>
