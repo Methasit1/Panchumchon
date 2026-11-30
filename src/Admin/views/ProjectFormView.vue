@@ -45,6 +45,9 @@ const error = ref('')
 const saving = ref(false)
 const saveMessage = ref('')
 const saveError = ref('')
+const toast = ref('')
+const toastType = ref('success')
+let toastTimer = null
 let saveTimer = null
 
 const activeTab = ref('core')
@@ -356,15 +359,22 @@ function showSaveMessage(message, isError = false) {
   if (isError) {
     saveError.value = message
     saveMessage.value = ''
+    toastType.value = 'error'
   } else {
     saveMessage.value = message
     saveError.value = ''
+    toastType.value = 'success'
   }
+  toast.value = message
   if (saveTimer) clearTimeout(saveTimer)
   saveTimer = setTimeout(() => {
     saveMessage.value = ''
     saveError.value = ''
   }, 4000)
+  if (toastTimer) clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => { toast.value = '' }, 4000)
+  // scroll to top so banner visible
+  try { window.scrollTo({ top: 0, behavior: 'smooth' }) } catch (e) {}
 }
 
 function onPlanRangeChange() {
@@ -687,6 +697,11 @@ const statusLabel = computed(() => project.value?.status ?? '')
             <template v-if="!isCreateMode">
               {{ project?.code ?? '' }} · {{ project ? villageLabel(project.villageName) + ' หมู่ ' + project.mooNo : '' }}{{ project?.typeName ? ' · ประเภท: ' + project.typeName : '' }}{{ project?.strategyName ? ' · ยุทธศาสตร์: ' + project.strategyName : '' }}
             </template>
+
+<style scoped>
+.toast-enter-active, .toast-leave-active { transition: opacity 0.3s, transform 0.3s; }
+.toast-enter-from, .toast-leave-to { opacity: 0; transform: translateY(10px); }
+</style>
           </p>
         </div>
       </div>
@@ -1443,5 +1458,20 @@ const statusLabel = computed(() => project.value?.status ?? '')
     </template>
 
     <EmptyState v-else title="ไม่พบโครงการ" description="โครงการนี้อาจถูกลบหรือไม่มีอยู่" />
+
+    <!-- Toast notification (fixed) -->
+    <transition name="toast">
+      <div
+        v-if="toast"
+        :class="[
+          'fixed bottom-6 right-6 z-[60] max-w-[360px] rounded-[10px] border px-4 py-3 text-[13px] shadow-[0_8px_24px_rgba(15,23,42,0.18)]',
+          toastType === 'success'
+            ? 'border-[#1D5C48]/30 bg-[#EAF2EE] text-[#1D5C48]'
+            : 'border-red-200 bg-red-50 text-red-700',
+        ]"
+      >
+        {{ toast }}
+      </div>
+    </transition>
   </section>
 </template>
