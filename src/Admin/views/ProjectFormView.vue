@@ -762,7 +762,7 @@ const statusLabel = computed(() => project.value?.status ?? '')
               ปีที่อนุมัติงบประมาณ <span class="text-[#B91C1C]">*</span>
             </label>
             <div class="mt-1 flex flex-col gap-1">
-              <label
+              <div
                 v-for="y in budgetYearOptions"
                 :key="y"
                 class="inline-flex items-center gap-1.5 text-[12px] text-[#181C1B]"
@@ -783,9 +783,10 @@ const statusLabel = computed(() => project.value?.status ?? '')
                   step="0.01"
                   placeholder="จำนวนเงิน"
                   :disabled="isLocked || (readonly && editingSection !== activeTab)"
+                  @click.stop
                   class="h-7 w-[120px] rounded-[6px] border border-[#BFC9C3] bg-white px-2 text-[11px] text-[#181C1B] outline-none focus:border-[#1D5C48]"
                 />
-              </label>
+              </div>
             </div>
             <p class="mt-1 text-[10px] leading-[15px] text-[#707974]">
               เลือกปีที่โครงการนี้ได้รับอนุมัติงบประมาณ (เลือกได้หลายปี)
