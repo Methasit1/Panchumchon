@@ -1373,7 +1373,7 @@ const statusLabel = computed(() => project.value?.status ?? '')
               {{ saving ? 'กำลังบันทึก…' : 'บันทึกแท็บ 3 (แผน/หน่วยงาน)' }}
             </button>
             <button
-              v-if="project.status === 'PENDING_APPROVAL'"
+              v-if="!isCreateMode && project.status === 'PENDING_APPROVAL'"
               type="button"
               class="h-9 rounded-[8px] bg-[#1D5C48] px-5 text-[12px] font-medium text-white transition hover:bg-[#174C3B] disabled:cursor-not-allowed disabled:opacity-60"
               :disabled="saving || isLocked || blockers.length > 0"
