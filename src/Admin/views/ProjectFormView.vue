@@ -162,6 +162,14 @@ const previewUrl = ref('')
 const previewName = ref('')
 const previewLoading = ref(false)
 
+function previewAttachment(attachment) {
+  if (attachment.previewUrl) {
+    window.open(attachment.previewUrl, '_blank', 'noopener,noreferrer')
+  } else {
+    openPreview(attachment)
+  }
+}
+
 async function openPreview(attachment) {
   previewLoading.value = true
   try {
@@ -1027,15 +1035,14 @@ const statusLabel = computed(() => project.value?.status ?? '')
                   class="flex items-center justify-between gap-2 rounded-[6px] bg-white px-3 py-1.5 text-[12px] text-[#181C1B]"
                 >
                   <span class="truncate text-[#181C1B]">{{ att.fileName }}</span>
-                  <a
+                  <button
                     v-if="att.previewUrl"
-                    :href="att.previewUrl"
-                    target="_blank"
-                    rel="noopener noreferrer"
+                    type="button"
                     class="shrink-0 rounded-[6px] border border-[#BFC9C3] bg-white px-2 py-1 text-[11px] text-[#181C1B] transition hover:bg-[#F1F4F2]"
+                    @click="previewAttachment(att)"
                   >
                     ดูตัวอย่าง
-                  </a>
+                  </button>
                   <button
                     v-if="!isLocked && (readonly ? isEditing('plan') : true)"
                     type="button"
@@ -1083,15 +1090,14 @@ const statusLabel = computed(() => project.value?.status ?? '')
                   class="flex items-center justify-between gap-2 rounded-[6px] bg-white px-3 py-1.5 text-[12px] text-[#181C1B]"
                 >
                   <span class="truncate text-[#181C1B]">{{ att.fileName }}</span>
-                  <a
+                  <button
                     v-if="att.previewUrl"
-                    :href="att.previewUrl"
-                    target="_blank"
-                    rel="noopener noreferrer"
+                    type="button"
                     class="shrink-0 rounded-[6px] border border-[#BFC9C3] bg-white px-2 py-1 text-[11px] text-[#181C1B] transition hover:bg-[#F1F4F2]"
+                    @click="previewAttachment(att)"
                   >
                     ดูตัวอย่าง
-                  </a>
+                  </button>
                   <button
                     v-if="!isLocked && (readonly ? isEditing('plan') : true)"
                     type="button"
@@ -1138,15 +1144,14 @@ const statusLabel = computed(() => project.value?.status ?? '')
                   class="flex items-center justify-between gap-2 rounded-[6px] bg-white px-3 py-1.5 text-[12px] text-[#181C1B]"
                 >
                   <span class="truncate text-[#181C1B]">{{ att.fileName }}</span>
-                  <a
+                  <button
                     v-if="att.previewUrl"
-                    :href="att.previewUrl"
-                    target="_blank"
-                    rel="noopener noreferrer"
+                    type="button"
                     class="shrink-0 rounded-[6px] border border-[#BFC9C3] bg-white px-2 py-1 text-[11px] text-[#181C1B] transition hover:bg-[#F1F4F2]"
+                    @click="previewAttachment(att)"
                   >
                     ดูตัวอย่าง
-                  </a>
+                  </button>
                   <button
                     v-if="!isLocked && (readonly ? isEditing('plan') : true)"
                     type="button"
