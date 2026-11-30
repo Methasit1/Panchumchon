@@ -123,6 +123,16 @@ watch(
   { immediate: true },
 )
 
+// มาจากการ์ดสรุปหมู่บ้านบนแดชบอร์ด → กรองเฉพาะหมู่บ้านนั้น
+watch(
+  () => route.query.village,
+  (value) => {
+    const villageQuery = Array.isArray(value) ? value[0] : value
+    villageId.value = villageQuery ? String(villageQuery) : ''
+  },
+  { immediate: true },
+)
+
 function showNotice(message) {
   notice.value = message
   if (noticeTimer) clearTimeout(noticeTimer)

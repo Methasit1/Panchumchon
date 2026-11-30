@@ -116,7 +116,7 @@ function run(action) {
         ล็อก: แก้ไขไม่ได้แล้ว
       </p>
 
-      <div class="relative">
+      <div class="relative order-last">
         <button
           type="button"
           class="flex h-8 items-center gap-1 rounded-[7px] border border-[#BFC9C3] bg-white px-3 text-[12px] text-[#181C1B] transition hover:bg-[#F1F4F2]"
@@ -182,14 +182,6 @@ function run(action) {
       >
         เสร็จสิ้นโครงการ
       </button>
-
-      <p
-        v-if="isLocked"
-        class="mr-auto flex items-center gap-[5px] text-[11px] leading-[17px] text-[#707974]"
-      >
-        <AdminIcon name="lock" class="h-[13px] w-[13px]" />
-        ล็อก: แก้ไขไม่ได้แล้ว
-      </p>
     </div>
   </article>
 </template>
