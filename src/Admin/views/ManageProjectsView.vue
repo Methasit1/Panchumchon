@@ -190,15 +190,15 @@ async function handleCreate(payload) {
   creating.value = true
   createError.value = ''
   try {
-    await createProject(payload)
-    await loadProjects()
-    showNotice('สร้างการ์ดโครงการเรียบร้อยแล้ว — เผยแพร่ในสถานะรออนุมัติแผนงาน')
+    const created = await createProject(payload)
     createOpen.value = false
     if (route.query.create) {
       const query = { ...route.query }
       delete query.create
       router.replace({ query })
     }
+    // ไปหน้าฟอร์ม 3 แท็บเพื่อกรอกข้อมูล
+    router.push('/admin/projects/' + created.project_id)
   } catch (err) {
     createError.value = err.message
   } finally {

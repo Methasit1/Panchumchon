@@ -398,11 +398,6 @@ async function saveLocation() {
 
 async function handleStartFromForm() {
   if (!project.value || isLocked.value) return
-  const items = getStartBlockers(project.value)
-  if (items.length) {
-    window.alert('กรอกข้อมูลให้ครบก่อนเริ่มดำเนินการ:\n' + items.map((x) => '- ' + x).join('\n'))
-    return
-  }
   saving.value = true
   try {
     await startProject(projectId.value)

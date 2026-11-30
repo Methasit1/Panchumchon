@@ -27,7 +27,7 @@ const canCancel = computed(
     props.project.status === PROJECT_STATUS.IN_PROGRESS,
 )
 
-// BR-18: ลบได้เฉพาะโครงการที่ยังรออนุมัติ
+// BR-18: ลบได้เฉพาะโครงการที่ยังรอดำเนินการ
 const canDelete = computed(() => props.project.status === PROJECT_STATUS.PENDING_APPROVAL)
 
 const isLate = computed(

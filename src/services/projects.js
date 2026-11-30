@@ -378,7 +378,7 @@ async function nextProjectCode(planYear) {
   return `INF-${String(planYear).slice(-2)}${String(nextNo).padStart(3, '0')}`
 }
 
-// BR-06, BR-27: ชื่อ ประเภท วัตถุประสงค์ และปีแผนบังคับ; เริ่มที่สถานะรออนุมัติ
+// BR-06, BR-27: ชื่อ ประเภท วัตถุประสงค์ และปีแผนบังคับ; เริ่มที่สถานะรอดำเนินการ
 export async function createProject(payload) {
   const insert = async () => {
     const { data, error } = await supabase
@@ -413,7 +413,7 @@ function todayIso() {
   return local.toISOString().slice(0, 10)
 }
 
-// BR-13/BR-14: รออนุมัติ → กำลังดำเนินการ (ไม่ใช้เปอร์เซ็นต์ความคืบหน้าแล้ว)
+// BR-13/BR-14: รอดำเนินการ → กำลังดำเนินการ (ไม่ใช้เปอร์เซ็นต์ความคืบหน้าแล้ว)
 export async function startProject(projectId) {
   const { error } = await supabase
     .from('project')
@@ -455,7 +455,7 @@ export async function cancelProject(projectId, reason) {
   if (error) throw error
 }
 
-// BR-18: soft delete เฉพาะโครงการที่ยังรออนุมัติ
+// BR-18: soft delete เฉพาะโครงการที่ยังรอดำเนินการ
 export async function softDeleteProject(projectId) {
   const { error } = await supabase
     .from('project')

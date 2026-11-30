@@ -117,7 +117,7 @@ function submit() {
                 class="inline-flex items-center gap-[5px] rounded-full border border-[#BFC9C3]/70 bg-[#F1F4F2] px-2 py-[3px] text-[10px] leading-none text-[#505F76]"
               >
                 <span class="h-[5px] w-[5px] rounded-full bg-[#9AA5A0]" />
-                ถูกเพิ่มในแผนล่าสุด: รออนุมัติแผนงาน
+                ถูกเพิ่มในแผนล่าสุด: รอดำเนินการ
               </span>
             </div>
             <p class="mt-[3px] text-[11px] leading-[16px] text-[#505F76]">
