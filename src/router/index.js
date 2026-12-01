@@ -5,6 +5,7 @@ import LoginView from '@/Admin/views/LoginView.vue'
 import ResetPasswordView from '@/Admin/views/ResetPasswordView.vue'
 import VillageSelectView from '@/Public/views/VillageSelectView.vue'
 import VillageProjectsView from '@/Public/views/VillageProjectsView.vue'
+import ProjectDetailView from '@/Public/views/ProjectDetailView.vue'
 import AdminLayout from '@/Admin/layouts/AdminLayout.vue'
 import DashboardView from '@/Admin/views/DashboardView.vue'
 import ManageProjectsView from '@/Admin/views/ManageProjectsView.vue'
@@ -48,7 +49,8 @@ const routes = [
   {
     path: '/public/projects/:projectId',
     name: 'public-project-detail',
-    component: RoutePlaceholder,
+    component: ProjectDetailView,
+    props: true,
     meta: {
       area: 'public',
       title: 'รายละเอียดโครงการ',
@@ -57,8 +59,8 @@ const routes = [
       notes: [
         'ประชาชนเห็นเฉพาะข้อมูลที่เปิดเผย (BR-17)',
         'ต้องไม่เห็นปุ่มหรือฟอร์มสำหรับแก้ไขข้อมูล (F08)',
-        'ฟิลด์ที่เปิดเผยยังรอยืนยันในข้อ 5.1 / 18.1.2',
       ],
+      bareLayout: true,
     },
   },
 
