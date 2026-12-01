@@ -1,18 +1,25 @@
 <script setup>
 import { computed } from 'vue'
+import { FISCAL_YEAR_FILTER } from '@/shared/constants/project'
 import { PROJECT_STATUS, STATUS_SHORT_LABEL } from '@/shared/constants/status'
+import { ALL_PLANS } from '@/services/planPeriods'
 import { villageLabel } from '@/shared/utils/village'
 import AdminIcon from './icons/AdminIcon.vue'
 
 const props = defineProps({
   villages: { type: Array, default: () => [] },
   counts: { type: Object, default: () => ({}) },
+  planPeriods: { type: Array, default: () => [] },
+  // ปีที่ต้องแสดงใน dropdown (ถูกคำนวณจากช่วงปีแผนที่เลือกในหน้าแดชบอร์ด)
+  fiscalYears: { type: Array, default: () => [] },
 })
 
-// ตัวกรองเป็นของหน้าแดชบอร์ดเท่านั้น จึงเก็บ state ไว้ใน DashboardView
+// ตัวกรองเป็นของหน้าแดชบอร์ด/จัดการโครงการ จึงเก็บ state ไว้ใน View
 const villageId = defineModel('villageId', { default: '' })
 const status = defineModel('status', { default: '' })
 const search = defineModel('search', { default: '' })
+const planPeriodId = defineModel('planPeriodId', { default: ALL_PLANS })
+const fiscalYear = defineModel('fiscalYear', { default: FISCAL_YEAR_FILTER.ALL })
 
 // เรียงตามลำดับสถานะจริง (BR-13) ไม่รวมตัวเลือก "ทั้งหมด"
 const statusChips = computed(() => [
@@ -28,25 +35,50 @@ const statusChips = computed(() => [
 <template>
   <div class="rounded-[14px] border border-[#BFC9C3]/70 bg-white px-4 py-3">
     <div class="flex flex-wrap items-center gap-x-2 gap-y-2">
-      <span class="text-[13px] font-medium leading-none text-[#181C1B]">เลือกพื้นที่หมู่บ้าน:</span>
+      <span class="text-[13px] font-medium leading-none text-[#181C1B]">ตัวกรอง:</span>
 
-      <button
-        type="button"
-        class="h-8 rounded-[7px] bg-[#1D5C48] px-[12px] text-[13px] font-medium leading-none text-white transition hover:bg-[#174C3B] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5C48]/30"
-        :aria-pressed="villageId === ''"
-        @click="villageId = ''"
-      >
-        ทั้งหมด
-      </button>
-
+      <!-- ยุบปุ่ม "ทั้งหมด" + dropdown หมู่บ้านให้เป็น dropdown เดียว -->
       <div class="relative">
         <select
           v-model="villageId"
           class="h-8 min-w-[128px] appearance-none rounded-[7px] border border-[#BFC9C3] bg-white pl-[10px] pr-7 text-[13px] leading-none text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
         >
-          <option value="">เลือกหมู่บ้าน</option>
+          <option value="">ทุกหมู่บ้าน</option>
           <option v-for="village in villages" :key="village.village_id" :value="village.village_id">
             {{ villageLabel(village.village_name) }} หมู่ {{ village.moo_no }}
+          </option>
+        </select>
+        <AdminIcon
+          name="chevron-down"
+          class="pointer-events-none absolute right-[6px] top-[6px] h-4 w-4 text-[#505F76]"
+        />
+      </div>
+
+      <div class="relative">
+        <select
+          v-model="planPeriodId"
+          class="h-8 min-w-[124px] appearance-none rounded-[7px] border border-[#BFC9C3] bg-white pl-[10px] pr-7 text-[13px] leading-none text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
+        >
+          <option :value="ALL_PLANS">ทุกแผน</option>
+          <option v-for="period in planPeriods" :key="period.id" :value="period.id">
+            {{ period.label }}
+          </option>
+        </select>
+        <AdminIcon
+          name="chevron-down"
+          class="pointer-events-none absolute right-[6px] top-[6px] h-4 w-4 text-[#505F76]"
+        />
+      </div>
+
+      <div class="relative">
+        <select
+          v-model="fiscalYear"
+          class="h-8 min-w-[190px] appearance-none rounded-[7px] border border-[#BFC9C3] bg-white pl-[10px] pr-7 text-[13px] leading-none text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
+        >
+          <option :value="FISCAL_YEAR_FILTER.ALL">ทุกปีงบประมาณ</option>
+          <option :value="FISCAL_YEAR_FILTER.UNAPPROVED">ยังไม่ได้รับอนุมัติงบประมาณ</option>
+          <option v-for="year in fiscalYears" :key="year" :value="year">
+            {{ year }}
           </option>
         </select>
         <AdminIcon

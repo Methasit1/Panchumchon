@@ -2,13 +2,11 @@
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { PROJECT_STATUS, STATUS_SHORT_LABEL } from '@/shared/constants/status'
-import { formatNumber } from '@/shared/utils/format'
 import { villageLabel } from '@/shared/utils/village'
 import AdminIcon from './icons/AdminIcon.vue'
 
 const props = defineProps({
   village: { type: Object, required: true },
-  year: { type: Number, required: true },
 })
 
 const router = useRouter()
@@ -35,9 +33,10 @@ const statusSummary = computed(() => {
 
 
 function openProjects() {
+  // ตามที่ตกลงกัน: การ์ดหมู่บ้านกรองเฉพาะหมู่บ้าน (ไม่ส่งปีงบประมาณไปด้วย)
   router.push({
     name: 'admin-projects',
-    query: { village: String(props.village.id), year: String(props.year) },
+    query: { village: String(props.village.id) },
   })
 }
 </script>
@@ -53,34 +52,23 @@ function openProjects() {
       <span class="rounded-[6px] bg-[#F1F4F2] px-2 py-[3px] text-[12px] leading-none text-[#505F76]">
         หมู่ที่ {{ village.mooNo }}
       </span>
-      <span class="text-[32px] font-semibold leading-none tracking-tight">
-        {{ village.projectCount }}
+      <span class="whitespace-nowrap text-[32px] font-semibold leading-none tracking-tight">
+        {{ village.projectCount }} <span class="text-[13px] font-normal text-[#505F76]">โครงการ</span>
       </span>
     </div>
 
     <h3 class="mt-2 text-[19px] font-semibold leading-[24px] text-[#181C1B]">
       {{ villageLabel(village.name) }}
     </h3>
-    <p class="mt-[2px] text-[13px] leading-[16px] text-[#505F76]">
-      ปีงบประมาณ {{ year }}
-    </p>
 
     <div class="mt-3 border-t border-[#E3E8E5] pt-2 text-[13px] leading-[18px]">
       <div class="flex items-baseline justify-between gap-2">
-        <span class="text-[#505F76]">งบประมาณรวมที่จัดสรร:</span>
-        <span class="font-semibold text-[#181C1B]">
-          {{ formatNumber(village.budget) }}
-          <span class="text-[12px] font-normal text-[#505F76]">บาท</span>
-        </span>
-      </div>
-
-      <div class="mt-1 flex items-baseline justify-between gap-2">
         <span class="text-[#505F76]">สถานะโครงการ:</span>
         <span v-if="statusSummary.length" class="text-right text-[14px] text-[#181C1B]">
           {{ statusSummary.map((item) => `${item.label} ${item.count}`).join(' | ') }}
         </span>
         <span v-else class="text-[12px] italic text-[#707974]">
-          ยังไม่มีโครงการในแผนปี {{ year }}
+          ยังไม่มีโครงการ
         </span>
       </div>
 
