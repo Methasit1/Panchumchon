@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { refreshAuth } from '@/store/auth'
 import RoutePlaceholder from '@/shared/views/RoutePlaceholder.vue'
 import LoginView from '@/Admin/views/LoginView.vue'
+import ResetPasswordView from '@/Admin/views/ResetPasswordView.vue'
 import AdminLayout from '@/Admin/layouts/AdminLayout.vue'
 import DashboardView from '@/Admin/views/DashboardView.vue'
 import ManageProjectsView from '@/Admin/views/ManageProjectsView.vue'
@@ -67,6 +68,19 @@ const routes = [
       feature: 'F02 · หน้าเข้าสู่ระบบ',
       description: 'หน้า Login จะถูกสร้างตอนเริ่มทำเว็บฝั่ง Admin',
       notes: ['ระบบรองรับบัญชีผู้ดูแลเพียงบัญชีเดียว (ข้อ 14)'],
+      bareLayout: true,
+    },
+  },
+
+  // ตั้งรหัสผ่านใหม่จากลิงก์ในอีเมล (ไม่ต้อง Login ก่อน)
+  {
+    path: '/reset-password',
+    name: 'reset-password',
+    component: ResetPasswordView,
+    meta: {
+      area: 'admin',
+      title: 'ตั้งรหัสผ่านใหม่',
+      feature: 'F02 · รีเซ็ตรหัสผ่าน',
       bareLayout: true,
     },
   },
@@ -216,7 +230,7 @@ const router = createRouter({
 // F02: ผู้ที่ไม่ได้ Login หรือไม่มีสิทธิ์ ADMIN เข้าถึงหน้าจัดการข้อมูลไม่ได้
 router.beforeEach(async (to) => {
   const isAdminArea = to.matched.some((record) => record.meta.area === 'admin')
-  if (!isAdminArea || to.name === 'admin-login') return true
+  if (!isAdminArea || to.name === 'admin-login' || to.name === 'reset-password') return true
 
   const allowed = await refreshAuth()
   if (!allowed) {

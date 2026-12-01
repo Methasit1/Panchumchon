@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { login } from '@/store/auth'
+import { requestPasswordReset, setRememberLogin } from '@/services/auth'
 import logo from '@/assets/logo.png'
 
 const route = useRoute()
@@ -13,17 +14,59 @@ const remember = ref(false)
 const showPassword = ref(false)
 const error = ref('')
 const loading = ref(false)
+const notice = ref(route.query.reset === '1' ? 'เปลี่ยนรหัสผ่านเรียบร้อยแล้ว กรุณาเข้าสู่ระบบด้วยรหัสผ่านใหม่' : '')
+
+const forgotOpen = ref(false)
+const forgotEmail = ref('')
+const forgotLoading = ref(false)
+const forgotError = ref('')
+const forgotSent = ref(false)
+
+function normalizeLoginError(err) {
+  const message = String(err?.message || err || '')
+  if (/invalid login credentials|invalid email or password|invalid_grant/i.test(message)) {
+    return 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง'
+  }
+  return message || 'เกิดข้อผิดพลาดในการเข้าสู่ระบบ กรุณาลองใหม่'
+}
 
 async function handleSubmit() {
   error.value = ''
+  notice.value = ''
   loading.value = true
   try {
+    setRememberLogin(remember.value)
     await login(email.value, password.value)
     router.push(route.query.redirect?.toString() || '/admin/dashboard')
   } catch (err) {
-    error.value = err.message
+    error.value = normalizeLoginError(err)
   } finally {
     loading.value = false
+  }
+}
+
+function openForgot() {
+  forgotEmail.value = email.value
+  forgotError.value = ''
+  forgotSent.value = false
+  forgotOpen.value = true
+}
+
+function closeForgot() {
+  if (forgotLoading.value) return
+  forgotOpen.value = false
+}
+
+async function submitForgot() {
+  forgotError.value = ''
+  forgotLoading.value = true
+  try {
+    await requestPasswordReset(forgotEmail.value)
+    forgotSent.value = true
+  } catch (err) {
+    forgotError.value = err?.message || 'ส่งลิงก์ไม่สำเร็จ กรุณาลองใหม่'
+  } finally {
+    forgotLoading.value = false
   }
 }
 </script>
@@ -74,9 +117,13 @@ async function handleSubmit() {
               <label for="password" class="block translate-y-[1px] text-[13px] font-medium leading-[16px]">
                 รหัสผ่าน
               </label>
-              <a href="#" @click.prevent class="translate-y-[1px] text-[11px] font-normal leading-[16px] text-[#505F76] hover:underline">
+              <button
+                type="button"
+                class="translate-y-[1px] text-[11px] font-normal leading-[16px] text-[#505F76] hover:underline"
+                @click="openForgot"
+              >
                 ลืมรหัสผ่าน?
-              </a>
+              </button>
             </div>
             <div class="relative mt-[6px]">
               <input
@@ -140,6 +187,14 @@ async function handleSubmit() {
               </svg>
             </button>
           </form>
+
+          <p
+            v-if="notice"
+            role="status"
+            class="mt-[10px] rounded-[8px] bg-[#EAF2EE] px-3 py-2 text-[12px] text-[#1D5C48]"
+          >
+            {{ notice }}
+          </p>
         </div>
 
         <RouterLink
@@ -159,5 +214,80 @@ async function handleSubmit() {
         </p>
       </div>
     </main>
+
+    <!--modal ลืมรหัสผ่าน -->
+    <div
+      v-if="forgotOpen"
+      class="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4"
+      @click.self="closeForgot"
+    >
+      <div class="w-full max-w-[420px] rounded-[14px] bg-white p-5 shadow-[0_16px_40px_rgba(15,23,42,0.25)]">
+        <div class="flex items-start justify-between gap-3">
+          <h2 class="text-[16px] font-semibold text-[#181C1B]">ลืมรหัสผ่าน</h2>
+          <button
+            type="button"
+            class="flex h-7 w-7 items-center justify-center rounded-[6px] text-[#505F76] transition hover:bg-[#F1F4F2]"
+            aria-label="ปิด"
+            @click="closeForgot"
+          >
+            ✕
+          </button>
+        </div>
+
+        <template v-if="!forgotSent">
+          <p class="mt-2 text-[12px] leading-[18px] text-[#505F76]">
+            ระบุอีเมลที่ใช้เข้าสู่ระบบ ระบบจะส่งลิงก์ตั้งรหัสผ่านใหม่ไปให้
+          </p>
+          <label for="forgot-email" class="mt-4 block text-[13px] font-medium text-[#181C1B]">
+            อีเมล
+          </label>
+          <input
+            id="forgot-email"
+            v-model="forgotEmail"
+            type="email"
+            required
+            autocomplete="email"
+            placeholder="admin123@gmail.com"
+            class="mt-[6px] h-10 w-full rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[12px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
+          />
+          <p v-if="forgotError" role="alert" class="mt-2 text-[12px] text-red-700">
+            {{ forgotError }}
+          </p>
+          <div class="mt-4 flex justify-end gap-2">
+            <button
+              type="button"
+              class="h-9 rounded-[8px] border border-[#BFC9C3] bg-white px-4 text-[12px] text-[#181C1B] transition hover:bg-[#F1F4F2]"
+              :disabled="forgotLoading"
+              @click="closeForgot"
+            >
+              ยกเลิก
+            </button>
+            <button
+              type="button"
+              class="h-9 rounded-[8px] bg-[#1D5C48] px-4 text-[12px] font-medium text-white transition hover:bg-[#174C3B] disabled:cursor-not-allowed disabled:opacity-60"
+              :disabled="forgotLoading || !forgotEmail.trim()"
+              @click="submitForgot"
+            >
+              {{ forgotLoading ? 'กำลังส่ง…' : 'ส่งลิงก์' }}
+            </button>
+          </div>
+        </template>
+
+        <template v-else>
+          <p class="mt-3 rounded-[8px] bg-[#EAF2EE] px-3 py-3 text-[12px] leading-[18px] text-[#1D5C48]">
+            ส่งลิงก์ตั้งรหัสผ่านไปยัง <strong>{{ forgotEmail }}</strong> แล้ว กรุณาตรวจสอบกล่องข้อความอีเมล
+          </p>
+          <div class="mt-4 flex justify-end">
+            <button
+              type="button"
+              class="h-9 rounded-[8px] bg-[#1D5C48] px-4 text-[12px] font-medium text-white transition hover:bg-[#174C3B]"
+              @click="closeForgot"
+            >
+              ปิด
+            </button>
+          </div>
+        </template>
+      </div>
+    </div>
   </section>
 </template>
