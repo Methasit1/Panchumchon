@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import { displayName, isAdmin, logout } from '@/store/auth'
 import ThemeToggle from '@/Admin/components/ThemeToggle.vue'
+import logo from '@/assets/logo.png'
 
 const route = useRoute()
 const router = useRouter()
@@ -21,47 +22,19 @@ async function handleLogout() {
     <RouterView v-if="isAdminArea" />
 
     <template v-else>
-      <header class="border-b border-slate-200 bg-white">
-        <div class="mx-auto flex max-w-6xl flex-wrap items-center gap-4 px-4 py-3">
-          <RouterLink to="/public/villages" class="text-lg font-semibold">
-            แผนชุมชน
+      <header class="sticky top-0 z-20 border-b border-[#BFC9C3]/60 bg-white/80 backdrop-blur-[4px]">
+        <div class="mx-auto flex h-[51px] w-full max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
+          <RouterLink to="/public/villages" class="flex min-w-0 items-center gap-[7px]">
+            <img :src="logo" alt="" class="h-[29px] w-[29px] shrink-0" />
+            <span class="truncate text-[14px] font-normal leading-none text-[#181C1B] sm:text-[15px]">
+              แผนชุมชนเทศบาลตำบลเชียงม่วน
+            </span>
           </RouterLink>
 
-          <nav class="flex flex-wrap gap-4 text-sm">
-            <RouterLink
-              to="/public/villages"
-              class="rounded px-2 py-1 hover:bg-slate-100"
-              active-class="bg-slate-900 text-white hover:bg-slate-900"
-            >
-              ฝั่งประชาชน
-            </RouterLink>
-            <RouterLink
-              to="/admin/dashboard"
-              class="rounded px-2 py-1 hover:bg-slate-100"
-              active-class="bg-slate-900 text-white hover:bg-slate-900"
-            >
-              ฝั่งเจ้าหน้าที่
-            </RouterLink>
-          </nav>
-
-          <div v-if="isAdmin" class="ml-auto flex items-center gap-3 text-sm">
-            <ThemeToggle />
-            <span class="text-slate-600">{{ displayName }}</span>
-            <button
-              type="button"
-              class="rounded border border-slate-300 px-2 py-1 hover:bg-slate-100"
-              @click="handleLogout"
-            >
-              ออกจากระบบ
-            </button>
-          </div>
-          <div v-else class="ml-auto">
-            <ThemeToggle />
-          </div>
         </div>
       </header>
 
-      <main class="mx-auto max-w-6xl px-4 py-8">
+      <main class="mx-auto max-w-6xl ">
         <RouterView />
       </main>
     </template>
