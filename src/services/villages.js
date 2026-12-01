@@ -1,10 +1,14 @@
 import { normalizeVillageName } from '@/shared/utils/village'
 import { supabase } from './supabase'
 
-// BR-02: ชื่อหมู่บ้าน + หมู่ที่ ต้องไม่ซ้ำกัน (unique constraint ใน DB)
+// เลขหมู่ต้องไม่ซ้ำกันทั้งตาราง (รวมที่ปิดใช้งานแล้ว)
+function duplicateMooError(mooNo) {
+  return new Error(`หมู่ที่ ${mooNo} มีอยู่แล้ว กรุณาเปลี่ยนเลขหมู่`)
+}
+
 function friendlyError(error) {
   if (error?.code === '23505' || /duplicate key/i.test(error?.message ?? '')) {
-    return new Error('ชื่อหมู่บ้านและหมู่ที่นี้มีอยู่แล้ว กรุณาตรวจสอบอีกครั้ง')
+    return new Error('เลขหมู่นี้มีอยู่แล้ว กรุณาเปลี่ยนเลขหมู่')
   }
   return error
 }
@@ -15,26 +19,18 @@ function cleanName(name) {
   return value
 }
 
-// ตรวจซ้ำฝั่ง client ด้วย เพราะข้อมูลเก่าอาจเก็บชื่อมี/ไม่มีคำว่า "บ้าน" ปนกัน
-// (unique constraint ใน DB ยังเป็นตัวกันซ้ำชั้นสุดท้าย)
-async function assertUnique(name, mooNo, ignoreId = null) {
+// ตรวจซ้ำฝั่งแอปด้วย (unique index ใน DB เป็นชั้นสุดท้าย)
+// ไม่กรอง is_active → หมู่บ้านที่ปิดใช้งานก็ยังสงวนเลขหมู่ไว้
+async function assertUnique(mooNo, ignoreId = null) {
   const { data, error } = await supabase
     .from('village')
-    .select('village_id, village_name, moo_no')
+    .select('village_id, moo_no')
     .eq('moo_no', mooNo)
 
   if (error) throw error
 
-  const target = normalizeVillageName(name)
-  const duplicated = (data ?? []).some(
-    (village) =>
-      village.village_id !== ignoreId &&
-      normalizeVillageName(village.village_name) === target,
-  )
-
-  if (duplicated) {
-    throw new Error('ชื่อหมู่บ้านและหมู่ที่นี้มีอยู่แล้ว กรุณาตรวจสอบอีกครั้ง')
-  }
+  const duplicated = (data ?? []).some((village) => village.village_id !== ignoreId)
+  if (duplicated) throw duplicateMooError(mooNo)
 }
 
 // รายชื่อหมู่บ้านทั้งหมด (รวมที่ปิดใช้งาน) + จำนวนโครงการ
@@ -76,7 +72,7 @@ export async function fetchVillagesWithCounts(year = null) {
 }
 
 export async function createVillage({ name, mooNo }) {
-  await assertUnique(name, mooNo)
+  await assertUnique(mooNo)
 
   const { data, error } = await supabase
     .from('village')
@@ -90,7 +86,7 @@ export async function createVillage({ name, mooNo }) {
 
 // BR-26: ใช้การปิดใช้งานแทนการลบ (ลบไม่ได้เพราะโครงการอ้างอิงอยู่)
 export async function updateVillage(villageId, { name, mooNo, isActive }) {
-  await assertUnique(name, mooNo, villageId)
+  await assertUnique(mooNo, villageId)
 
   const { error } = await supabase
     .from('village')

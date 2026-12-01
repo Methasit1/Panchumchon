@@ -6,6 +6,8 @@ import AdminIcon from './icons/AdminIcon.vue'
 const props = defineProps({
   // null = สร้างใหม่, มีค่า = แก้ไขหมู่บ้านเดิม
   village: { type: Object, default: null },
+  // รายการหมู่บ้านทั้งหมด ใช้เช็คเลขหมู่ซ้ำทันทีในฟอร์ม
+  villages: { type: Array, default: () => [] },
   submitting: { type: Boolean, default: false },
   error: { type: String, default: '' },
 })
@@ -32,7 +34,10 @@ function validate() {
   } else if (!/^\d{1,3}$/.test(moo) || Number(moo) < 1) {
     errors.mooNo = 'กรอกเฉพาะตัวเลข 1–999'
   } else {
-    errors.mooNo = ''
+    const duplicated = props.villages.some(
+      (item) => item.id !== props.village?.id && Number(item.mooNo) === Number(moo),
+    )
+    errors.mooNo = duplicated ? `หมู่ที่ ${moo} มีอยู่แล้ว กรุณาเปลี่ยนเลขหมู่` : ''
   }
 
   return !errors.name && !errors.mooNo

@@ -57,14 +57,8 @@ export const MASTER_KINDS = Object.freeze({
 })
 
 // ลำดับการแสดงผลบนหน้า (ตรงกับเมนู sidebar)
-export const MASTER_ORDER = Object.freeze([
-  'village',
-  'infra',
-  'agency',
-  'funding',
-  'strategy',
-  'planPeriod',
-])
+// ช่วงปีแผนยังเก็บข้อมูลและเปิดด้วย URL ได้ แต่ไม่โชว์ในเมนู/แถบแท็บข้อมูลพื้นฐาน
+export const MASTER_ORDER = Object.freeze(['village', 'infra', 'agency', 'funding', 'strategy'])
 
 export const MASTER_SUBTITLE =
   'ตัวเลือกที่ใช้ในรายการเลือกตอนกรอกโครงการ สำหรับเจ้าหน้าที่ท้องถิ่นและผู้นำชุมชน'

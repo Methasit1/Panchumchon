@@ -267,6 +267,7 @@ async function handleSubmit(payload) {
     <VillageFormModal
       v-if="formOpen"
       :village="editing"
+      :villages="villages"
       :submitting="saving"
       :error="formError"
       @close="closeForm"
