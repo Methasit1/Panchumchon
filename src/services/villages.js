@@ -84,24 +84,43 @@ export async function createVillage({ name, mooNo }) {
   return data
 }
 
-// BR-26: ใช้การปิดใช้งานแทนการลบ (ลบไม่ได้เพราะโครงการอ้างอิงอยู่)
-export async function updateVillage(villageId, { name, mooNo, isActive }) {
+// BR-26 เดิม: ใช้การปิดใช้งานแทนการลบ
+export async function updateVillage(villageId, { name, mooNo }) {
   await assertUnique(mooNo, villageId)
 
   const { error } = await supabase
     .from('village')
-    .update({ village_name: cleanName(name), moo_no: mooNo, is_active: isActive })
+    .update({ village_name: cleanName(name), moo_no: mooNo })
     .eq('village_id', villageId)
 
   if (error) throw friendlyError(error)
 }
 
-// ใช้โดยเมนู "ลบ" / "เปิดใช้งาน" — อัปเดตสถานะอย่างเดียว ไม่เช็คเลขหมู่ซ้ำ
-export async function setVillageActive(villageId, isActive) {
-  const { error } = await supabase
-    .from('village')
-    .update({ is_active: Boolean(isActive) })
+// นับโครงการที่อ้างอิงหมู่บ้านนี้ (รวมโครงการที่ถูกลบ เพราะ FK ยังอยู่)
+export async function countVillageUsage(villageId) {
+  const { count, error } = await supabase
+    .from('project')
+    .select('village_id', { count: 'exact', head: true })
     .eq('village_id', villageId)
 
-  if (error) throw friendlyError(error)
+  if (error) throw error
+  return count ?? 0
+}
+
+// ลบจริงจากฐานข้อมูล — ถ้ามีโครงการใช้งานอยู่จะไม่ลบและแจ้งเตือน
+export async function deleteVillage(villageId) {
+  const used = await countVillageUsage(villageId)
+
+  if (used > 0) {
+    throw new Error(`ไม่สามารถลบหมู่บ้านนี้ได้ เนื่องจากมีโครงการใช้งานอยู่ ${used} โครงการ`)
+  }
+
+  const { error } = await supabase.from('village').delete().eq('village_id', villageId)
+
+  if (error) {
+    if (error.code === '23503') {
+      throw new Error('ไม่สามารถลบหมู่บ้านนี้ได้ เนื่องจากมีข้อมูลอื่นอ้างอิงอยู่')
+    }
+    throw friendlyError(error)
+  }
 }

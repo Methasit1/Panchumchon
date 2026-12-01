@@ -157,9 +157,8 @@ onMounted(async () => {
     planPeriods.value = periods
     availableFiscalYears.value = years.length ? years : [currentBuddhistYear()]
 
-    // ค่าเริ่มต้น = แผนปัจจุบัน (Active)
-    const active = periods.find((period) => period.isActive)
-    selectedPlanId.value = active ? active.id : ALL_PLANS
+    // ค่าเริ่มต้น = "ทุกแผน" (ไม่ล็อกไว้ที่แผนใดแผนหนึ่ง)
+    selectedPlanId.value = ALL_PLANS
 
     await loadDashboard()
   } catch (err) {
