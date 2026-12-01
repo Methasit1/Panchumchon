@@ -11,7 +11,6 @@ import {
   fetchManageProjects,
   getStartBlockers,
   softDeleteProject,
-  startProject,
 } from '@/services/projects'
 import { fetchPlanYears as fetchFiscalYears } from '@/services/dashboard'
 import { ALL_PLANS, fetchPlanPeriods } from '@/services/planPeriods'
@@ -194,6 +193,12 @@ onMounted(async () => {
     delete query.created
     router.replace({ query })
   }
+  if (route.query.started === '1') {
+    showNotice('เปลี่ยนสถานะโครงการเป็น "กำลังดำเนินการ" เรียบร้อยแล้ว')
+    const query = { ...route.query }
+    delete query.started
+    router.replace({ query })
+  }
 
   try {
     const [villageList, infraTypeList, strategyList, periods, fiscalYears] = await Promise.all([
@@ -209,9 +214,8 @@ onMounted(async () => {
     planPeriods.value = periods
     availableFiscalYears.value = fiscalYears.length ? fiscalYears : [year]
 
-    // ค่าเริ่มต้น = แผนปัจจุบัน (หรือช่วงล่าสุดที่สรุปจากโครงการเดิม)
-    const active = periods.find((period) => period.isActive)
-    selectedPlanId.value = active ? active.id : ALL_PLANS
+    // ค่าเริ่มต้น = "ทุกแผน" (ไม่ล็อกไว้ที่แผนใดแผนหนึ่ง) เหมือนแดชบอร์ด
+    selectedPlanId.value = ALL_PLANS
   } catch (err) {
     error.value = err.message
   }
@@ -268,9 +272,8 @@ function openView(project) {
 }
 
 function handleStart(project) {
-  // พาไปหน้าฟอร์มโครงการทันที เพื่อกรอกเอกสาร/ข้อมูล (ไม่ต้องยืนยันก่อน)
-  // การเปลี่ยนสถานะจริงทำผ่านปุ่ม "เริ่มดำเนินการ" ในฟอร์ม (เมื่อข้อมูลครบ)
-  router.push(`/admin/projects/${project.id}`)
+  // เปิดฟอร์มในโหมด "เริ่มดำเนินการ" — ตรวจข้อมูลให้ครบก่อน แล้วค่อยยืนยันเปลี่ยนสถานะ
+  router.push({ path: `/admin/projects/${project.id}`, query: { mode: 'start' } })
 }
 
 function handleComplete(project) {
@@ -293,7 +296,7 @@ const confirmText = computed(() => {
   if (action.type === 'start') {
     return {
       title: 'เริ่มดำเนินการโครงการ',
-      message: `${action.project.name}\nระบบจะเปลี่ยนสถานะเป็น "กำลังดำเนินการ"`,
+      message: `${action.project.name}\nระบบจะพาไปตรวจสอบข้อมูลก่อนเริ่มดำเนินการ`,
       confirmLabel: 'เริ่มดำเนินการ',
       tone: 'primary',
     }
@@ -301,7 +304,7 @@ const confirmText = computed(() => {
   if (action.type === 'complete') {
     return {
       title: 'เสร็จสิ้นโครงการ',
-      message: `${action.project.name}\nระบบจะเปลี่ยนสถานะเป็น "เสร็จสิ้นโครงการ" และล็อกข้อมูลแท็บ 1–3 (BR-24)`,
+      message: `${action.project.name}\nระบบจะเปลี่ยนสถานะเป็น "เสร็จสิ้นโครงการ" และล็อกข้อมูลแท็บ 1–3`,
       confirmLabel: 'ยืนยันเสร็จสิ้น',
       tone: 'primary',
     }
@@ -321,10 +324,7 @@ async function confirmActionRun() {
   busy.value = true
   actionError.value = ''
   try {
-    if (action.type === 'start') {
-      await startProject(action.project.id)
-      showNotice(`เริ่มดำเนินการ "${action.project.name}" แล้ว (ความคืบหน้า 1%)`)
-    } else if (action.type === 'complete') {
+    if (action.type === 'complete') {
       await completeProject(action.project.id)
       showNotice(`ปิดโครงการ "${action.project.name}" เป็นเสร็จสิ้นแล้ว`)
     } else {

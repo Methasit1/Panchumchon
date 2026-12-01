@@ -8,12 +8,13 @@ import {
 } from '@/shared/constants/masterData'
 import {
   createMasterOption,
+  deleteMasterOption,
   fetchMasterCounts,
   fetchMasterOptions,
-  setMasterOptionActive,
   updateMasterOption,
 } from '@/services/masterData'
 import AdminIcon from '@/Admin/components/icons/AdminIcon.vue'
+import ConfirmDialog from '@/Admin/components/ConfirmDialog.vue'
 import EmptyState from '@/Admin/components/EmptyState.vue'
 import MasterOptionModal from '@/Admin/components/MasterOptionModal.vue'
 
@@ -121,18 +122,54 @@ function openEdit(option) {
   formOpen.value = true
 }
 
-// เมนู "ลบ" คือปิดใช้งาน (soft delete) และกด "เปิดใช้งาน" เพื่อกู้คืน
-async function setActive(option, isActive) {
-  closeMenu()
-  error.value = ''
+// เมนู "ลบ" = ลบข้อมูลจริงออกจากฐานข้อมูล (ห้ามลบถ้าถูกใช้งานในโครงการ)
+const deleteTarget = ref(null)
+const deleting = ref(false)
+const deleteError = ref('')
+
+async function confirmDelete() {
+  const target = deleteTarget.value
+  if (!target) return
+
+  deleting.value = true
+  deleteError.value = ''
   try {
-    await setMasterOptionActive(kind.value.key, option.id, isActive)
-    showNotice(`${isActive ? 'เปิดใช้งาน' : 'ปิดใช้งาน'} "${option.name}" แล้ว`)
+    await deleteMasterOption(kind.value.key, target.id)
+    showNotice(`ลบ "${target.name}" ออกจากระบบแล้ว`)
+    deleteTarget.value = null
     await load()
   } catch (err) {
-    error.value = err.message
+    deleteError.value = err.message
+  } finally {
+    deleting.value = false
   }
 }
+
+function askDelete(option) {
+  closeMenu()
+  deleteError.value = ''
+  deleteTarget.value = option
+}
+
+function cancelDelete() {
+  if (deleting.value) return
+  deleteTarget.value = null
+  deleteError.value = ''
+}
+
+const deleteMessage = computed(() => {
+  const target = deleteTarget.value
+  if (!target) return ''
+
+  const lines = [
+    `ต้องการลบ "${target.name}" ออกจากฐานข้อมูลหรือไม่?`,
+    'การลบไม่สามารถย้อนกลับได้',
+  ]
+  if (target.projectCount > 0) {
+    lines.push('', `ข้อมูลนี้ถูกใช้งานใน ${target.projectCount} โครงการ จึงจะลบไม่ได้`)
+  }
+  return lines.join('\n')
+})
 
 function closeForm() {
   if (saving.value) return
@@ -317,15 +354,10 @@ async function handleSubmit(payload) {
               <button
                 type="button"
                 role="menuitem"
-                class="flex w-full items-center border-t border-[#E3E8E5] px-3 py-2 text-left text-[12px] transition"
-                :class="
-                  option.isActive
-                    ? 'text-[#B91C1C] hover:bg-red-50'
-                    : 'text-[#1D5C48] hover:bg-[#EAF2EE]'
-                "
-                @click="setActive(option, !option.isActive)"
+                class="flex w-full items-center border-t border-[#E3E8E5] px-3 py-2 text-left text-[12px] text-[#B91C1C] transition hover:bg-red-50"
+                @click="askDelete(option)"
               >
-                {{ option.isActive ? 'ลบ' : 'เปิดใช้งาน' }}
+                ลบ
               </button>
             </div>
           </div>
@@ -357,5 +389,24 @@ async function handleSubmit(payload) {
       @close="closeForm"
       @submit="handleSubmit"
     />
+
+    <ConfirmDialog
+      v-if="deleteTarget"
+      title="ลบข้อมูลพื้นฐาน"
+      :message="deleteMessage"
+      confirm-label="ยืนยันลบ"
+      tone="danger"
+      :loading="deleting"
+      @cancel="cancelDelete"
+      @confirm="confirmDelete"
+    />
+
+    <p
+      v-if="deleteError"
+      role="alert"
+      class="fixed bottom-6 left-1/2 z-[70] w-[min(92vw,460px)] -translate-x-1/2 rounded-[10px] border border-red-200 bg-red-50 px-4 py-3 text-[12px] leading-[18px] text-red-700 shadow-[0_8px_24px_rgba(15,23,42,0.18)]"
+    >
+      {{ deleteError }}
+    </p>
   </section>
 </template>

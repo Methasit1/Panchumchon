@@ -170,17 +170,25 @@ export async function updateProjectCore(projectId, payload) {
 }
 
 export async function upsertProjectLocationBudget(projectId, payload) {
+  const toNumberOrNull = (value) => {
+    if (value === '' || value === null || value === undefined) return null
+    const num = Number(value)
+    return Number.isFinite(num) ? num : null
+  }
+  const budget = toNumberOrNull(payload.budgetAmount)
+
   const { error } = await supabase
     .from('project_location_budget')
     .upsert(
       {
         project_id: projectId,
-        latitude: payload.latitude === '' || payload.latitude === null ? null : Number(payload.latitude),
-        longitude: payload.longitude === '' || payload.longitude === null ? null : Number(payload.longitude),
+        latitude: toNumberOrNull(payload.latitude),
+        longitude: toNumberOrNull(payload.longitude),
         location_text: payload.locationText?.trim() || null,
-        budget_amount: payload.budgetAmount === '' || payload.budgetAmount === null ? null : Number(payload.budgetAmount),
-        fiscal_year: payload.fiscalYear === '' || payload.fiscalYear === null ? null : Number(payload.fiscalYear),
-        funding_source_id: payload.fundingSourceId === '' || payload.fundingSourceId === null ? null : Number(payload.fundingSourceId),
+        // check constraint ของ DB กำหนด budget_amount > 0 → ค่าที่ไม่มากกว่า 0 เก็บเป็น null
+        budget_amount: budget !== null && budget > 0 ? budget : null,
+        fiscal_year: toNumberOrNull(payload.fiscalYear),
+        funding_source_id: toNumberOrNull(payload.fundingSourceId),
       },
       { onConflict: 'project_id' },
     )
@@ -499,6 +507,9 @@ export function getStartBlockers(project) {
   }
   if (!location?.fundingSourceId) {
     blockers.push('ต้องระบุแหล่งเงินงบประมาณ')
+  }
+  if (!project.strategyId) {
+    blockers.push('ต้องเลือกยุทธศาสตร์')
   }
   if (!plan?.plannedStart) {
     blockers.push('ต้องระบุวันที่คาดว่าจะเริ่ม')

@@ -3,20 +3,21 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { currentBuddhistYear } from '@/shared/utils/buddhistYear'
 import { PROJECT_STATUS } from '@/shared/constants/status'
-import { STRUCTURE_STATUS_OPTIONS } from '@/shared/constants/project'
-import { formatThaiDate } from '@/shared/utils/thaiDate'
 import { villageLabel } from '@/shared/utils/village'
+import { parseGpsInput } from '@/shared/utils/gps'
 import {
   addProjectNote,
-  fetchProject,
-  setProjectAgencies,
   createProject,
+  deleteProjectAttachment,
+  fetchProject,
+  getAttachmentSignedUrl,
+  setProjectAgencies,
+  startProject,
   updateProjectCore,
+  uploadProjectAttachment,
+  upsertProjectBudgetYears,
   upsertProjectLocationBudget,
   upsertProjectPlan,
-  getAttachmentSignedUrl,
-  deleteProjectAttachment,
-  uploadProjectAttachment,
 } from '@/services/projects'
 import {
   fetchAgencyOptions,
@@ -26,16 +27,29 @@ import {
   fetchStrategyOptions,
   fetchVillageOptions,
 } from '@/services/lookups'
-import { upsertProjectBudgetYears } from '@/services/projects'
 import AdminIcon from '@/Admin/components/icons/AdminIcon.vue'
+import ConfirmDialog from '@/Admin/components/ConfirmDialog.vue'
 import EmptyState from '@/Admin/components/EmptyState.vue'
+import ProjectDocumentView from '@/Admin/components/ProjectDocumentView.vue'
 import StatusBadge from '@/Admin/components/StatusBadge.vue'
 
 const route = useRoute()
 const router = useRouter()
 
-const isCreateMode = computed(() => route.name === 'admin-project-create' || route.params.projectId === 'new' || !route.params.projectId)
-const projectId = computed(() => isCreateMode.value ? null : Number(route.params.projectId))
+const isCreateMode = computed(
+  () => route.name === 'admin-project-create' || route.params.projectId === 'new' || !route.params.projectId,
+)
+const projectId = computed(() => (isCreateMode.value ? null : Number(route.params.projectId)))
+
+// โหมดของฟอร์ม: create | edit | start | view
+const mode = computed(() => {
+  if (isCreateMode.value) return 'create'
+  if (route.query.mode === 'start') return 'start'
+  if (route.query.mode === 'view') return 'view'
+  return 'edit'
+})
+const isStartMode = computed(() => mode.value === 'start')
+const isViewMode = computed(() => mode.value === 'view')
 
 const project = ref(null)
 const loading = ref(true)
@@ -46,15 +60,12 @@ const saveError = ref('')
 const toast = ref('')
 const toastType = ref('success')
 const previewModal = ref(null)
-const isCreateFlow = ref(isCreateMode.value)
+const confirmStart = ref(false)
+const starting = ref(false)
 let toastTimer = null
 let saveTimer = null
 
 const activeTab = ref('core')
-
-watch(activeTab, () => {
-  editingSection.value = null
-})
 
 const villages = ref([])
 const infraTypes = ref([])
@@ -63,42 +74,28 @@ const strategies = ref([])
 const fundingSources = ref([])
 const docTypes = ref([])
 
-const budgetYearOptions = computed(() => {
-  const start = Number(coreForm.planYear) || currentBuddhistYear()
-  const end = Number(coreForm.planEndYear) || start
-  const years = []
-  for (let y = Math.min(start, end); y <= Math.max(start, end); y++) years.push(y)
-  if (!years.length) years.push(start)
-  return years
-})
-
-const planYearOptions = computed(() => {
-  const base = currentBuddhistYear()
-  const years = []
-  for (let i = -15; i <= 15; i++) years.push(base + i)
-  return years
-})
-
 const tabItems = [
-  { key: 'core', label: 'ข้อมูลโครงการ' },
-  { key: 'location', label: 'พื้นที่และงบประมาณ' },
-  { key: 'plan', label: 'แผนการดำเนินงาน' },
-  { key: 'notes', label: 'หมายเหตุ' },
+  { key: 'core', label: '1. ข้อมูลโครงการ' },
+  { key: 'location', label: '2. พื้นที่และงบประมาณ' },
+  { key: 'plan', label: '3. แผนการดำเนินงาน' },
+  { key: 'notes', label: '4. หมายเหตุ' },
 ]
 
-// Tab 1 form
+const activeTabIndex = computed(() => Math.max(0, tabItems.findIndex((tab) => tab.key === activeTab.value)))
+const isLastTab = computed(() => activeTabIndex.value === tabItems.length - 1)
+
+// State เดียวของทั้ง 4 แท็บ — สลับแท็บแล้วข้อมูลไม่หาย
 const coreForm = reactive({
   name: '',
   villageId: '',
   infraTypeId: '',
   objective: '',
-  structureStatus: '',
+  structureStatus: 'ใช้งานได้ปกติ',
   planYear: currentBuddhistYear(),
-  planEndYear: currentBuddhistYear(),
+  planEndYear: currentBuddhistYear() + 4,
   strategyId: '',
 })
 
-// Tab 2 form
 const locationForm = reactive({
   latitude: '',
   longitude: '',
@@ -108,10 +105,8 @@ const locationForm = reactive({
   budgetYears: [],
   budgetYearAmounts: {},
   fundingSourceId: '',
-  fundingSourceIds: [],
 })
 
-// Tab 3 form
 const planForm = reactive({
   plannedStart: '',
   plannedEnd: '',
@@ -124,140 +119,119 @@ const planForm = reactive({
 const noteForm = reactive({ content: '' })
 const noteSaving = ref(false)
 const noteError = ref('')
+// หมายเหตุที่ยังไม่ถูกบันทึก (ใช้เฉพาะโหมดสร้างใหม่ — บันทึกพร้อมการสร้างการ์ด)
+const stagedNotes = ref([])
 
-const attachmentForm = reactive({ docTypeId: '', file: null })
-const photoForm = reactive({ before: null, after: null })
-const photoSaving = ref(false)
-const photoError = ref('')
+// เก็บ id หลังสร้างการ์ดสำเร็จ เพื่อกันสร้างโครงการซ้ำถ้าบันทึกส่วนย่อยพังกลางทาง
+const createdProjectId = ref(null)
 
-const photoDocTypeIds = computed(() => {
-  const before = docTypes.value.find((d) => /ก่อนทำ/.test(d.doc_type_name))
-  const after = docTypes.value.find((d) => /หลังทำ/.test(d.doc_type_name))
-  return { before: before?.doc_type_id, after: after?.doc_type_id }
-})
+const gpsInput = ref('')
 
-async function submitPhotos() {
-  if (isReadOnly.value) return
-  if (!photoForm.before && !photoForm.after) return
-  photoSaving.value = true
-  photoError.value = ''
-  try {
-    if (photoForm.before && photoDocTypeIds.value.before) {
-      await uploadProjectAttachment(projectId.value, Number(photoDocTypeIds.value.before), photoForm.before)
-    }
-    if (photoForm.after && photoDocTypeIds.value.after) {
-      await uploadProjectAttachment(projectId.value, Number(photoDocTypeIds.value.after), photoForm.after)
-    }
-    photoForm.before = null
-    photoForm.after = null
-    await loadProject()
-    showSaveMessage('อัปโหลดภาพถ่ายเรียบร้อยแล้ว')
-  } catch (err) {
-    photoError.value = err.message
-  } finally {
-    photoSaving.value = false
-  }
-}
-const attachmentSaving = ref(false)
-const attachmentDeleting = ref(false)
 const stagedFiles = ref([])
 const showInput = reactive({ doc: true, before: true, after: true })
+const attachmentSaving = ref(false)
+const attachmentDeleting = ref(false)
 const attachmentError = ref('')
-const previewUrl = ref('')
-const previewName = ref('')
-const previewLoading = ref(false)
 
-function previewStaged(file) {
-  if (!file) {
-    alert('ไม่พบไฟล์')
-    return
-  }
-  let url = ''
-  try {
-    url = URL.createObjectURL(file)
-  } catch (e) {
-    alert('ไม่สามารถสร้างตัวอย่างได้: ' + (e?.message || e))
-    return
-  }
-  previewModal.value = { url, name: file.name, type: file.type || '' }
-}
-
-function closePreviewModal() {
-  if (previewModal.value?.url?.startsWith('blob:')) {
-    try { URL.revokeObjectURL(previewModal.value.url) } catch (e) {}
-  }
-  previewModal.value = null
-}
-
-function previewAttachment(attachment) {
-  if (attachment.previewUrl) {
-    previewModal.value = { url: attachment.previewUrl, name: attachment.fileName, type: '' }
-  } else {
-    openPreview(attachment)
-  }
-}
-
-async function openPreview(attachment) {
-  previewLoading.value = true
-  try {
-    const url = await getAttachmentSignedUrl(attachment.filePath)
-    previewUrl.value = url
-    previewName.value = attachment.fileName
-    // เปิดในแท็บใหม่
-    window.open(url, '_blank', 'noopener,noreferrer')
-  } catch (err) {
-    showSaveMessage(err.message, true)
-  } finally {
-    previewLoading.value = false
-  }
-}
+const budgetYearOptions = computed(() => {
+  const start = Number(coreForm.planYear) || currentBuddhistYear()
+  const end = Number(coreForm.planEndYear) || start
+  const years = []
+  for (let y = Math.min(start, end); y <= Math.max(start, end); y++) years.push(y)
+  if (!years.length) years.push(start)
+  return years
+})
 
 const isLocked = computed(
   () =>
-    !isCreateMode.value && (project.value?.status === PROJECT_STATUS.COMPLETED ||
-    project.value?.status === PROJECT_STATUS.CANCELLED),
+    !isCreateMode.value &&
+    (project.value?.status === PROJECT_STATUS.COMPLETED || project.value?.status === PROJECT_STATUS.CANCELLED),
 )
+const isCompleted = computed(() => !isCreateMode.value && project.value?.status === PROJECT_STATUS.COMPLETED)
+const isReadOnly = computed(() => isViewMode.value || isLocked.value)
 
-const readonly = computed(() => !isCreateMode.value && route.query.mode === 'view')
-const isReadOnly = computed(() => (readonly.value && !editingSection.value) || isLocked.value)
+const pageTitle = computed(() => {
+  if (isCreateMode.value) return 'สร้างการ์ดโครงการใหม่'
+  if (isStartMode.value) return 'ตรวจสอบข้อมูลก่อนเริ่มดำเนินการ'
+  if (isViewMode.value) return project.value?.name ?? 'รายละเอียดโครงการ'
+  return 'แก้ไขข้อมูลโครงการ'
+})
 
-const editingSection = ref(null)
-function startEdit(section) {
-  if (isLocked.value) return
-  editingSection.value = section
+const primaryLabel = computed(() => {
+  if (isCreateMode.value) return isLastTab.value ? 'บันทึกและสร้างการ์ด' : 'ถัดไป'
+  if (isStartMode.value) return 'บันทึกและเริ่มดำเนินการ'
+  return 'บันทึกการเปลี่ยนแปลง'
+})
+
+// แท็บ 2–4 ถูกปิดไว้จนกว่าข้อมูลแท็บ 1 จะครบ (เฉพาะโหมดสร้างใหม่)
+function isTabDisabled(tabKey) {
+  if (!isCreateMode.value) return false
+  if (tabKey === 'core') return false
+  return coreErrors().length > 0
 }
-function cancelEdit() {
-  editingSection.value = null
-}
-function isEditing(section) {
-  return editingSection.value === section
-}
 
-// GPS paste input
-const gpsInput = ref('')
-import { parseGpsInput } from '@/shared/utils/gps'
-
-const agencyDropdownOpen = ref(false)
-
-function applyGps() {
-  const { latitude, longitude } = parseGpsInput(gpsInput.value)
-  if (latitude !== null && longitude !== null) {
-    locationForm.latitude = latitude
-    locationForm.longitude = longitude
-    gpsInput.value = `${latitude}, ${longitude}`
+function coreErrors() {
+  const errors = []
+  if (!coreForm.name.trim()) errors.push('กรุณากรอกชื่อโครงการ')
+  if (isCreateMode.value && !coreForm.villageId) errors.push('กรุณาเลือกหมู่บ้าน')
+  if (!coreForm.infraTypeId) errors.push('กรุณาเลือกประเภทโครงสร้างพื้นฐาน')
+  if (!coreForm.objective.trim()) errors.push('กรุณากรอกวัตถุประสงค์')
+  if (!coreForm.strategyId) errors.push('กรุณาเลือกยุทธศาสตร์')
+  if (!Number(coreForm.planYear)) errors.push('กรุณาระบุปีเริ่มต้นของแผน')
+  if (!Number(coreForm.planEndYear)) errors.push('กรุณาระบุปีสิ้นสุดของแผน')
+  if (
+    Number(coreForm.planYear) &&
+    Number(coreForm.planEndYear) &&
+    Number(coreForm.planEndYear) < Number(coreForm.planYear)
+  ) {
+    errors.push('ปีสิ้นสุดของแผนต้องไม่น้อยกว่าปีเริ่มต้น')
   }
+  return errors
+}
+
+function locationErrors() {
+  const errors = []
+  if (!locationForm.locationText.trim() && !locationForm.latitude && !locationForm.longitude) {
+    errors.push('กรุณาระบุที่ตั้งหรือพิกัด GPS')
+  }
+  if (!(Number(locationForm.budgetAmount) > 0)) errors.push('กรุณาระบุงบประมาณมากกว่า 0')
+  if (!locationForm.budgetYears.length) errors.push('กรุณาเลือกปีที่อนุมัติงบประมาณ')
+  if (!locationForm.fundingSourceId) errors.push('กรุณาเลือกแหล่งเงิน')
+  return errors
+}
+
+function planErrors(requireComplete) {
+  const errors = []
+  if (planForm.plannedStart && planForm.plannedEnd && planForm.plannedEnd < planForm.plannedStart) {
+    errors.push('วันที่คาดว่าจะสิ้นสุดต้องไม่น้อยกว่าวันที่เริ่ม')
+  }
+  if (!requireComplete) return errors
+  if (!planForm.plannedStart) errors.push('กรุณาระบุวันที่คาดว่าจะเริ่ม')
+  if (!planForm.plannedEnd) errors.push('กรุณาระบุวันที่คาดว่าจะสิ้นสุด')
+  if (!planForm.agencyIds.length && !planForm.mainAgencyId) {
+    errors.push('กรุณาเลือกหน่วยงานผู้รับผิดชอบอย่างน้อย 1 หน่วยงาน')
+  }
+  return errors
+}
+
+function startErrors() {
+  const errors = [...coreErrors(), ...locationErrors(), ...planErrors(true)]
+  const attachmentCount = (project.value?.attachments?.length ?? 0) + stagedFiles.value.length
+  if (!attachmentCount) errors.push('กรุณาแนบเอกสารประกอบอย่างน้อย 1 ไฟล์')
+  return errors
 }
 
 async function loadLookups() {
   try {
-    const [villageList, infraTypeList, agencyList, strategyList, fundingList, docTypeList] = await Promise.all([
-      fetchVillageOptions(),
-      fetchInfraTypeOptions(),
-      fetchAgencyOptions(),
-      fetchStrategyOptions(),
-      fetchFundingSourceOptions(),
-      fetchDocTypeOptions(),
-    ])
+    const [villageList, infraTypeList, agencyList, strategyList, fundingList, docTypeList] =
+      await Promise.all([
+        fetchVillageOptions(),
+        fetchInfraTypeOptions(),
+        fetchAgencyOptions(),
+        fetchStrategyOptions(),
+        fetchFundingSourceOptions(),
+        fetchDocTypeOptions(),
+      ])
     villages.value = villageList
     infraTypes.value = infraTypeList
     agencies.value = agencyList
@@ -271,12 +245,17 @@ async function loadLookups() {
 }
 
 async function loadProject() {
-  if (isCreateMode.value) { loading.value = false; return }
+  if (isCreateMode.value) {
+    loading.value = false
+    return
+  }
+
   loading.value = true
   error.value = ''
+  // มี project_id จริงแล้ว → ไม่ต้องใช้ id ที่เพิ่งสร้างอีก
+  createdProjectId.value = null
   try {
-    const data = await fetchProject(projectId.value)
-    // Pre-fetch signed URLs for attachments (so preview link works without popup blocker)
+    const data = await fetchProject(projectId.value)    // เตรียม signed URL ล่วงหน้าเพื่อให้ปุ่มดูตัวอย่างทำงานได้ทันที
     if (data.attachments?.length) {
       await Promise.all(
         data.attachments.map(async (att) => {
@@ -293,7 +272,6 @@ async function loadProject() {
     coreForm.name = data.name ?? ''
     coreForm.villageId = data.villageId ? String(data.villageId) : ''
     coreForm.infraTypeId = data.infraTypeId ? String(data.infraTypeId) : ''
-    // fallback: find by id not available; keep empty if not matched
     coreForm.objective = data.objective ?? ''
     coreForm.structureStatus = data.structureStatus ?? 'ใช้งานได้ปกติ'
     coreForm.planYear = data.planYear ?? currentBuddhistYear()
@@ -307,8 +285,15 @@ async function loadProject() {
     locationForm.fiscalYear = data.location?.fiscalYear ?? ''
     locationForm.budgetYears = (data.budgetYears ?? []).slice()
     locationForm.budgetYearAmounts = { ...(data.budgetYearAmounts ?? {}) }
-    locationForm.fundingSourceId = data.location?.fundingSourceId ? String(data.location.fundingSourceId) : ''
-    locationForm.fundingSourceIds = data.location?.fundingSourceId ? [String(data.location.fundingSourceId)] : []
+    locationForm.fundingSourceId = data.location?.fundingSourceId
+      ? String(data.location.fundingSourceId)
+      : ''
+
+    // ซิงก์ช่องวางพิกัดกับค่าที่บันทึกไว้ เพื่อไม่ให้ค่าที่เห็นกับค่าที่บันทึกไม่ตรงกัน
+    gpsInput.value =
+      data.location?.latitude && data.location?.longitude
+        ? `${data.location.latitude}, ${data.location.longitude}`
+        : ''
 
     planForm.plannedStart = data.plan?.plannedStart ?? ''
     planForm.plannedEnd = data.plan?.plannedEnd ?? ''
@@ -316,9 +301,12 @@ async function loadProject() {
     planForm.actualEnd = data.plan?.actualEnd ?? ''
     planForm.agencyIds = (data.agencies ?? []).map((a) => a.id)
     const main = (data.agencies ?? []).find((a) => a.role === 'MAIN')
-    planForm.mainAgencyId = main ? String(main.id) : (planForm.agencyIds[0] ? String(planForm.agencyIds[0]) : '')
+    planForm.mainAgencyId = main
+      ? String(main.id)
+      : planForm.agencyIds[0]
+        ? String(planForm.agencyIds[0])
+        : ''
 
-    // sync showInput with file presence
     const hasDoc = (data.attachments || []).some((a) => !/ก่อนทำ|หลังทำ/.test(a.docTypeName))
     const hasBefore = (data.attachments || []).some((a) => /ก่อนทำ/.test(a.docTypeName))
     const hasAfter = (data.attachments || []).some((a) => /หลังทำ/.test(a.docTypeName))
@@ -336,15 +324,33 @@ async function loadProject() {
 onMounted(async () => {
   await loadLookups()
   if (isCreateMode.value) {
-    project.value = { name: '', code: '', status: 'PENDING_APPROVAL', villageName: '', mooNo: '', typeName: '', strategyName: '' }
+    project.value = {
+      name: '',
+      code: '',
+      status: PROJECT_STATUS.PENDING_APPROVAL,
+      villageName: '',
+      mooNo: '',
+      typeName: '',
+      strategyName: '',
+      attachments: [],
+      notes: [],
+    }
     loading.value = false
   } else {
     await loadProject()
+    if (isStartMode.value) activeTab.value = firstIncompleteTab()
   }
 })
 
 onBeforeUnmount(() => {
   if (saveTimer) clearTimeout(saveTimer)
+  if (toastTimer) clearTimeout(toastTimer)
+})
+
+watch(activeTab, () => {
+  if (isCreateMode.value && isTabDisabled(activeTab.value)) {
+    activeTab.value = 'core'
+  }
 })
 
 function showSaveMessage(message, isError = false) {
@@ -364,153 +370,40 @@ function showSaveMessage(message, isError = false) {
     saveError.value = ''
   }, 4000)
   if (toastTimer) clearTimeout(toastTimer)
-  toastTimer = setTimeout(() => { toast.value = '' }, 4000)
-  // scroll to top so banner visible
-  try { window.scrollTo({ top: 0, behavior: 'smooth' }) } catch (e) {}
+  toastTimer = setTimeout(() => {
+    toast.value = ''
+  }, 4000)
+  try {
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  } catch (e) {}
 }
 
 function onPlanRangeChange() {
-  const y = Number(coreForm.planYear)
-  if (y >= 2400 && y <= 2700) coreForm.planEndYear = y + 4
+  const year = Number(coreForm.planYear)
+  if (year < 2400 || year > 2700) return
+  const end = Number(coreForm.planEndYear)
+  if (!end || end < year) coreForm.planEndYear = year + 4
 }
 
-async function saveCore() {
-  if (isReadOnly.value) return
-
-  if (isCreateMode.value) {
-    // create the card
-    if (!coreForm.name.trim() || !coreForm.villageId || !coreForm.infraTypeId || !coreForm.strategyId || !coreForm.objective.trim() || !coreForm.planYear) {
-      showSaveMessage('กรุณากรอกข้อมูลให้ครบ (ชื่อ, หมู่บ้าน, ประเภท,  underside..., วัตถุประสงค์, ปีแผน)', true)
-      return
-    }
-    saving.value = true
-    try {
-      const created = await createProject({
-        name: coreForm.name,
-        villageId: Number(coreForm.villageId),
-        infraTypeId: Number(coreForm.infraTypeId),
-        strategyId: coreForm.strategyId,
-        objective: coreForm.objective,
-        planYear: Number(coreForm.planYear),
-        planEndYear: Number(coreForm.planEndYear),
-      })
-      // navigate to edit mode
-      router.replace('/admin/projects/' + created.project_id)
-      isCreateFlow.value = true
-      await loadLookups()
-      await loadProject()
-      showSaveMessage('สร้างการ์ดโครงการเรียบร้อยแล้ว — ไปยังแท็บ 2')
-      activeTab.value = 'location'
-    } catch (err) {
-      showSaveMessage(err.message, true)
-    } finally {
-      saving.value = false
-    }
-    return
-  }
-
-  saving.value = true
-  try {
-    await updateProjectCore(projectId.value, {
-      name: coreForm.name,
-      infraTypeId: Number(coreForm.infraTypeId),
-      objective: coreForm.objective,
-      structureStatus: coreForm.structureStatus,
-      planYear: Number(coreForm.planYear),
-      planEndYear: Number(coreForm.planEndYear),
-      strategyId: coreForm.strategyId,
-    })
-    await loadProject()
-    editingSection.value = null
-    showSaveMessage('บันทึกข้อมูลโครงการเรียบร้อยแล้ว — ไปยังแท็บ 2')
-    activeTab.value = 'location'
-  } catch (err) {
-    showSaveMessage(err.message, true)
-  } finally {
-    saving.value = false
+function applyGps() {
+  const { latitude, longitude } = parseGpsInput(gpsInput.value)
+  if (latitude !== null && longitude !== null) {
+    locationForm.latitude = latitude
+    locationForm.longitude = longitude
+    gpsInput.value = `${latitude}, ${longitude}`
+  } else {
+    showSaveMessage('ไม่สามารถอ่านพิกัดได้ กรุณาวางในรูปแบบ "ละติจูด, ลองจิจูด"', true)
   }
 }
 
-async function saveLocation() {
-  if (isReadOnly.value) return
-  saving.value = true
-  try {
-    await upsertProjectLocationBudget(projectId.value, {
-      latitude: locationForm.latitude,
-      longitude: locationForm.longitude,
-      locationText: locationForm.locationText,
-      budgetAmount: locationForm.budgetAmount,
-      fiscalYear: locationForm.budgetYears.length ? locationForm.budgetYears[0] : locationForm.fiscalYear,
-      fundingSourceId: locationForm.fundingSourceIds.length ? locationForm.fundingSourceIds[0] : locationForm.fundingSourceId,
-    })
-    const yearsWithAmount = locationForm.budgetYears.map((y) => ({ year: y, amount: locationForm.budgetYearAmounts[y] }))
-    await upsertProjectBudgetYears(projectId.value, yearsWithAmount)
-    await loadProject()
-    editingSection.value = null
-    showSaveMessage('บันทึกพื้นที่และงบประมาณเรียบร้อยแล้ว — ไปยังแท็บ 3')
-    activeTab.value = 'plan'
-  } catch (err) {
-    showSaveMessage(err.message, true)
-  } finally {
-    saving.value = false
-  }
-}
-
-async function savePlan() {
-  if (isReadOnly.value) return
-
-  const errors = []
-  if (!planForm.plannedStart) errors.push('ต้องระบุวันที่คาดว่าจะเริ่ม')
-  if (!planForm.plannedEnd) errors.push('ต้องระบุวันที่คาดว่าจะสิ้นสุด')
-  if (planForm.plannedStart && planForm.plannedEnd && planForm.plannedEnd < planForm.plannedStart) {
-    errors.push('วันที่คาดว่าจะสิ้นสุดต้องไม่น้อยกว่าวันที่เริ่ม')
-  }
-  const hasAgency = planForm.agencyIds.length > 0 || !!planForm.mainAgencyId
-  if (!hasAgency) errors.push('ต้องมีหน่วยงานผู้รับผิดชอบอย่างน้อย 1 หน่วยงาน')
-
-  if (errors.length) {
-    showSaveMessage(errors.join(' / '), true)
-    return
-  }
-
-  saving.value = true
-  try {
-    // Upload staged files first
-    if (stagedFiles.value.length) {
-      saving.value = true
-      for (const sf of stagedFiles.value) {
-        const dt = sf.docTypeId || docTypeIdForGroup(sf.group)
-        if (dt) await uploadProjectAttachment(projectId.value, Number(dt), sf.file)
-      }
-      stagedFiles.value = []
-    }
-    await upsertProjectPlan(projectId.value, {
-      plannedStart: planForm.plannedStart,
-      plannedEnd: planForm.plannedEnd,
-      actualStart: planForm.actualStart,
-      actualEnd: planForm.actualEnd,
-    })
-    const ids = [...planForm.agencyIds.map((id) => Number(id))]
-    if (planForm.mainAgencyId && !ids.includes(Number(planForm.mainAgencyId))) {
-      ids.unshift(Number(planForm.mainAgencyId))
-    }
-    const agencyList = ids.map((id) => ({
-      id: Number(id),
-      role: String(id) === String(planForm.mainAgencyId) ? 'MAIN' : 'SECONDARY',
-    }))
-    await setProjectAgencies(projectId.value, agencyList)
-    await loadProject()
-    editingSection.value = null
-    if (isCreateFlow.value) {
-      isCreateFlow.value = false
-      router.push('/admin/projects?created=1')
-    } else {
-      showSaveMessage('บันทึกแผนการดำเนินงานเรียบร้อยแล้ว')
-    }
-  } catch (err) {
-    showSaveMessage(err.message, true)
-  } finally {
-    saving.value = false
+// ถ้าผู้ใช้วางพิกัดแล้วไม่ได้กด "แปลงพิกัด" ให้แปลงตอนบันทึกให้เลย
+function syncGpsFromInput() {
+  const text = gpsInput.value.trim()
+  if (!text) return
+  const { latitude, longitude } = parseGpsInput(text)
+  if (latitude !== null && longitude !== null) {
+    locationForm.latitude = latitude
+    locationForm.longitude = longitude
   }
 }
 
@@ -520,8 +413,230 @@ function toggleAgency(id) {
   else planForm.agencyIds.splice(idx, 1)
 }
 
+// โหมดเริ่มดำเนินการ: เปิดไปแท็บแรกที่ข้อมูลยังไม่ครบ (เริ่มจากแท็บ 2 ตามสเปก)
+function firstIncompleteTab() {
+  if (coreErrors().length) return 'core'
+  if (locationErrors().length) return 'location'
+  const attachmentCount = (project.value?.attachments?.length ?? 0) + stagedFiles.value.length
+  if (!attachmentCount) return 'plan'
+  if (planErrors(true).length) return 'plan'
+  return 'location'
+}
+
+function goNext() {
+  if (activeTab.value === 'core') {
+    const errors = coreErrors()
+    if (errors.length) {
+      showSaveMessage(errors.join(' / '), true)
+      return
+    }
+  }
+  if (!isLastTab.value) activeTab.value = tabItems[activeTabIndex.value + 1].key
+}
+
+function goPrev() {
+  if (activeTabIndex.value > 0) activeTab.value = tabItems[activeTabIndex.value - 1].key
+}
+
+// บันทึกทุกแท็บในครั้งเดียว
+async function persistAll({ requireComplete = false } = {}) {
+  if (isReadOnly.value) return false
+
+  const errors = [...coreErrors(), ...planErrors(requireComplete)]
+  if (requireComplete) errors.push(...locationErrors())
+  if (errors.length) {
+    showSaveMessage(errors.join(' / '), true)
+    return false
+  }
+
+  syncGpsFromInput()
+  saving.value = true
+  try {
+    let id = projectId.value ?? createdProjectId.value
+
+    if (!id) {
+      const created = await createProject({
+        name: coreForm.name,
+        villageId: Number(coreForm.villageId),
+        infraTypeId: Number(coreForm.infraTypeId),
+        strategyId: coreForm.strategyId,
+        objective: coreForm.objective,
+        structureStatus: coreForm.structureStatus,
+        planYear: Number(coreForm.planYear),
+        planEndYear: Number(coreForm.planEndYear),
+      })
+      id = created.project_id
+      // จำ id ไว้ ถ้าขั้นตอนถัดไปพังจะได้ไม่สร้างโครงการซ้ำ
+      createdProjectId.value = id
+    } else {
+      await updateProjectCore(id, {
+        name: coreForm.name,
+        infraTypeId: Number(coreForm.infraTypeId),
+        objective: coreForm.objective,
+        structureStatus: coreForm.structureStatus,
+        planYear: Number(coreForm.planYear),
+        planEndYear: Number(coreForm.planEndYear),
+        strategyId: coreForm.strategyId,
+      })
+    }
+
+    await upsertProjectLocationBudget(id, {
+      latitude: locationForm.latitude,
+      longitude: locationForm.longitude,
+      locationText: locationForm.locationText,
+      budgetAmount: locationForm.budgetAmount,
+      fiscalYear: locationForm.budgetYears.length
+        ? locationForm.budgetYears[0]
+        : locationForm.fiscalYear,
+      fundingSourceId: locationForm.fundingSourceId,
+    })
+
+    await upsertProjectBudgetYears(
+      id,
+      locationForm.budgetYears.map((year) => ({
+        year,
+        amount: locationForm.budgetYearAmounts[year],
+      })),
+    )
+
+    await upsertProjectPlan(id, {
+      plannedStart: planForm.plannedStart,
+      plannedEnd: planForm.plannedEnd,
+      actualStart: planForm.actualStart,
+      actualEnd: planForm.actualEnd,
+    })
+
+    const ids = planForm.agencyIds.map((value) => Number(value))
+    if (planForm.mainAgencyId && !ids.includes(Number(planForm.mainAgencyId))) {
+      ids.unshift(Number(planForm.mainAgencyId))
+    }
+    await setProjectAgencies(
+      id,
+      ids.map((agencyId) => ({
+        id: agencyId,
+        role: String(agencyId) === String(planForm.mainAgencyId) ? 'MAIN' : 'SECONDARY',
+      })),
+    )
+
+    // ไฟล์ที่รออัปโหลด (ต้องมี project_id แล้วเท่านั้น)
+    if (stagedFiles.value.length) {
+      attachmentSaving.value = true
+      while (stagedFiles.value.length) {
+        const staged = stagedFiles.value[0]
+        const docTypeId = staged.docTypeId || docTypeIdForGroup(staged.group)
+        if (docTypeId) await uploadProjectAttachment(id, Number(docTypeId), staged.file)
+        stagedFiles.value.shift()
+      }
+      attachmentSaving.value = false
+    }
+
+    // หมายเหตุที่ค้างไว้ในโหมดสร้างใหม่ → บันทึกพร้อมการสร้างการ์ด
+    // ลบออกทีละรายการหลังบันทึกสำเร็จ กันบันทึกซ้ำถ้าพังกลางทาง
+    while (stagedNotes.value.length) {
+      const note = stagedNotes.value[0]
+      await addProjectNote(id, note.content)
+      stagedNotes.value.shift()
+    }
+
+    return true
+  } catch (err) {
+    attachmentSaving.value = false
+
+    // สร้างการ์ดสำเร็จแล้วแต่บันทึกบางส่วนพัง → สลับเป็นโหมดแก้ไข กันสร้างซ้ำ
+    if (createdProjectId.value && isCreateMode.value) {
+      const newId = createdProjectId.value
+      try {
+        await router.replace(`/admin/projects/${newId}`)
+        await loadProject()
+        showSaveMessage(
+          'สร้างการ์ดโครงการแล้ว แต่บันทึกบางส่วนไม่สำเร็จ — กรุณากดบันทึกอีกครั้ง',
+          true,
+        )
+      } catch (navErr) {
+        showSaveMessage(err.message, true)
+      }
+      return false
+    }
+
+    showSaveMessage(err.message, true)
+    return false
+  } finally {
+    saving.value = false
+  }
+}
+
+async function handleSave() {
+  const ok = await persistAll({ requireComplete: false })
+  if (!ok) return
+  await loadProject()
+  showSaveMessage('บันทึกการเปลี่ยนแปลงเรียบร้อยแล้ว')
+}
+
+async function handleCreate() {
+  const ok = await persistAll({ requireComplete: true })
+  if (!ok) return
+  router.push({ path: '/admin/projects', query: { created: '1' } })
+}
+
+// ตรวจความครบถ้วนก่อน แล้วค่อยให้ยืนยัน จากนั้นจึงบันทึกและเปลี่ยนสถานะ
+function requestStart() {
+  const errors = startErrors()
+  if (errors.length) {
+    showSaveMessage(errors.join(' / '), true)
+    return
+  }
+  confirmStart.value = true
+}
+
+async function confirmStartRun() {
+  starting.value = true
+  try {
+    const ok = await persistAll({ requireComplete: true })
+    if (!ok) {
+      confirmStart.value = false
+      return
+    }
+    await startProject(projectId.value)
+    confirmStart.value = false
+    router.push({ path: '/admin/projects', query: { started: '1' } })
+  } catch (err) {
+    confirmStart.value = false
+    showSaveMessage(err.message, true)
+  } finally {
+    starting.value = false
+  }
+}
+
+function handlePrimary() {
+  if (isCreateMode.value) {
+    if (isLastTab.value) handleCreate()
+    else goNext()
+    return
+  }
+  if (isStartMode.value) {
+    requestStart()
+    return
+  }
+  handleSave()
+}
+
+function goEdit() {
+  if (!projectId.value) return
+  router.push(`/admin/projects/${projectId.value}`)
+}
+
 async function submitNote() {
   if (isLocked.value || !noteForm.content.trim()) return
+
+  // โหมดสร้างใหม่: ยังไม่มี project_id → เก็บไว้ก่อน แล้วบันทึกตอนกดสร้างการ์ด
+  if (isCreateMode.value) {
+    stagedNotes.value.push({ content: noteForm.content.trim() })
+    noteForm.content = ''
+    noteError.value = ''
+    showSaveMessage('เพิ่มหมายเหตุแล้ว — จะถูกบันทึกพร้อมการสร้างการ์ด')
+    return
+  }
+
   noteSaving.value = true
   noteError.value = ''
   try {
@@ -536,28 +651,53 @@ async function submitNote() {
   }
 }
 
-async function submitAttachment() {
-  if (!attachmentForm.docTypeId && docTypes.value.length) {
-    const other = docTypes.value.find((d) => /อื่น/.test(d.doc_type_name))
-    attachmentForm.docTypeId = String((other ?? docTypes.value[0])?.doc_type_id ?? '')
+function removeStagedNote(index) {
+  stagedNotes.value.splice(index, 1)
+}
+
+function previewStaged(file) {
+  if (!file) {
+    alert('ไม่พบไฟล์')
+    return
   }
-  if (isReadOnly.value || !attachmentForm.file || !attachmentForm.docTypeId) return
-  attachmentSaving.value = true
-  attachmentError.value = ''
+  let url = ''
   try {
-    await uploadProjectAttachment(projectId.value, Number(attachmentForm.docTypeId), attachmentForm.file)
-    attachmentForm.file = null
-    attachmentForm.docTypeId = ''
-    await loadProject()
+    url = URL.createObjectURL(file)
+  } catch (e) {
+    alert('ไม่สามารถสร้างตัวอย่างได้: ' + (e?.message || e))
+    return
+  }
+  previewModal.value = { url, name: file.name, type: file.type || '' }
+}
+
+function closePreviewModal() {
+  if (previewModal.value?.url?.startsWith('blob:')) {
+    try {
+      URL.revokeObjectURL(previewModal.value.url)
+    } catch (e) {}
+  }
+  previewModal.value = null
+}
+
+function previewAttachment(attachment) {
+  if (attachment.previewUrl) {
+    previewModal.value = { url: attachment.previewUrl, name: attachment.fileName, type: '' }
+  } else {
+    openPreview(attachment)
+  }
+}
+
+async function openPreview(attachment) {
+  try {
+    const url = await getAttachmentSignedUrl(attachment.filePath)
+    window.open(url, '_blank', 'noopener,noreferrer')
   } catch (err) {
-    attachmentError.value = err.message
-  } finally {
-    attachmentSaving.value = false
+    showSaveMessage(err.message, true)
   }
 }
 
 async function deleteAttachment(attachment) {
-  if (isLocked.value) return
+  if (isLocked.value || isViewMode.value) return
   if (!window.confirm('ลบไฟล์ ' + attachment.fileName + ' ?')) return
   attachmentDeleting.value = true
   attachmentError.value = ''
@@ -582,16 +722,14 @@ function docTypeIdForGroup(group) {
     return d ? String(d.doc_type_id) : ''
   }
   const d = docTypes.value.find((x) => /อื่น/.test(x.doc_type_name))
-  return d ? String(d.doc_type_id) : (docTypes.value[0] ? String(docTypes.value[0].doc_type_id) : '')
+  return d ? String(d.doc_type_id) : docTypes.value[0] ? String(docTypes.value[0].doc_type_id) : ''
 }
 
 function onFileChangeGroup(group, event) {
   const files = event.target?.files
   if (files && files.length) {
-    const dt = docTypeIdForGroup(group)
-    for (const f of files) {
-      stagedFiles.value.push({ file: f, group, docTypeId: dt })
-    }
+    const docTypeId = docTypeIdForGroup(group)
+    for (const file of files) stagedFiles.value.push({ file, group, docTypeId })
     showInput[group] = false
   }
   event.target.value = ''
@@ -600,66 +738,21 @@ function onFileChangeGroup(group, event) {
 function onDropGroup(group, event) {
   const files = event.dataTransfer?.files
   if (files && files.length) {
-    const dt = docTypeIdForGroup(group)
-    for (const f of files) {
-      stagedFiles.value.push({ file: f, group, docTypeId: dt })
-    }
+    const docTypeId = docTypeIdForGroup(group)
+    for (const file of files) stagedFiles.value.push({ file, group, docTypeId })
     showInput[group] = false
   }
 }
 
 function removeStagedFile(index) {
-  const g = stagedFiles.value[index]?.group
+  const group = stagedFiles.value[index]?.group
   stagedFiles.value.splice(index, 1)
-  if (g && !stagedFiles.value.some((sf) => sf.group === g)) {
-    showInput[g] = true
-  }
-}
-
-async function submitAttachmentGroup(group) {
-  if (isReadOnly.value || !attachmentForm.file) return
-  if (!attachmentForm.docTypeId) attachmentForm.docTypeId = docTypeIdForGroup(group)
-  if (!attachmentForm.docTypeId) return
-  attachmentSaving.value = true
-  attachmentError.value = ''
-  try {
-    await uploadProjectAttachment(projectId.value, Number(attachmentForm.docTypeId), attachmentForm.file)
-    attachmentForm.file = null
-    attachmentForm.docTypeId = ''
-    await loadProject()
-    showSaveMessage('อัปโหลดไฟล์เรียบร้อยแล้ว')
-  } catch (err) {
-    attachmentError.value = err.message
-  } finally {
-    attachmentSaving.value = false
-  }
-}
-
-function onFileChange(event) {
-  const files = event.target?.files
-  attachmentForm.file = files && files.length ? files[0] : null
-  if (attachmentForm.file && !attachmentForm.docTypeId) {
-    const other = docTypes.value.find((d) => /อื่น/.test(d.doc_type_name))
-    attachmentForm.docTypeId = String((other ?? docTypes.value[0])?.doc_type_id ?? '')
-  }
-}
-
-function onDrop(event) {
-  const files = event.dataTransfer?.files
-  if (files && files.length) {
-    attachmentForm.file = files[0]
-    if (!attachmentForm.docTypeId) {
-      const other = docTypes.value.find((d) => /อื่น/.test(d.doc_type_name))
-      attachmentForm.docTypeId = String((other ?? docTypes.value[0])?.doc_type_id ?? '')
-    }
-  }
+  if (group && !stagedFiles.value.some((sf) => sf.group === group)) showInput[group] = true
 }
 
 function goBack() {
   router.push('/admin/projects')
 }
-
-const statusLabel = computed(() => project.value?.status ?? '')
 </script>
 
 <template>
@@ -675,19 +768,31 @@ const statusLabel = computed(() => project.value?.status ?? '')
           <AdminIcon name="chevron-left" class="h-4 w-4" />
         </button>
         <div>
-          <h1 class="text-[20px] font-semibold leading-[28px]">
-            {{ project?.name ?? 'เริ่มดำเนินการ / แก้ไขโครงการ' }}
-          </h1>
+          <h1 class="text-[20px] font-semibold leading-[28px]">{{ pageTitle }}</h1>
           <p class="mt-[2px] text-[11px] leading-[17px] text-[#505F76]">
-            <template v-if="!isCreateMode">
-              {{ project?.code ?? '' }} · {{ project ? villageLabel(project.villageName) + ' หมู่ ' + project.mooNo : '' }}{{ project?.typeName ? ' · ประเภท: ' + project.typeName : '' }}{{ project?.strategyName ? ' · ยุทธศาสตร์: ' + project.strategyName : '' }}
+            <template v-if="!isCreateMode && project">
+              {{ project.code ?? '' }} · {{ villageLabel(project.villageName) }} หมู่ {{ project.mooNo
+              }}{{ project.typeName ? ' · ประเภท: ' + project.typeName : ''
+              }}{{ project.strategyName ? ' · ยุทธศาสตร์: ' + project.strategyName : '' }}
             </template>
+            <template v-else>กรอกข้อมูลให้ครบทั้ง 4 แท็บ แล้วบันทึกด้วยปุ่มด้านล่าง</template>
           </p>
         </div>
       </div>
       <div class="flex items-center gap-2">
         <StatusBadge v-if="!isCreateMode && project" :status="project.status" />
       </div>
+    </div>
+
+    <!-- แถบสถานะสำหรับโหมดเริ่มดำเนินการ -->
+    <div
+      v-if="isStartMode && project"
+      class="mt-3 flex flex-wrap items-center gap-2 rounded-[8px] border border-[#1D5C48]/30 bg-[#EAF2EE] px-4 py-2 text-[12px] text-[#1D5C48]"
+    >
+      <StatusBadge :status="PROJECT_STATUS.PENDING_APPROVAL" />
+      <span aria-hidden="true">→</span>
+      <StatusBadge :status="PROJECT_STATUS.IN_PROGRESS" />
+      <span class="text-[#505F76]">ตรวจสอบข้อมูลให้ครบก่อนยืนยันเปลี่ยนสถานะ</span>
     </div>
 
     <p
@@ -721,716 +826,914 @@ const statusLabel = computed(() => project.value?.status ?? '')
     </p>
 
     <div v-if="loading" class="mt-4 space-y-3">
-      <div v-for="i in 3" :key="i" class="h-[120px] animate-pulse rounded-[14px] border border-[#BFC9C3]/50 bg-white" />
+      <div
+        v-for="i in 3"
+        :key="i"
+        class="h-[120px] animate-pulse rounded-[14px] border border-[#BFC9C3]/50 bg-white"
+      />
     </div>
 
     <template v-else-if="project || isCreateMode">
-      <!-- Tabs -->
-      <div class="mt-4 flex gap-1 border-b border-[#BFC9C3]/60">
-        <button
-          v-for="tab in tabItems"
-          :key="tab.key"
-          type="button"
-          :class="[
-            'px-4 py-2 text-[13px] font-medium transition border-b-2 -mb-px',
-            isCreateMode && tab.key !== 'core' ? 'opacity-40 cursor-not-allowed border-transparent text-[#9AA5A0]' :
-            activeTab === tab.key
-              ? 'border-[#1D5C48] text-[#1D5C48]'
-              : 'border-transparent text-[#505F76] hover:text-[#181C1B]',
-          ]"
-          @click="isCreateMode && tab.key !== 'core' ? null : (activeTab = tab.key)"
-        >
-          {{ tab.label }}
-        </button>
-      </div>
+      <!-- โครงการที่เสร็จสิ้นแล้ว → แสดงเป็นเอกสารสรุป (ไม่ใช่ฟอร์ม) -->
+      <ProjectDocumentView v-if="isCompleted" :project="project" class="mt-4" @back="goBack" />
 
-      <!-- Tab 1: Core -->
-      <div v-if="activeTab === 'core'" class="mt-4 rounded-[14px] border border-[#BFC9C3]/70 bg-white p-5">
-        <div class="flex items-start justify-between gap-3">
+      <template v-else>
+        <!-- Tabs -->
+        <div class="mt-4 flex flex-wrap gap-1 border-b border-[#BFC9C3]/60">
+          <button
+            v-for="tab in tabItems"
+            :key="tab.key"
+            type="button"
+            :class="[
+              'px-4 py-2 text-[13px] font-medium transition border-b-2 -mb-px',
+              isTabDisabled(tab.key)
+                ? 'cursor-not-allowed border-transparent text-[#9AA5A0] opacity-50'
+                : activeTab === tab.key
+                  ? 'border-[#1D5C48] text-[#1D5C48]'
+                  : 'border-transparent text-[#505F76] hover:text-[#181C1B]',
+            ]"
+            :disabled="isTabDisabled(tab.key)"
+            @click="activeTab = tab.key"
+          >
+            {{ tab.label }}
+          </button>
+        </div>
+
+        <!-- แท็บ 1: ข้อมูลโครงการ -->
+        <div
+          v-if="activeTab === 'core'"
+          class="mt-4 rounded-[14px] border border-[#BFC9C3]/70 bg-white p-5"
+        >
           <div>
             <h2 class="text-[16px] font-semibold leading-[22px] text-[#181C1B]">ข้อมูลโครงการ</h2>
-            <p class="mt-1 text-[11px] leading-[17px] text-[#505F76]">
-              ข้อมูลหลักของโครงการ
-            </p>
-          </div>
-          <button
-            v-if="!isLocked && readonly && !isEditing('core')"
-            type="button"
-            class="flex h-8 w-8 items-center justify-center rounded-[7px] border border-[#BFC9C3] bg-white text-[#505F76] transition hover:bg-[#F1F4F2]"
-            aria-label="แก้ไข"
-            @click="startEdit('core')"
-          >
-            <AdminIcon name="edit" class="h-4 w-4" />
-          </button>
-        </div>
-
-        <div class="mt-4 grid gap-4 sm:grid-cols-2">
-          <div class="sm:col-span-2">
-            <label class="block text-[13px] font-medium text-[#181C1B]">
-              ชื่อโครงการ <span class="text-[#B91C1C]">*</span>
-            </label>
-            <input
-              v-model="coreForm.name"
-              type="text"
-              maxlength="200"
-              :disabled="isLocked || (readonly && editingSection !== activeTab)"
-              class="mt-1 h-11 w-full rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
-            />
+            <p class="mt-1 text-[11px] leading-[17px] text-[#505F76]">ข้อมูลหลักของโครงการ</p>
           </div>
 
-          <div>
-            <label class="block text-[13px] font-medium text-[#181C1B]">
-              หมู่บ้าน <span class="text-[#B91C1C]">*</span>
-            </label>
-            <template v-if="isCreateMode">
+          <div class="mt-4 grid gap-4 sm:grid-cols-2">
+            <div class="sm:col-span-2">
+              <label class="block text-[13px] font-medium text-[#181C1B]">
+                ชื่อโครงการ <span class="text-[#B91C1C]">*</span>
+              </label>
+              <input
+                v-model="coreForm.name"
+                type="text"
+                maxlength="200"
+                :disabled="isReadOnly"
+                class="mt-1 h-11 w-full rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
+              />
+            </div>
+
+            <div>
+              <label class="block text-[13px] font-medium text-[#181C1B]">
+                หมู่บ้าน <span class="text-[#B91C1C]">*</span>
+              </label>
+              <template v-if="isCreateMode">
+                <div class="relative mt-1">
+                  <select
+                    v-model="coreForm.villageId"
+                    class="h-11 w-full appearance-none rounded-[8px] border border-[#BFC9C3] bg-white pl-3 pr-8 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
+                  >
+                    <option value="">เลือกหมู่บ้าน</option>
+                    <option v-for="v in villages" :key="v.village_id" :value="v.village_id">
+                      {{ villageLabel(v.village_name) }} หมู่ {{ v.moo_no }}
+                    </option>
+                  </select>
+                  <AdminIcon
+                    name="chevron-down"
+                    class="pointer-events-none absolute right-3 top-[13px] h-4 w-4 text-[#505F76]"
+                  />
+                </div>
+              </template>
+              <template v-else>
+                <p
+                  class="mt-1 rounded-[8px] border border-[#E3E8E5] bg-[#F8FAFC] px-3 py-2.5 text-[13px] text-[#505F76]"
+                >
+                  {{ villageLabel(project.villageName) }} หมู่ {{ project.mooNo }}
+                </p>
+                <p class="mt-1 text-[10px] leading-[15px] text-[#707974]">
+                  หมู่บ้านย้ายไม่ได้หลังสร้าง (BR-04)
+                </p>
+              </template>
+            </div>
+
+            <div>
+              <label class="block text-[13px] font-medium text-[#181C1B]">
+                ประเภทโครงสร้างพื้นฐาน <span class="text-[#B91C1C]">*</span>
+              </label>
               <div class="relative mt-1">
                 <select
-                  v-model="coreForm.villageId"
-                  class="h-11 w-full appearance-none rounded-[8px] border border-[#BFC9C3] bg-white pl-3 pr-8 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
+                  v-model="coreForm.infraTypeId"
+                  :disabled="isReadOnly"
+                  class="h-11 w-full appearance-none rounded-[8px] border border-[#BFC9C3] bg-white pl-3 pr-8 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
                 >
-                  <option value="">เลือกหมู่บ้าน</option>
-                  <option v-for="v in villages" :key="v.village_id" :value="v.village_id">
-                    {{ villageLabel(v.village_name) }} หมู่ {{ v.moo_no }}
+                  <option value="">เลือกประเภท</option>
+                  <option
+                    v-for="type in infraTypes"
+                    :key="type.infra_type_id"
+                    :value="type.infra_type_id"
+                  >
+                    {{ type.type_name }}
                   </option>
                 </select>
-                <AdminIcon name="chevron-down" class="pointer-events-none absolute right-3 top-[13px] h-4 w-4 text-[#505F76]" />
+                <AdminIcon
+                  name="chevron-down"
+                  class="pointer-events-none absolute right-3 top-[13px] h-4 w-4 text-[#505F76]"
+                />
               </div>
-            </template>
-            <template v-else>
-              <p class="mt-1 rounded-[8px] border border-[#E3E8E5] bg-[#F8FAFC] px-3 py-2.5 text-[13px] text-[#505F76]">
-                {{ villageLabel(project.villageName) }} หมู่ {{ project.mooNo }}
-              </p>
-              <p class="mt-1 text-[10px] leading-[15px] text-[#707974]">หมู่บ้านย้ายไม่ได้หลังสร้าง (BR-04)</p>
-            </template>
-          </div>
-
-          <div>
-            <label class="block text-[13px] font-medium text-[#181C1B]">
-              ประเภทโครงสร้างพื้นฐาน <span class="text-[#B91C1C]">*</span>
-            </label>
-            <div class="relative mt-1">
-              <select
-                v-model="coreForm.infraTypeId"
-                :disabled="isLocked || (readonly && editingSection !== activeTab)"
-                class="h-11 w-full appearance-none rounded-[8px] border border-[#BFC9C3] bg-white pl-3 pr-8 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
-              >
-                <option value="">เลือกประเภท</option>
-                <option v-for="type in infraTypes" :key="type.infra_type_id" :value="type.infra_type_id">
-                  {{ type.type_name }}
-                </option>
-              </select>
-              <AdminIcon name="chevron-down" class="pointer-events-none absolute right-3 top-[13px] h-4 w-4 text-[#505F76]" />
             </div>
-          </div>
 
-          <div class="sm:col-span-2">
-            <label class="block text-[13px] font-medium text-[#181C1B]">
-              วัตถุประสงค์ <span class="text-[#B91C1C]">*</span>
-            </label>
-            <textarea
-              v-model="coreForm.objective"
-              rows="3"
-              maxlength="1000"
-              :disabled="isLocked || (readonly && editingSection !== activeTab)"
-              class="mt-1 w-full resize-none rounded-[8px] border border-[#BFC9C3] bg-white px-3 py-2 text-[13px] leading-[19px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
-            />
-          </div>
-
-          <div>
-            <label class="block text-[13px] font-medium text-[#181C1B]">
-              ช่วงปีแผน (พ.ศ.) <span class="text-[#B91C1C]">*</span>
-            </label>
-            <div class="mt-1 flex items-center gap-2">
-              <input
-                v-model.number="coreForm.planYear"
-                @input="onPlanRangeChange"
-                type="number"
-                min="2400"
-                max="2700"
-                :disabled="isLocked || (readonly && editingSection !== activeTab)"
-                class="h-11 w-full rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
-              />
-              <span class="text-[12px] text-[#505F76]">ถึง</span>
-              <input
-                v-model.number="coreForm.planEndYear"
-                type="number"
-                min="2400"
-                max="2700"
-                :disabled="isLocked || (readonly && editingSection !== activeTab)"
-                class="h-11 w-full rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
+            <div class="sm:col-span-2">
+              <label class="block text-[13px] font-medium text-[#181C1B]">
+                วัตถุประสงค์ <span class="text-[#B91C1C]">*</span>
+              </label>
+              <textarea
+                v-model="coreForm.objective"
+                rows="3"
+                maxlength="1000"
+                :disabled="isReadOnly"
+                class="mt-1 w-full resize-none rounded-[8px] border border-[#BFC9C3] bg-white px-3 py-2 text-[13px] leading-[19px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
               />
             </div>
-          </div>
 
-          <div class="sm:col-span-2">
-            <label class="block text-[13px] font-medium text-[#181C1B]">ยุทธศาสตร์</label>
-            <div class="relative mt-1">
-              <select
-                v-model="coreForm.strategyId"
-                :disabled="isLocked || (readonly && editingSection !== activeTab)"
-                class="h-11 w-full appearance-none rounded-[8px] border border-[#BFC9C3] bg-white pl-3 pr-8 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
-              >
-                <option value="">เลือกยุทธศาสตร์</option>
-                <option v-for="s in strategies" :key="s.strategy_id" :value="s.strategy_id">
-                  {{ s.strategy_name }}
-                </option>
-              </select>
-              <AdminIcon name="chevron-down" class="pointer-events-none absolute right-3 top-[13px] h-4 w-4 text-[#505F76]" />
+            <div>
+              <label class="block text-[13px] font-medium text-[#181C1B]">
+                ช่วงปีแผน (พ.ศ.) <span class="text-[#B91C1C]">*</span>
+              </label>
+              <div class="mt-1 flex items-center gap-2">
+                <input
+                  v-model.number="coreForm.planYear"
+                  type="number"
+                  min="2400"
+                  max="2700"
+                  :disabled="isReadOnly"
+                  class="h-11 w-full rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
+                  @input="onPlanRangeChange"
+                />
+                <span class="text-[12px] text-[#505F76]">ถึง</span>
+                <input
+                  v-model.number="coreForm.planEndYear"
+                  type="number"
+                  min="2400"
+                  max="2700"
+                  :disabled="isReadOnly"
+                  class="h-11 w-full rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
+                />
+              </div>
+            </div>
+
+            <div class="sm:col-span-2">
+              <label class="block text-[13px] font-medium text-[#181C1B]">
+                ยุทธศาสตร์ <span class="text-[#B91C1C]">*</span>
+              </label>
+              <div class="relative mt-1">
+                <select
+                  v-model="coreForm.strategyId"
+                  :disabled="isReadOnly"
+                  class="h-11 w-full appearance-none rounded-[8px] border border-[#BFC9C3] bg-white pl-3 pr-8 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
+                >
+                  <option value="">เลือกยุทธศาสตร์</option>
+                  <option v-for="s in strategies" :key="s.strategy_id" :value="s.strategy_id">
+                    {{ s.strategy_name }}
+                  </option>
+                </select>
+                <AdminIcon
+                  name="chevron-down"
+                  class="pointer-events-none absolute right-3 top-[13px] h-4 w-4 text-[#505F76]"
+                />
+              </div>
             </div>
           </div>
         </div>
 
-        <div class="mt-4 flex justify-end gap-2">
-          <button
-            v-if="isEditing('core')"
-            type="button"
-            class="h-9 rounded-[8px] border border-[#BFC9C3] bg-white px-4 text-[12px] text-[#181C1B] transition hover:bg-[#F1F4F2]"
-            @click="cancelEdit"
-          >
-            ยกเลิก
-          </button>
-          <button
-            type="button"
-            class="h-9 rounded-[8px] bg-[#1D5C48] px-5 text-[12px] font-medium text-white transition hover:bg-[#174C3B] disabled:cursor-not-allowed disabled:opacity-60"
-            :disabled="saving || isLocked || (readonly && !isEditing('core'))"
-            @click="saveCore"
-          >
-            {{ saving ? 'กำลังบันทึก…' : 'บันทึกแท็บ 1' }}
-          </button>
-        </div>
-      </div>
-
-      <!-- Tab 2: Location & Budget -->
-      <div v-if="isCreateMode && activeTab === 'location'" class="mt-4 rounded-[14px] border border-[#BFC9C3]/70 bg-white p-5">
-      <p class="text-[13px] text-[#505F76]">กรุณาบันทึกแท็บ 1 ก่อน เพื่อสร้างการ์ดโครงการ</p>
-    </div>
-    <div v-else-if="activeTab === 'location'" class="mt-4 rounded-[14px] border border-[#BFC9C3]/70 bg-white p-5">
-        <div class="flex items-start justify-between gap-3">
+        <!-- แท็บ 2: พื้นที่และงบประมาณ -->
+        <div
+          v-else-if="activeTab === 'location'"
+          class="mt-4 rounded-[14px] border border-[#BFC9C3]/70 bg-white p-5"
+        >
           <div>
-            <h2 class="text-[16px] font-semibold leading-[22px] text-[#181C1B]">พื้นที่และงบประมาณ</h2>
+            <h2 class="text-[16px] font-semibold leading-[22px] text-[#181C1B]">
+              พื้นที่และงบประมาณ
+            </h2>
             <p class="mt-1 text-[11px] leading-[17px] text-[#505F76]">
               ระบุพิกัด ที่ตั้ง วงเงิน และแหล่งเงิน
             </p>
           </div>
-          <button
-            v-if="!isLocked && readonly && !isEditing('location')"
-            type="button"
-            class="flex h-8 w-8 items-center justify-center rounded-[7px] border border-[#BFC9C3] bg-white text-[#505F76] transition hover:bg-[#F1F4F2]"
-            aria-label="แก้ไข"
-            @click="startEdit('location')"
-          >
-            <AdminIcon name="edit" class="h-4 w-4" />
-          </button>
-        </div>
 
-        <div class="mt-4 grid gap-4 sm:grid-cols-2">
-          <div class="sm:col-span-2">
-            <label class="block text-[13px] font-medium text-[#181C1B]">ที่ตั้งโครงการ (ข้อความ)</label>
-            <input
-              v-model="locationForm.locationText"
-              type="text"
-              maxlength="500"
-              :disabled="isLocked || (readonly && editingSection !== activeTab)"
-              placeholder="เช่น ซอย 2 บ้านหลวง หมู่ 1"
-              class="mt-1 h-11 w-full rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none placeholder:text-[#707974] focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
-            />
-          </div>
-          <div class="sm:col-span-2">
-            <label class="block text-[13px] font-medium text-[#181C1B]">พิกัด GPS (วาง lat, lng)</label>
-            <div class="mt-1 flex gap-2">
+          <div class="mt-4 grid gap-4 sm:grid-cols-2">
+            <div class="sm:col-span-2">
+              <label class="block text-[13px] font-medium text-[#181C1B]">
+                ที่ตั้งโครงการ (ข้อความ)
+              </label>
               <input
-                v-model="gpsInput"
+                v-model="locationForm.locationText"
                 type="text"
-                :disabled="isLocked || (readonly && editingSection !== activeTab)"
-                placeholder="เช่น 18.7883, 98.9853 หรือวางลิงก์ Google Maps"
-                class="h-11 flex-1 rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none placeholder:text-[#707974] focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
+                maxlength="500"
+                :disabled="isReadOnly"
+                placeholder="เช่น ซอย 2 บ้านหลวง หมู่ 1"
+                class="mt-1 h-11 w-full rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none placeholder:text-[#707974] focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
               />
-              <button
-                type="button"
-                class="h-11 shrink-0 rounded-[8px] border border-[#BFC9C3] bg-white px-4 text-[12px] text-[#181C1B] transition hover:bg-[#F1F4F2] disabled:opacity-50"
-                :disabled="isLocked || (readonly && editingSection !== activeTab)"
-                @click="applyGps"
-              >
-                แปลงพิกัด
-              </button>
             </div>
-            <p class="mt-1 text-[10px] leading-[15px] text-[#707974]">
-              วางพิกัด GPS แล้วกด "แปลงพิกัด" ระบบจะแยกเป็นละติจูด/ลองจิจูดให้อัตโนมัติ
-            </p>
-            <p v-if="locationForm.latitude && locationForm.longitude" class="mt-1 text-[11px] text-[#1D5C48]">
-              พิกัดปัจจุบัน: {{ locationForm.latitude }}, {{ locationForm.longitude }}
-            </p>
-          </div>
-          <div>
-            <label class="block text-[13px] font-medium text-[#181C1B]">
-              งบประมาณรวม (บาท) <span class="text-[#B91C1C]">*</span>
-            </label>
-            <input
-              v-model="locationForm.budgetAmount"
-              type="number"
-              min="0"
-              step="0.01"
-              :disabled="isLocked || (readonly && editingSection !== activeTab)"
-              class="mt-1 h-11 w-full rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
-            />
-          </div>
-          <div class="sm:col-span-2">
-            <label class="block text-[13px] font-medium text-[#181C1B]">
-              ปีที่อนุมัติงบประมาณ <span class="text-[#B91C1C]">*</span>
-            </label>
-            <div class="mt-1 flex flex-col gap-1">
-              <div
-                v-for="y in budgetYearOptions"
-                :key="y"
-                class="inline-flex items-center gap-1.5 text-[12px] text-[#181C1B]"
-              >
+
+            <div class="sm:col-span-2">
+              <label class="block text-[13px] font-medium text-[#181C1B]">
+                พิกัด GPS (วาง lat, lng)
+              </label>
+              <div class="mt-1 flex gap-2">
                 <input
-                  type="checkbox"
-                  :value="y"
-                  v-model="locationForm.budgetYears"
-                  :disabled="isLocked || (readonly && editingSection !== activeTab)"
-                  class="h-4 w-4 rounded border-[#BFC9C3] text-[#1D5C48] focus:ring-[#1D5C48]/20"
+                  v-model="gpsInput"
+                  type="text"
+                  :disabled="isReadOnly"
+                  placeholder="เช่น 18.7883, 98.9853 หรือวางลิงก์ Google Maps"
+                  class="h-11 flex-1 rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none placeholder:text-[#707974] focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
                 />
-                <span>{{ y }}</span>
-                <input
-                  v-if="locationForm.budgetYears.includes(y)"
-                  v-model="locationForm.budgetYearAmounts[y]"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  placeholder="จำนวนเงิน"
-                  :disabled="isLocked || (readonly && editingSection !== activeTab)"
-                  @click.stop
-                  class="h-7 w-[120px] rounded-[6px] border border-[#BFC9C3] bg-white px-2 text-[11px] text-[#181C1B] outline-none focus:border-[#1D5C48]"
-                />
+                <button
+                  type="button"
+                  class="h-11 shrink-0 rounded-[8px] border border-[#BFC9C3] bg-white px-4 text-[12px] text-[#181C1B] transition hover:bg-[#F1F4F2] disabled:opacity-50"
+                  :disabled="isReadOnly"
+                  @click="applyGps"
+                >
+                  แปลงพิกัด
+                </button>
               </div>
-            </div>
-            <p class="mt-1 text-[10px] leading-[15px] text-[#707974]">
-              เลือกปีที่โครงการนี้ได้รับอนุมัติงบประมาณ (เลือกได้หลายปี)
-            </p>
-          </div>
-          <div class="sm:col-span-2">
-            <label class="block text-[13px] font-medium text-[#181C1B]">
-              แหล่งเงิน <span class="text-[#B91C1C]">*</span>
-            </label>
-            <div class="relative mt-1">
-              <select
-                v-model="locationForm.fundingSourceId"
-                :disabled="isLocked || (readonly && editingSection !== activeTab)"
-                class="h-11 w-full appearance-none rounded-[8px] border border-[#BFC9C3] bg-white pl-3 pr-8 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
+              <p class="mt-1 text-[10px] leading-[15px] text-[#707974]">
+                วางพิกัดแล้วกด "แปลงพิกัด" หรือปล่อยไว้แล้วกดบันทึก ระบบจะแปลงให้อัตโนมัติ
+              </p>
+              <p
+                v-if="locationForm.latitude && locationForm.longitude"
+                class="mt-1 text-[11px] text-[#1D5C48]"
               >
-                <option value="">เลือกแหล่งเงิน</option>
-                <option v-for="source in fundingSources" :key="source.funding_source_id" :value="source.funding_source_id">
-                  {{ source.source_name }}
-                </option>
-              </select>
-              <AdminIcon name="chevron-down" class="pointer-events-none absolute right-3 top-[13px] h-4 w-4 text-[#505F76]" />
+                พิกัดปัจจุบัน: {{ locationForm.latitude }}, {{ locationForm.longitude }}
+              </p>
             </div>
-          </div>
-        </div>
 
-        <div class="mt-4 flex justify-end gap-2">
-          <button
-            v-if="isEditing('location')"
-            type="button"
-            class="h-9 rounded-[8px] border border-[#BFC9C3] bg-white px-4 text-[12px] text-[#181C1B] transition hover:bg-[#F1F4F2]"
-            @click="cancelEdit"
-          >
-            ยกเลิก
-          </button>
-          <button
-            type="button"
-            class="h-9 rounded-[8px] bg-[#1D5C48] px-5 text-[12px] font-medium text-white transition hover:bg-[#174C3B] disabled:cursor-not-allowed disabled:opacity-60"
-            :disabled="saving || isLocked || (readonly && !isEditing('location'))"
-            @click="saveLocation"
-          >
-            {{ saving ? 'กำลังบันทึก…' : 'บันทึกแท็บ 2' }}
-          </button>
-        </div>
-      </div>
-
-      <!-- Tab 3: Plan, agencies, attachments, notes -->
-      <div v-if="isCreateMode && activeTab === 'plan'" class="mt-4 rounded-[14px] border border-[#BFC9C3]/70 bg-white p-5">
-      <p class="text-[13px] text-[#505F76]">กรุณาบันทึกแท็บ 1 ก่อน เพื่อสร้างการ์ดโครงการ</p>
-    </div>
-    <div v-else-if="activeTab === 'plan'" class="mt-4 space-y-4">
-        <!-- Attachments (มาก่อนแผนการดำเนินงาน) -->
-        <div class="rounded-[14px] border border-[#BFC9C3]/70 bg-white p-5">
-          <div class="flex items-start justify-between gap-3">
             <div>
+              <label class="block text-[13px] font-medium text-[#181C1B]">
+                งบประมาณรวม (บาท) <span class="text-[#B91C1C]">*</span>
+              </label>
+              <input
+                v-model="locationForm.budgetAmount"
+                type="number"
+                min="0"
+                step="0.01"
+                :disabled="isReadOnly"
+                class="mt-1 h-11 w-full rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
+              />
             </div>
-            
+
+            <div class="sm:col-span-2">
+              <label class="block text-[13px] font-medium text-[#181C1B]">
+                ปีที่อนุมัติงบประมาณ <span class="text-[#B91C1C]">*</span>
+              </label>
+              <div class="mt-1 flex flex-col gap-1">
+                <div
+                  v-for="y in budgetYearOptions"
+                  :key="y"
+                  class="inline-flex items-center gap-1.5 text-[12px] text-[#181C1B]"
+                >
+                  <input
+                    type="checkbox"
+                    :value="y"
+                    v-model="locationForm.budgetYears"
+                    :disabled="isReadOnly"
+                    class="h-4 w-4 rounded border-[#BFC9C3] text-[#1D5C48] focus:ring-[#1D5C48]/20"
+                  />
+                  <span>{{ y }}</span>
+                  <input
+                    v-if="locationForm.budgetYears.includes(y)"
+                    v-model="locationForm.budgetYearAmounts[y]"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder="จำนวนเงิน"
+                    :disabled="isReadOnly"
+                    class="h-7 w-[120px] rounded-[6px] border border-[#BFC9C3] bg-white px-2 text-[11px] text-[#181C1B] outline-none focus:border-[#1D5C48]"
+                    @click.stop
+                  />
+                </div>
+              </div>
+              <p class="mt-1 text-[10px] leading-[15px] text-[#707974]">
+                เลือกปีที่โครงการนี้ได้รับอนุมัติงบประมาณ (เลือกได้หลายปี)
+              </p>
+            </div>
+
+            <div class="sm:col-span-2">
+              <label class="block text-[13px] font-medium text-[#181C1B]">
+                แหล่งเงิน <span class="text-[#B91C1C]">*</span>
+              </label>
+              <div class="relative mt-1">
+                <select
+                  v-model="locationForm.fundingSourceId"
+                  :disabled="isReadOnly"
+                  class="h-11 w-full appearance-none rounded-[8px] border border-[#BFC9C3] bg-white pl-3 pr-8 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
+                >
+                  <option value="">เลือกแหล่งเงิน</option>
+                  <option
+                    v-for="source in fundingSources"
+                    :key="source.funding_source_id"
+                    :value="source.funding_source_id"
+                  >
+                    {{ source.source_name }}
+                  </option>
+                </select>
+                <AdminIcon
+                  name="chevron-down"
+                  class="pointer-events-none absolute right-3 top-[13px] h-4 w-4 text-[#505F76]"
+                />
+              </div>
+            </div>
           </div>
-
-          <div v-if="!isLocked && (readonly ? isEditing('plan') : true)" class="mt-4 space-y-4">
-            <!-- 1. เอกสารประกอบ (บังคับ) -->
-            <div class="rounded-[10px] border border-[#BFC9C3]/70 bg-[#F1F4F2]/40 p-4">
-              <h3 class="text-[13px] font-semibold text-[#181C1B]">เอกสารประกอบ <span class="text-[#B91C1C]">*</span></h3>
-              <div
-                v-if="showInput.doc"
-                class="mt-2 flex flex-col items-center justify-center rounded-[8px] border-2 border-dashed border-[#BFC9C3] bg-white px-4 py-4 text-[12px] text-[#505F76]"
-                @dragover.prevent
-                @drop.prevent="onDropGroup('doc', $event)"
-              >
-                <input
-                  type="file"
-                  multiple
-                  class="block w-full text-[12px] text-[#505F76] file:mr-2 file:rounded-[6px] file:border-0 file:bg-[#1D5C48] file:px-3 file:py-1.5 file:text-[12px] file:font-medium file:text-white hover:file:bg-[#174C3B]"
-                  :disabled="isLocked || (readonly && !isEditing('plan'))"
-                  @change="(e) => onFileChangeGroup('doc', e)"
-                />
-                <p class="mt-2 text-[10px] text-[#707974]">ลากไฟล์มาวาง (Drag & Drop) หรือเลือกไฟล์</p>
-              </div>
-              <button
-                v-else
-                type="button"
-                class="mt-2 text-[11px] text-[#1D5C48] hover:underline"
-                @click="showInput.doc = true"
-              >
-                + เพิ่มไฟล์
-              </button>
-              <!-- ไฟล์ในกลุ่มนี้ -->
-              <ul v-if="stagedFiles.filter(sf => sf.group === 'doc').length || (project.attachments || []).filter(a => !/ก่อนทำ|หลังทำ/.test(a.docTypeName)).length" class="mt-2 space-y-1">
-                <li
-                  v-for="(sf, idx) in stagedFiles.filter(sf => sf.group === 'doc')"
-                  :key="'s'+idx"
-                  class="flex items-center justify-between gap-2 rounded-[6px] bg-[#F1F4F2] px-3 py-1.5 text-[12px] text-[#181C1B]"
-                >
-                  <button type="button" class="truncate text-[#707974] hover:text-[#1D5C48] hover:underline text-left" @click="previewStaged(sf.file)">{{ sf.file.name }}</button>
-                  <div class="flex shrink-0 gap-1.5">
-                    <button type="button" class="shrink-0 rounded-[6px] border border-[#BFC9C3] bg-white px-2 py-1 text-[11px] text-[#181C1B] transition hover:bg-[#F1F4F2]" @click="previewStaged(sf.file)">ดูตัวอย่าง</button>
-                    <button type="button" class="shrink-0 rounded-[6px] border border-red-200 bg-red-50 px-2 py-1 text-[11px] text-red-700 transition hover:bg-red-100" @click="removeStagedFile(stagedFiles.indexOf(sf))">ลบ</button>
-                  </div>
-                </li>
-              </ul>
-                <li
-                  v-for="att in (project.attachments || []).filter(a => !/ก่อนทำ|หลังทำ/.test(a.docTypeName))"
-                  :key="att.id"
-                  class="flex items-center justify-between gap-2 rounded-[6px] bg-white px-3 py-1.5 text-[12px] text-[#181C1B]"
-                >
-                  <span class="truncate text-[#181C1B]">{{ att.fileName }}</span>
-                  <div class="flex shrink-0 gap-1.5">
-                    <button
-                      v-if="att.previewUrl"
-                      type="button"
-                      class="shrink-0 rounded-[6px] border border-[#BFC9C3] bg-white px-2 py-1 text-[11px] text-[#181C1B] transition hover:bg-[#F1F4F2]"
-                      @click="previewAttachment(att)"
-                    >
-                      ดูตัวอย่าง
-                    </button>
-                    <button
-                      v-if="!isLocked && (readonly ? isEditing('plan') : true)"
-                      type="button"
-                      class="shrink-0 min-w-[56px] rounded-[6px] border border-red-200 bg-red-50 px-3 py-1.5 text-[11px] text-red-700 transition hover:bg-red-100 disabled:opacity-50 text-center"
-                      :disabled="attachmentDeleting"
-                      @click="deleteAttachment(att)"
-                    >
-                      ลบ
-                    </button>
-                  </div>
-                </li>
-              <p v-if="attachmentError" class="mt-2 text-[11px] text-red-700">{{ attachmentError }}</p>
-            </div>
-
-            <!-- 2. ภาพถ่ายก่อนทำ (ไม่บังคับ) -->
-            <div class="rounded-[10px] border border-[#BFC9C3]/70 bg-[#F1F4F2]/40 p-4">
-              <h3 class="text-[13px] font-semibold text-[#181C1B]">ภาพถ่ายก่อนทำ (ไม่บังคับ)</h3>
-              <div
-                v-if="showInput.before"
-                class="mt-2 flex flex-col items-center justify-center rounded-[8px] border-2 border-dashed border-[#BFC9C3] bg-white px-4 py-4 text-[12px] text-[#505F76]"
-                @dragover.prevent
-                @drop.prevent="onDropGroup('before', $event)"
-              >
-                <input
-                  type="file"
-                  multiple
-                  accept="image/*"
-                  class="block w-full text-[12px] text-[#505F76] file:mr-2 file:rounded-[6px] file:border-0 file:bg-[#1D5C48] file:px-3 file:py-1.5 file:text-[12px] file:font-medium file:text-white hover:file:bg-[#174C3B]"
-                  :disabled="isLocked || (readonly && !isEditing('plan'))"
-                  @change="(e) => onFileChangeGroup('before', e)"
-                />
-                <p class="mt-2 text-[10px] text-[#707974]">ลากไฟล์มาวาง (Drag & Drop) หรือเลือกไฟล์</p>
-              </div>
-              <button
-                v-else
-                type="button"
-                class="mt-2 text-[11px] text-[#1D5C48] hover:underline"
-                @click="showInput.before = true"
-              >
-                + เพิ่มไฟล์
-              </button>
-              <ul v-if="stagedFiles.filter(sf => sf.group === 'before').length || (project.attachments || []).filter(a => /ก่อนทำ/.test(a.docTypeName)).length" class="mt-2 space-y-1">
-                <li
-                  v-for="(sf, idx) in stagedFiles.filter(sf => sf.group === 'before')"
-                  :key="'sb'+idx"
-                  class="flex items-center justify-between gap-2 rounded-[6px] bg-[#F1F4F2] px-3 py-1.5 text-[12px] text-[#181C1B]"
-                >
-                  <button type="button" class="truncate text-[#707974] hover:text-[#1D5C48] hover:underline text-left" @click="previewStaged(sf.file)">{{ sf.file.name }}</button>
-                  <div class="flex shrink-0 gap-1.5">
-                    <button type="button" class="shrink-0 rounded-[6px] border border-[#BFC9C3] bg-white px-2 py-1 text-[11px] text-[#181C1B] transition hover:bg-[#F1F4F2]" @click="previewStaged(sf.file)">ดูตัวอย่าง</button>
-                    <button type="button" class="shrink-0 rounded-[6px] border border-red-200 bg-red-50 px-2 py-1 text-[11px] text-red-700 transition hover:bg-red-100" @click="removeStagedFile(stagedFiles.indexOf(sf))">ลบ</button>
-                  </div>
-                </li>
-                <li
-                  v-for="att in (project.attachments || []).filter(a => /ก่อนทำ/.test(a.docTypeName))"
-                  :key="att.id"
-                  class="flex items-center justify-between gap-2 rounded-[6px] bg-white px-3 py-1.5 text-[12px] text-[#181C1B]"
-                >
-                  <span class="truncate text-[#181C1B]">{{ att.fileName }}</span>
-                  <div class="flex shrink-0 gap-1.5">
-                    <button
-                      v-if="att.previewUrl"
-                      type="button"
-                      class="shrink-0 rounded-[6px] border border-[#BFC9C3] bg-white px-2 py-1 text-[11px] text-[#181C1B] transition hover:bg-[#F1F4F2]"
-                      @click="previewAttachment(att)"
-                    >
-                      ดูตัวอย่าง
-                    </button>
-                    <button
-                      v-if="!isLocked && (readonly ? isEditing('plan') : true)"
-                      type="button"
-                      class="shrink-0 min-w-[56px] rounded-[6px] border border-red-200 bg-red-50 px-3 py-1.5 text-[11px] text-red-700 transition hover:bg-red-100 disabled:opacity-50 text-center"
-                      :disabled="attachmentDeleting"
-                      @click="deleteAttachment(att)"
-                    >
-                      ลบ
-                    </button>
-                  </div>
-                </li>
-              </ul>
-            </div>
-
-            <!-- 3. ภาพถ่ายหลังทำ (ไม่บังคับ) -->
-            <div class="rounded-[10px] border border-[#BFC9C3]/70 bg-[#F1F4F2]/40 p-4">
-              <h3 class="text-[13px] font-semibold text-[#181C1B]">ภาพถ่ายหลังทำ (ไม่บังคับ)</h3>
-              <div
-                v-if="showInput.after"
-                class="mt-2 flex flex-col items-center justify-center rounded-[8px] border-2 border-dashed border-[#BFC9C3] bg-white px-4 py-4 text-[12px] text-[#505F76]"
-                @dragover.prevent
-                @drop.prevent="onDropGroup('after', $event)"
-              >
-                <input
-                  type="file"
-                  multiple
-                  accept="image/*"
-                  class="block w-full text-[12px] text-[#505F76] file:mr-2 file:rounded-[6px] file:border-0 file:bg-[#1D5C48] file:px-3 file:py-1.5 file:text-[12px] file:font-medium file:text-white hover:file:bg-[#174C3B]"
-                  :disabled="isLocked || (readonly && !isEditing('plan'))"
-                  @change="(e) => onFileChangeGroup('after', e)"
-                />
-                <p class="mt-2 text-[10px] text-[#707974]">ลากไฟล์มาวาง (Drag & Drop) หรือเลือกไฟล์</p>
-              </div>
-              <button
-                v-else
-                type="button"
-                class="mt-2 text-[11px] text-[#1D5C48] hover:underline"
-                @click="showInput.after = true"
-              >
-                + เพิ่มไฟล์
-              </button>
-              <ul v-if="stagedFiles.filter(sf => sf.group === 'after').length || (project.attachments || []).filter(a => /หลังทำ/.test(a.docTypeName)).length" class="mt-2 space-y-1">
-                <li
-                  v-for="(sf, idx) in stagedFiles.filter(sf => sf.group === 'after')"
-                  :key="'sa'+idx"
-                  class="flex items-center justify-between gap-2 rounded-[6px] bg-[#F1F4F2] px-3 py-1.5 text-[12px] text-[#181C1B]"
-                >
-                  <button type="button" class="truncate text-[#707974] hover:text-[#1D5C48] hover:underline text-left" @click="previewStaged(sf.file)">{{ sf.file.name }}</button>
-                  <div class="flex shrink-0 gap-1.5">
-                    <button type="button" class="shrink-0 rounded-[6px] border border-[#BFC9C3] bg-white px-2 py-1 text-[11px] text-[#181C1B] transition hover:bg-[#F1F4F2]" @click="previewStaged(sf.file)">ดูตัวอย่าง</button>
-                    <button type="button" class="shrink-0 rounded-[6px] border border-red-200 bg-red-50 px-2 py-1 text-[11px] text-red-700 transition hover:bg-red-100" @click="removeStagedFile(stagedFiles.indexOf(sf))">ลบ</button>
-                  </div>
-                </li>
-                <li
-                  v-for="att in (project.attachments || []).filter(a => /หลังทำ/.test(a.docTypeName))"
-                  :key="att.id"
-                  class="flex items-center justify-between gap-2 rounded-[6px] bg-white px-3 py-1.5 text-[12px] text-[#181C1B]"
-                >
-                  <span class="truncate text-[#181C1B]">{{ att.fileName }}</span>
-                  <div class="flex shrink-0 gap-1.5">
-                    <button
-                      v-if="att.previewUrl"
-                      type="button"
-                      class="shrink-0 rounded-[6px] border border-[#BFC9C3] bg-white px-2 py-1 text-[11px] text-[#181C1B] transition hover:bg-[#F1F4F2]"
-                      @click="previewAttachment(att)"
-                    >
-                      ดูตัวอย่าง
-                    </button>
-                    <button
-                      v-if="!isLocked && (readonly ? isEditing('plan') : true)"
-                      type="button"
-                      class="shrink-0 min-w-[56px] rounded-[6px] border border-red-200 bg-red-50 px-3 py-1.5 text-[11px] text-red-700 transition hover:bg-red-100 disabled:opacity-50 text-center"
-                      :disabled="attachmentDeleting"
-                      @click="deleteAttachment(att)"
-                    >
-                      ลบ
-                    </button>
-                  </div>
-                </li>
-              </ul>
-            </div>
-            <!-- กำลังอัปโหลด -->
-            <p v-if="attachmentSaving" class="text-[12px] text-[#1D5C48]">
-              <span class="inline-block h-3 w-3 animate-spin rounded-full border-2 border-[#1D5C48] border-t-transparent mr-1"></span>
-              กำลังอัปโหลดไฟล์…
-            </p>
-
         </div>
 
-        <div class="h-6"></div>
-
-        <!-- Plan (หลังเอกสารประกอบ) -->
-        <div class="rounded-[14px] border border-[#BFC9C3]/70 bg-white p-5">
-          <div class="flex items-start justify-between gap-3">
+        <!-- แท็บ 3: แผนการดำเนินงาน -->
+        <div v-else-if="activeTab === 'plan'" class="mt-4 space-y-4">
+          <div class="rounded-[14px] border border-[#BFC9C3]/70 bg-white p-5">
             <div>
-              <h2 class="text-[16px] font-semibold leading-[22px] text-[#181C1B]">แผนการดำเนินงาน</h2>
+              <h2 class="text-[16px] font-semibold leading-[22px] text-[#181C1B]">
+                เอกสารและภาพถ่ายประกอบ
+              </h2>
+              <p class="mt-1 text-[11px] leading-[17px] text-[#505F76]">
+                ไฟล์ที่เลือกไว้จะถูกอัปโหลดเมื่อกดบันทึกที่แถบด้านล่าง
+              </p>
+            </div>
+
+            <div v-if="!isReadOnly" class="mt-4 space-y-4">
+              <!-- 1. เอกสารประกอบ -->
+              <div class="rounded-[10px] border border-[#BFC9C3]/70 bg-[#F1F4F2]/40 p-4">
+                <h3 class="text-[13px] font-semibold text-[#181C1B]">
+                  เอกสารประกอบ <span class="text-[#B91C1C]">*</span>
+                </h3>
+                <div
+                  v-if="showInput.doc"
+                  class="mt-2 flex flex-col items-center justify-center rounded-[8px] border-2 border-dashed border-[#BFC9C3] bg-white px-4 py-4 text-[12px] text-[#505F76]"
+                  @dragover.prevent
+                  @drop.prevent="onDropGroup('doc', $event)"
+                >
+                  <input
+                    type="file"
+                    multiple
+                    class="block w-full text-[12px] text-[#505F76] file:mr-2 file:rounded-[6px] file:border-0 file:bg-[#1D5C48] file:px-3 file:py-1.5 file:text-[12px] file:font-medium file:text-white hover:file:bg-[#174C3B]"
+                    @change="(e) => onFileChangeGroup('doc', e)"
+                  />
+                  <p class="mt-2 text-[10px] text-[#707974]">
+                    ลากไฟล์มาวาง (Drag & Drop) หรือเลือกไฟล์
+                  </p>
+                </div>
+                <button
+                  v-else
+                  type="button"
+                  class="mt-2 text-[11px] text-[#1D5C48] hover:underline"
+                  @click="showInput.doc = true"
+                >
+                  + เพิ่มไฟล์
+                </button>
+
+                <ul
+                  v-if="
+                    stagedFiles.filter((sf) => sf.group === 'doc').length ||
+                    (project.attachments || []).filter((a) => !/ก่อนทำ|หลังทำ/.test(a.docTypeName))
+                      .length
+                  "
+                  class="mt-2 space-y-1"
+                >
+                  <li
+                    v-for="(sf, idx) in stagedFiles.filter((item) => item.group === 'doc')"
+                    :key="'s' + idx"
+                    class="flex items-center justify-between gap-2 rounded-[6px] bg-[#F1F4F2] px-3 py-1.5 text-[12px] text-[#181C1B]"
+                  >
+                    <button
+                      type="button"
+                      class="truncate text-left text-[#707974] hover:text-[#1D5C48] hover:underline"
+                      @click="previewStaged(sf.file)"
+                    >
+                      {{ sf.file.name }}
+                    </button>
+                    <div class="flex shrink-0 gap-1.5">
+                      <button
+                        type="button"
+                        class="shrink-0 rounded-[6px] border border-[#BFC9C3] bg-white px-2 py-1 text-[11px] text-[#181C1B] transition hover:bg-[#F1F4F2]"
+                        @click="previewStaged(sf.file)"
+                      >
+                        ดูตัวอย่าง
+                      </button>
+                      <button
+                        type="button"
+                        class="shrink-0 rounded-[6px] border border-red-200 bg-red-50 px-2 py-1 text-[11px] text-red-700 transition hover:bg-red-100"
+                        @click="removeStagedFile(stagedFiles.indexOf(sf))"
+                      >
+                        ลบ
+                      </button>
+                    </div>
+                  </li>
+                  <li
+                    v-for="att in (project.attachments || []).filter(
+                      (a) => !/ก่อนทำ|หลังทำ/.test(a.docTypeName),
+                    )"
+                    :key="att.id"
+                    class="flex items-center justify-between gap-2 rounded-[6px] bg-white px-3 py-1.5 text-[12px] text-[#181C1B]"
+                  >
+                    <span class="truncate text-[#181C1B]">{{ att.fileName }}</span>
+                    <div class="flex shrink-0 gap-1.5">
+                      <button
+                        v-if="att.previewUrl"
+                        type="button"
+                        class="shrink-0 rounded-[6px] border border-[#BFC9C3] bg-white px-2 py-1 text-[11px] text-[#181C1B] transition hover:bg-[#F1F4F2]"
+                        @click="previewAttachment(att)"
+                      >
+                        ดูตัวอย่าง
+                      </button>
+                      <button
+                        type="button"
+                        class="shrink-0 min-w-[56px] rounded-[6px] border border-red-200 bg-red-50 px-3 py-1.5 text-center text-[11px] text-red-700 transition hover:bg-red-100 disabled:opacity-50"
+                        :disabled="attachmentDeleting"
+                        @click="deleteAttachment(att)"
+                      >
+                        ลบ
+                      </button>
+                    </div>
+                  </li>
+                </ul>
+                <p v-if="attachmentError" class="mt-2 text-[11px] text-red-700">
+                  {{ attachmentError }}
+                </p>
+              </div>
+
+              <!-- 2. ภาพถ่ายก่อนทำ -->
+              <div class="rounded-[10px] border border-[#BFC9C3]/70 bg-[#F1F4F2]/40 p-4">
+                <h3 class="text-[13px] font-semibold text-[#181C1B]">
+                  ภาพถ่ายก่อนทำ (ไม่บังคับ)
+                </h3>
+                <div
+                  v-if="showInput.before"
+                  class="mt-2 flex flex-col items-center justify-center rounded-[8px] border-2 border-dashed border-[#BFC9C3] bg-white px-4 py-4 text-[12px] text-[#505F76]"
+                  @dragover.prevent
+                  @drop.prevent="onDropGroup('before', $event)"
+                >
+                  <input
+                    type="file"
+                    multiple
+                    accept="image/*"
+                    class="block w-full text-[12px] text-[#505F76] file:mr-2 file:rounded-[6px] file:border-0 file:bg-[#1D5C48] file:px-3 file:py-1.5 file:text-[12px] file:font-medium file:text-white hover:file:bg-[#174C3B]"
+                    @change="(e) => onFileChangeGroup('before', e)"
+                  />
+                  <p class="mt-2 text-[10px] text-[#707974]">
+                    ลากไฟล์มาวาง (Drag & Drop) หรือเลือกไฟล์
+                  </p>
+                </div>
+                <button
+                  v-else
+                  type="button"
+                  class="mt-2 text-[11px] text-[#1D5C48] hover:underline"
+                  @click="showInput.before = true"
+                >
+                  + เพิ่มไฟล์
+                </button>
+                <ul
+                  v-if="
+                    stagedFiles.filter((sf) => sf.group === 'before').length ||
+                    (project.attachments || []).filter((a) => /ก่อนทำ/.test(a.docTypeName)).length
+                  "
+                  class="mt-2 space-y-1"
+                >
+                  <li
+                    v-for="(sf, idx) in stagedFiles.filter((item) => item.group === 'before')"
+                    :key="'sb' + idx"
+                    class="flex items-center justify-between gap-2 rounded-[6px] bg-[#F1F4F2] px-3 py-1.5 text-[12px] text-[#181C1B]"
+                  >
+                    <button
+                      type="button"
+                      class="truncate text-left text-[#707974] hover:text-[#1D5C48] hover:underline"
+                      @click="previewStaged(sf.file)"
+                    >
+                      {{ sf.file.name }}
+                    </button>
+                    <div class="flex shrink-0 gap-1.5">
+                      <button
+                        type="button"
+                        class="shrink-0 rounded-[6px] border border-[#BFC9C3] bg-white px-2 py-1 text-[11px] text-[#181C1B] transition hover:bg-[#F1F4F2]"
+                        @click="previewStaged(sf.file)"
+                      >
+                        ดูตัวอย่าง
+                      </button>
+                      <button
+                        type="button"
+                        class="shrink-0 rounded-[6px] border border-red-200 bg-red-50 px-2 py-1 text-[11px] text-red-700 transition hover:bg-red-100"
+                        @click="removeStagedFile(stagedFiles.indexOf(sf))"
+                      >
+                        ลบ
+                      </button>
+                    </div>
+                  </li>
+                  <li
+                    v-for="att in (project.attachments || []).filter((a) =>
+                      /ก่อนทำ/.test(a.docTypeName),
+                    )"
+                    :key="att.id"
+                    class="flex items-center justify-between gap-2 rounded-[6px] bg-white px-3 py-1.5 text-[12px] text-[#181C1B]"
+                  >
+                    <span class="truncate text-[#181C1B]">{{ att.fileName }}</span>
+                    <div class="flex shrink-0 gap-1.5">
+                      <button
+                        v-if="att.previewUrl"
+                        type="button"
+                        class="shrink-0 rounded-[6px] border border-[#BFC9C3] bg-white px-2 py-1 text-[11px] text-[#181C1B] transition hover:bg-[#F1F4F2]"
+                        @click="previewAttachment(att)"
+                      >
+                        ดูตัวอย่าง
+                      </button>
+                      <button
+                        type="button"
+                        class="shrink-0 min-w-[56px] rounded-[6px] border border-red-200 bg-red-50 px-3 py-1.5 text-center text-[11px] text-red-700 transition hover:bg-red-100 disabled:opacity-50"
+                        :disabled="attachmentDeleting"
+                        @click="deleteAttachment(att)"
+                      >
+                        ลบ
+                      </button>
+                    </div>
+                  </li>
+                </ul>
+              </div>
+
+              <!-- 3. ภาพถ่ายหลังทำ -->
+              <div class="rounded-[10px] border border-[#BFC9C3]/70 bg-[#F1F4F2]/40 p-4">
+                <h3 class="text-[13px] font-semibold text-[#181C1B]">
+                  ภาพถ่ายหลังทำ (ไม่บังคับ)
+                </h3>
+                <div
+                  v-if="showInput.after"
+                  class="mt-2 flex flex-col items-center justify-center rounded-[8px] border-2 border-dashed border-[#BFC9C3] bg-white px-4 py-4 text-[12px] text-[#505F76]"
+                  @dragover.prevent
+                  @drop.prevent="onDropGroup('after', $event)"
+                >
+                  <input
+                    type="file"
+                    multiple
+                    accept="image/*"
+                    class="block w-full text-[12px] text-[#505F76] file:mr-2 file:rounded-[6px] file:border-0 file:bg-[#1D5C48] file:px-3 file:py-1.5 file:text-[12px] file:font-medium file:text-white hover:file:bg-[#174C3B]"
+                    @change="(e) => onFileChangeGroup('after', e)"
+                  />
+                  <p class="mt-2 text-[10px] text-[#707974]">
+                    ลากไฟล์มาวาง (Drag & Drop) หรือเลือกไฟล์
+                  </p>
+                </div>
+                <button
+                  v-else
+                  type="button"
+                  class="mt-2 text-[11px] text-[#1D5C48] hover:underline"
+                  @click="showInput.after = true"
+                >
+                  + เพิ่มไฟล์
+                </button>
+                <ul
+                  v-if="
+                    stagedFiles.filter((sf) => sf.group === 'after').length ||
+                    (project.attachments || []).filter((a) => /หลังทำ/.test(a.docTypeName)).length
+                  "
+                  class="mt-2 space-y-1"
+                >
+                  <li
+                    v-for="(sf, idx) in stagedFiles.filter((item) => item.group === 'after')"
+                    :key="'sa' + idx"
+                    class="flex items-center justify-between gap-2 rounded-[6px] bg-[#F1F4F2] px-3 py-1.5 text-[12px] text-[#181C1B]"
+                  >
+                    <button
+                      type="button"
+                      class="truncate text-left text-[#707974] hover:text-[#1D5C48] hover:underline"
+                      @click="previewStaged(sf.file)"
+                    >
+                      {{ sf.file.name }}
+                    </button>
+                    <div class="flex shrink-0 gap-1.5">
+                      <button
+                        type="button"
+                        class="shrink-0 rounded-[6px] border border-[#BFC9C3] bg-white px-2 py-1 text-[11px] text-[#181C1B] transition hover:bg-[#F1F4F2]"
+                        @click="previewStaged(sf.file)"
+                      >
+                        ดูตัวอย่าง
+                      </button>
+                      <button
+                        type="button"
+                        class="shrink-0 rounded-[6px] border border-red-200 bg-red-50 px-2 py-1 text-[11px] text-red-700 transition hover:bg-red-100"
+                        @click="removeStagedFile(stagedFiles.indexOf(sf))"
+                      >
+                        ลบ
+                      </button>
+                    </div>
+                  </li>
+                  <li
+                    v-for="att in (project.attachments || []).filter((a) =>
+                      /หลังทำ/.test(a.docTypeName),
+                    )"
+                    :key="att.id"
+                    class="flex items-center justify-between gap-2 rounded-[6px] bg-white px-3 py-1.5 text-[12px] text-[#181C1B]"
+                  >
+                    <span class="truncate text-[#181C1B]">{{ att.fileName }}</span>
+                    <div class="flex shrink-0 gap-1.5">
+                      <button
+                        v-if="att.previewUrl"
+                        type="button"
+                        class="shrink-0 rounded-[6px] border border-[#BFC9C3] bg-white px-2 py-1 text-[11px] text-[#181C1B] transition hover:bg-[#F1F4F2]"
+                        @click="previewAttachment(att)"
+                      >
+                        ดูตัวอย่าง
+                      </button>
+                      <button
+                        type="button"
+                        class="shrink-0 min-w-[56px] rounded-[6px] border border-red-200 bg-red-50 px-3 py-1.5 text-center text-[11px] text-red-700 transition hover:bg-red-100 disabled:opacity-50"
+                        :disabled="attachmentDeleting"
+                        @click="deleteAttachment(att)"
+                      >
+                        ลบ
+                      </button>
+                    </div>
+                  </li>
+                </ul>
+              </div>
+
+              <p v-if="attachmentSaving" class="text-[12px] text-[#1D5C48]">
+                <span
+                  class="mr-1 inline-block h-3 w-3 animate-spin rounded-full border-2 border-[#1D5C48] border-t-transparent"
+                />
+                กำลังอัปโหลดไฟล์…
+              </p>
+            </div>
+
+            <!-- โหมดอ่านอย่างเดียว: แสดงรายการไฟล์ -->
+            <ul v-else class="mt-3 space-y-1">
+              <li
+                v-for="att in project.attachments || []"
+                :key="att.id"
+                class="flex items-center justify-between gap-2 rounded-[6px] bg-[#F8FAFC] px-3 py-1.5 text-[12px] text-[#181C1B]"
+              >
+                <span class="truncate">{{ att.fileName }}</span>
+                <button
+                  v-if="att.previewUrl"
+                  type="button"
+                  class="shrink-0 rounded-[6px] border border-[#BFC9C3] bg-white px-2 py-1 text-[11px]"
+                  @click="previewAttachment(att)"
+                >
+                  ดูตัวอย่าง
+                </button>
+              </li>
+              <li v-if="!(project.attachments || []).length" class="text-[12px] text-[#707974]">
+                ยังไม่มีไฟล์แนบ
+              </li>
+            </ul>
+          </div>
+
+          <div class="rounded-[14px] border border-[#BFC9C3]/70 bg-white p-5">
+            <div>
+              <h2 class="text-[16px] font-semibold leading-[22px] text-[#181C1B]">
+                แผนการดำเนินงาน
+              </h2>
               <p class="mt-1 text-[11px] leading-[17px] text-[#505F76]">
                 วันที่คาดว่าจะเริ่ม/สิ้นสุด และวันที่เริ่ม/สิ้นสุดจริง
               </p>
             </div>
-            <button
-              v-if="!isLocked && readonly && !isEditing('plan')"
-              type="button"
-              class="flex h-8 w-8 items-center justify-center rounded-[7px] border border-[#BFC9C3] bg-white text-[#505F76] transition hover:bg-[#F1F4F2]"
-              aria-label="แก้ไข"
-              @click="startEdit('plan')"
-            >
-              <AdminIcon name="edit" class="h-4 w-4" />
-            </button>
-          </div>
 
-          <div class="mt-4 grid gap-4 sm:grid-cols-2">
-            <div>
-              <label class="block text-[13px] font-medium text-[#181C1B]">
-                วันที่คาดว่าจะเริ่ม <span class="text-[#B91C1C]">*</span>
-              </label>
-              <input
-                v-model="planForm.plannedStart"
-                type="date"
-                :disabled="isLocked || (readonly && editingSection !== activeTab)"
-                class="mt-1 h-11 w-full rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
-              />
-            </div>
-            <div>
-              <label class="block text-[13px] font-medium text-[#181C1B]">
-                วันที่คาดว่าจะสิ้นสุด <span class="text-[#B91C1C]">*</span>
-              </label>
-              <input
-                v-model="planForm.plannedEnd"
-                type="date"
-                :disabled="isLocked || (readonly && editingSection !== activeTab)"
-                class="mt-1 h-11 w-full rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
-              />
-            </div>
-
-          </div>
-
-          <div class="mt-4">
-            <label class="block text-[13px] font-medium text-[#181C1B]">
-              หน่วยงานผู้รับผิดชอบหลัก (MAIN) <span class="text-[#B91C1C]">*</span>
-            </label>
-            <div class="relative mt-1">
-              <select
-                v-model="planForm.mainAgencyId"
-                :disabled="isLocked || (readonly && editingSection !== activeTab)"
-                class="h-11 w-full appearance-none rounded-[8px] border border-[#BFC9C3] bg-white pl-3 pr-8 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
-              >
-                <option value="">เลือกหน่วยงานหลัก</option>
-                <option v-for="agency in agencies.filter(a => a.agency_type === 'OPTH')" :key="agency.agency_id" :value="agency.agency_id">
-                  {{ agency.agency_name }}
-                </option>
-              </select>
-              <AdminIcon name="chevron-down" class="pointer-events-none absolute right-3 top-[13px] h-4 w-4 text-[#505F76]" />
-            </div>
-          </div>
-
-          <div class="mt-4">
-            <label class="block text-[13px] font-medium text-[#181C1B]">
-              หน่วยงานผู้รับผิดชอบรอง (SECONDARY)
-            </label>
-            <div class="mt-1 flex flex-wrap gap-3">
-              <label
-                v-for="agency in agencies.filter(a => a.agency_type === 'EXTERNAL')"
-                :key="agency.agency_id"
-                class="inline-flex items-center gap-1.5 text-[12px] text-[#181C1B]"
-              >
+            <div class="mt-4 grid gap-4 sm:grid-cols-2">
+              <div>
+                <label class="block text-[13px] font-medium text-[#181C1B]">
+                  วันที่คาดว่าจะเริ่ม <span class="text-[#B91C1C]">*</span>
+                </label>
                 <input
-                  type="checkbox"
-                  :value="agency.agency_id"
-                  v-model="planForm.agencyIds"
-                  :disabled="isLocked || (readonly && editingSection !== activeTab)"
-                  class="h-4 w-4 rounded border-[#BFC9C3] text-[#1D5C48] focus:ring-[#1D5C48]/20"
+                  v-model="planForm.plannedStart"
+                  type="date"
+                  :disabled="isReadOnly"
+                  class="mt-1 h-11 w-full rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
                 />
-                <span>{{ agency.agency_name }}</span>
-              </label>
+              </div>
+              <div>
+                <label class="block text-[13px] font-medium text-[#181C1B]">
+                  วันที่คาดว่าจะสิ้นสุด <span class="text-[#B91C1C]">*</span>
+                </label>
+                <input
+                  v-model="planForm.plannedEnd"
+                  type="date"
+                  :disabled="isReadOnly"
+                  class="mt-1 h-11 w-full rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
+                />
+              </div>
             </div>
-            <p class="mt-1 text-[10px] leading-[15px] text-[#707974]">
-              หน่วยงานหลักจะถูก แยกจากรายการรองอัตโนมัติ
-            </p>
-          </div>
 
-          <div class="mt-4 flex flex-wrap items-center justify-end gap-2">
-            <button
-              type="button"
-              class="h-9 rounded-[8px] bg-[#1D5C48] px-5 text-[12px] font-medium text-white transition hover:bg-[#174C3B] disabled:cursor-not-allowed disabled:opacity-60"
-              :disabled="saving || isLocked || (readonly && !isEditing('plan'))"
-              @click="savePlan"
+            <div class="mt-4">
+              <label class="block text-[13px] font-medium text-[#181C1B]">
+                หน่วยงานผู้รับผิดชอบหลัก (MAIN) <span class="text-[#B91C1C]">*</span>
+              </label>
+              <div class="relative mt-1">
+                <select
+                  v-model="planForm.mainAgencyId"
+                  :disabled="isReadOnly"
+                  class="h-11 w-full appearance-none rounded-[8px] border border-[#BFC9C3] bg-white pl-3 pr-8 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
+                >
+                  <option value="">เลือกหน่วยงานหลัก</option>
+                  <option
+                    v-for="agency in agencies.filter((a) => a.agency_type === 'OPTH')"
+                    :key="agency.agency_id"
+                    :value="agency.agency_id"
+                  >
+                    {{ agency.agency_name }}
+                  </option>
+                </select>
+                <AdminIcon
+                  name="chevron-down"
+                  class="pointer-events-none absolute right-3 top-[13px] h-4 w-4 text-[#505F76]"
+                />
+              </div>
+            </div>
+
+            <div class="mt-4">
+              <label class="block text-[13px] font-medium text-[#181C1B]">
+                หน่วยงานผู้รับผิดชอบรอง (SECONDARY)
+              </label>
+              <div class="mt-1 flex flex-wrap gap-3">
+                <label
+                  v-for="agency in agencies.filter((a) => a.agency_type === 'EXTERNAL')"
+                  :key="agency.agency_id"
+                  class="inline-flex items-center gap-1.5 text-[12px] text-[#181C1B]"
+                >
+                  <input
+                    type="checkbox"
+                    :value="agency.agency_id"
+                    :checked="planForm.agencyIds.includes(agency.agency_id)"
+                    :disabled="isReadOnly"
+                    class="h-4 w-4 rounded border-[#BFC9C3] text-[#1D5C48] focus:ring-[#1D5C48]/20"
+                    @change="toggleAgency(agency.agency_id)"
+                  />
+                  <span>{{ agency.agency_name }}</span>
+                </label>
+              </div>
+              <p class="mt-1 text-[10px] leading-[15px] text-[#707974]">
+                หน่วยงานหลักจะถูกแยกจากรายการรองอัตโนมัติ
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- แท็บ 4: หมายเหตุ -->
+        <div
+          v-else-if="activeTab === 'notes'"
+          class="mt-4 rounded-[14px] border border-[#BFC9C3]/70 bg-white p-5"
+        >
+          <h2 class="text-[16px] font-semibold leading-[22px] text-[#181C1B]">หมายเหตุ</h2>
+          <p class="mt-1 text-[11px] leading-[17px] text-[#505F76]">
+            เพิ่มหมายเหตุได้อย่างเดียว (BR-12)
+            <template v-if="isCreateMode"> — หมายเหตุจะถูกบันทึกพร้อมการสร้างการ์ด</template>
+          </p>
+
+          <ul
+            v-if="project?.notes?.length || stagedNotes.length"
+            class="mt-3 space-y-2"
+          >
+            <li
+              v-for="note in project?.notes ?? []"
+              :key="note.id"
+              class="rounded-[8px] border border-[#E3E8E5] bg-[#F8FAFC] px-3 py-2 text-[12px] text-[#181C1B]"
             >
-              {{ saving ? 'กำลังบันทึก…' : 'บันทึกแท็บ 3 (แผน/หน่วยงาน)' }}
-            </button>
+              <p class="whitespace-pre-wrap">{{ note.content }}</p>
+              <p class="mt-1 text-[10px] text-[#707974]">{{ note.createdAt }}</p>
+            </li>
+            <li
+              v-for="(note, index) in stagedNotes"
+              :key="'staged-note-' + index"
+              class="flex items-start justify-between gap-2 rounded-[8px] border border-dashed border-[#BFC9C3] bg-white px-3 py-2 text-[12px] text-[#181C1B]"
+            >
+              <div class="min-w-0">
+                <p class="whitespace-pre-wrap">{{ note.content }}</p>
+                <p class="mt-1 text-[10px] text-[#707974]">ยังไม่บันทึก</p>
+              </div>
+              <button
+                v-if="!isReadOnly"
+                type="button"
+                class="shrink-0 rounded-[6px] border border-red-200 bg-red-50 px-2 py-1 text-[11px] text-red-700 transition hover:bg-red-100"
+                @click="removeStagedNote(index)"
+              >
+                ลบ
+              </button>
+            </li>
+          </ul>
+          <EmptyState
+            v-else
+            title="ยังไม่มีหมายเหตุ"
+            description="เพิ่มหมายเหตุได้ด้านล่าง"
+          />
+
+          <div v-if="!isReadOnly" class="mt-4">
+            <textarea
+              v-model="noteForm.content"
+              rows="3"
+              class="w-full resize-none rounded-[8px] border border-[#BFC9C3] bg-white px-3 py-2 text-[13px] leading-[19px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
+              placeholder="เพิ่มหมายเหตุ…"
+            />
+            <p v-if="noteError" class="mt-1 text-[11px] text-red-700">{{ noteError }}</p>
+            <div class="mt-2 flex justify-end">
+              <button
+                type="button"
+                class="h-9 rounded-[8px] bg-[#1D5C48] px-4 text-[12px] font-medium text-white transition hover:bg-[#174C3B] disabled:cursor-not-allowed disabled:opacity-60"
+                :disabled="noteSaving || !noteForm.content.trim()"
+                @click="submitNote"
+              >
+                {{ noteSaving ? 'กำลังบันทึก…' : 'เพิ่มหมายเหตุ' }}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sticky Footer: ปุ่มควบคุมชุดเดียวสำหรับทุกแท็บ -->
+        <div
+          class="sticky bottom-0 z-30 mt-4 flex flex-wrap items-center justify-end gap-2 rounded-[12px] border border-[#BFC9C3]/70 bg-white/95 px-4 py-3 shadow-[0_-4px_16px_rgba(15,23,42,0.06)] backdrop-blur"
+        >
+          <span class="mr-auto text-[11px] text-[#707974]">
+            แท็บ {{ activeTabIndex + 1 }} / {{ tabItems.length }}
+          </span>
+
+          <template v-if="isViewMode">
             <button
-              v-if="isEditing('plan')"
               type="button"
               class="h-9 rounded-[8px] border border-[#BFC9C3] bg-white px-4 text-[12px] text-[#181C1B] transition hover:bg-[#F1F4F2]"
-              @click="cancelEdit"
+              @click="goBack"
+            >
+              ย้อนกลับ
+            </button>
+            <button
+              v-if="!isLocked"
+              type="button"
+              class="h-9 rounded-[8px] bg-[#1D5C48] px-5 text-[12px] font-medium text-white transition hover:bg-[#174C3B]"
+              @click="goEdit"
+            >
+              แก้ไขข้อมูล
+            </button>
+          </template>
+
+          <template v-else-if="isCreateMode">
+            <button
+              type="button"
+              class="h-9 rounded-[8px] border border-[#BFC9C3] bg-white px-4 text-[12px] text-[#181C1B] transition hover:bg-[#F1F4F2]"
+              @click="goBack"
             >
               ยกเลิก
             </button>
-          </div>
-        </div>
-
-        </div>
-        </div>
-      <div v-else-if="activeTab === 'notes'" class="mt-4 rounded-[14px] border border-[#BFC9C3]/70 bg-white p-5">
-        <h2 class="text-[16px] font-semibold leading-[22px] text-[#181C1B]">หมายเหตุ</h2>
-        <p class="mt-1 text-[11px] leading-[17px] text-[#505F76]">เพิ่มหมายเหตุได้อย่างเดียว (BR-12)</p>
-
-        <ul v-if="project.notes?.length" class="mt-3 space-y-2">
-          <li
-            v-for="note in project.notes"
-            :key="note.id"
-            class="rounded-[8px] border border-[#E3E8E5] bg-[#F8FAFC] px-3 py-2 text-[12px] text-[#181C1B]"
-          >
-            <p class="whitespace-pre-wrap">{{ note.content }}</p>
-            <p class="mt-1 text-[10px] text-[#707974]">{{ note.createdAt }}</p>
-          </li>
-        </ul>
-        <EmptyState v-else title="ยังไม่มีหมายเหตุ" description="เพิ่มหมายเหตุได้ด้านล่าง" />
-
-        <div v-if="!isLocked" class="mt-4">
-          <textarea
-            v-model="noteForm.content"
-            rows="3"
-            class="w-full resize-none rounded-[8px] border border-[#BFC9C3] bg-white px-3 py-2 text-[13px] leading-[19px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
-            placeholder="เพิ่มหมายเหตุ…"
-          />
-          <p v-if="noteError" class="mt-1 text-[11px] text-red-700">{{ noteError }}</p>
-          <div class="mt-2 flex justify-end">
+            <button
+              v-if="activeTabIndex > 0"
+              type="button"
+              class="h-9 rounded-[8px] border border-[#BFC9C3] bg-white px-4 text-[12px] text-[#181C1B] transition hover:bg-[#F1F4F2]"
+              @click="goPrev"
+            >
+              ย้อนกลับ
+            </button>
             <button
               type="button"
-              class="h-9 rounded-[8px] bg-[#1D5C48] px-4 text-[12px] font-medium text-white transition hover:bg-[#174C3B] disabled:cursor-not-allowed disabled:opacity-60"
-              :disabled="noteSaving || !noteForm.content.trim()"
-              @click="submitNote"
+              class="h-9 rounded-[8px] bg-[#1D5C48] px-5 text-[12px] font-medium text-white transition hover:bg-[#174C3B] disabled:cursor-not-allowed disabled:opacity-60"
+              :disabled="saving"
+              @click="handlePrimary"
             >
-              {{ noteSaving ? 'กำลังบันทึก…' : 'เพิ่มหมายเหตุ' }}
+              {{ saving ? 'กำลังบันทึก…' : primaryLabel }}
             </button>
-          </div>
-        </div>
-      </div>
+          </template>
 
+          <template v-else>
+            <button
+              type="button"
+              class="h-9 rounded-[8px] border border-[#BFC9C3] bg-white px-4 text-[12px] text-[#181C1B] transition hover:bg-[#F1F4F2]"
+              @click="goBack"
+            >
+              ยกเลิก
+            </button>
+            <button
+              v-if="isStartMode"
+              type="button"
+              class="h-9 rounded-[8px] border border-[#BFC9C3] bg-white px-4 text-[12px] text-[#181C1B] transition hover:bg-[#F1F4F2] disabled:cursor-not-allowed disabled:opacity-60"
+              :disabled="saving"
+              @click="handleSave"
+            >
+              บันทึกข้อมูล
+            </button>
+            <button
+              type="button"
+              class="h-9 rounded-[8px] bg-[#1D5C48] px-5 text-[12px] font-medium text-white transition hover:bg-[#174C3B] disabled:cursor-not-allowed disabled:opacity-60"
+              :disabled="saving || isReadOnly"
+              @click="handlePrimary"
+            >
+              {{ saving ? 'กำลังบันทึก…' : primaryLabel }}
+            </button>
+          </template>
+        </div>
+      </template>
     </template>
 
     <EmptyState v-else title="ไม่พบโครงการ" description="โครงการนี้อาจถูกลบหรือไม่มีอยู่" />
 
-    <!-- Toast notification (fixed) -->
+    <!-- ยืนยันเปลี่ยนสถานะเป็นกำลังดำเนินการ -->
+    <ConfirmDialog
+      v-if="confirmStart"
+      title="ยืนยันการเปลี่ยนสถานะ"
+      message="ยืนยันการเปลี่ยนสถานะโครงการเป็น 'กำลังดำเนินการ' ใช่หรือไม่?"
+      confirm-label="ยืนยันเปลี่ยนสถานะ"
+      :loading="starting"
+      @cancel="confirmStart = false"
+      @confirm="confirmStartRun"
+    />
+
+    <!-- Toast notification -->
     <transition name="toast">
       <div
         v-if="toast"
@@ -1451,9 +1754,13 @@ const statusLabel = computed(() => project.value?.status ?? '')
       class="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4"
       @click.self="closePreviewModal"
     >
-      <div class="relative flex max-h-[90vh] w-full max-w-[900px] flex-col rounded-[12px] bg-white shadow-[0_16px_40px_rgba(15,23,42,0.3)]">
+      <div
+        class="relative flex max-h-[90vh] w-full max-w-[900px] flex-col rounded-[12px] bg-white shadow-[0_16px_40px_rgba(15,23,42,0.3)]"
+      >
         <header class="flex items-center justify-between gap-3 border-b border-[#E3E8E5] px-4 py-3">
-          <h3 class="truncate text-[14px] font-semibold text-[#181C1B]">{{ previewModal.name }}</h3>
+          <h3 class="truncate text-[14px] font-semibold text-[#181C1B]">
+            {{ previewModal.name }}
+          </h3>
           <div class="flex items-center gap-2">
             <a
               :href="previewModal.url"
@@ -1472,26 +1779,28 @@ const statusLabel = computed(() => project.value?.status ?? '')
             </button>
           </div>
         </header>
-        <div class="min-h-[60vh] flex-1 overflow-auto bg-[#F1F4F2] flex items-center justify-center">
+        <div class="flex min-h-[60vh] flex-1 items-center justify-center overflow-auto bg-[#F1F4F2]">
           <img
             v-if="/image\//.test(previewModal.type)"
             :src="previewModal.url"
             :alt="previewModal.name"
             class="max-h-[80vh] max-w-full object-contain"
           />
-          <iframe
-            v-else
-            :src="previewModal.url"
-            class="h-[80vh] w-full border-0"
-          />
+          <iframe v-else :src="previewModal.url" class="h-[80vh] w-full border-0" />
         </div>
       </div>
     </div>
-
   </section>
 </template>
 
 <style scoped>
-.toast-enter-active, .toast-leave-active { transition: opacity 0.3s, transform 0.3s; }
-.toast-enter-from, .toast-leave-to { opacity: 0; transform: translateY(10px); }
+.toast-enter-active,
+.toast-leave-active {
+  transition: opacity 0.3s, transform 0.3s;
+}
+.toast-enter-from,
+.toast-leave-to {
+  opacity: 0;
+  transform: translateY(10px);
+}
 </style>

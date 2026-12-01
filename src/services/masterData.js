@@ -136,23 +136,54 @@ export async function createMasterOption(kind, name, extra = {}) {
   return data
 }
 
-// BR-26: ใช้การปิดใช้งานแทนการลบ (เพราะโครงการอ้างอิงอยู่)
+// ตารางที่อ้างอิงตัวเลือกแต่ละชนิด (ใช้ตรวจก่อนลบจริง)
+const REFERENCES = {
+  village: { table: 'project', column: 'village_id' },
+  infra: { table: 'project', column: 'infra_type_id' },
+  strategy: { table: 'project', column: 'strategy_id' },
+  agency: { table: 'project_agency', column: 'agency_id' },
+  funding: { table: 'project_location_budget', column: 'funding_source_id' },
+}
+
+// นับการอ้างอิงทั้งหมด "รวมโครงการที่ถูกลบ" เพราะ FK ในฐานข้อมูลยังอยู่
+export async function countMasterOptionUsage(kind, id) {
+  const ref = REFERENCES[kind]
+  if (!ref) return 0
+
+  const { count, error } = await supabase
+    .from(ref.table)
+    .select(ref.column, { count: 'exact', head: true })
+    .eq(ref.column, id)
+
+  if (error) throw error
+  return count ?? 0
+}
+
+// ลบจริงจากฐานข้อมูล — ถ้าถูกใช้งานอยู่จะไม่ลบและแจ้งเตือน
+export async function deleteMasterOption(kind, id) {
+  const config = configOf(kind)
+  const used = await countMasterOptionUsage(kind, id)
+
+  if (used > 0) {
+    throw new Error(`ไม่สามารถลบได้ เนื่องจากมีโครงการใช้งานอยู่ ${used} รายการ`)
+  }
+
+  const { error } = await supabase.from(config.table).delete().eq(config.id, id)
+
+  if (error) {
+    if (error.code === '23503') {
+      throw new Error('ไม่สามารถลบได้ เนื่องจากมีข้อมูลอื่นอ้างอิงอยู่')
+    }
+    throw friendlyError(error)
+  }
+}
+
+// BR-26 (เดิม): ใช้การปิดใช้งานแทนการลบ
 export async function updateMasterOption(kind, id, { name, isActive }) {
   const config = configOf(kind)
   const { error } = await supabase
     .from(config.table)
     .update({ [config.name]: cleanName(name), is_active: isActive })
-    .eq(config.id, id)
-
-  if (error) throw friendlyError(error)
-}
-
-// ใช้โดยเมนู "ลบ" / "เปิดใช้งาน" — อัปเดตสถานะอย่างเดียว ไม่แตะชื่อ
-export async function setMasterOptionActive(kind, id, isActive) {
-  const config = configOf(kind)
-  const { error } = await supabase
-    .from(config.table)
-    .update({ is_active: Boolean(isActive) })
     .eq(config.id, id)
 
   if (error) throw friendlyError(error)

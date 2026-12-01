@@ -1,5 +1,5 @@
 <script setup>
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { villageLabel } from '@/shared/utils/village'
 import { MASTER_KINDS, MASTER_ORDER } from '@/shared/constants/masterData'
@@ -7,11 +7,12 @@ import { fetchMasterCounts } from '@/services/masterData'
 import { RouterLink } from 'vue-router'
 import {
   createVillage,
+  deleteVillage,
   fetchVillagesWithCounts,
-  setVillageActive,
   updateVillage,
 } from '@/services/villages'
 import AdminIcon from '@/Admin/components/icons/AdminIcon.vue'
+import ConfirmDialog from '@/Admin/components/ConfirmDialog.vue'
 import EmptyState from '@/Admin/components/EmptyState.vue'
 import VillageFormModal from '@/Admin/components/VillageFormModal.vue'
 
@@ -112,19 +113,58 @@ function openEdit(village) {
   formOpen.value = true
 }
 
-// เมนู "ลบ" คือปิดใช้งาน (soft delete) และกด "เปิดใช้งาน" เพื่อกู้คืน
-async function setActive(village, isActive) {
-  closeMenu()
-  error.value = ''
-  const label = `${villageLabel(village.name)} หมู่ ${village.mooNo}`
+// เมนู "ลบ" = ลบข้อมูลจริงออกจากฐานข้อมูล (ห้ามลบถ้ามีโครงการใช้งานอยู่)
+const deleteTarget = ref(null)
+const deleting = ref(false)
+const deleteError = ref('')
+
+function villageLabelOf(village) {
+  return `${villageLabel(village.name)} หมู่ ${village.mooNo}`
+}
+
+async function confirmDelete() {
+  const target = deleteTarget.value
+  if (!target) return
+
+  deleting.value = true
+  deleteError.value = ''
   try {
-    await setVillageActive(village.id, isActive)
-    showNotice(`${isActive ? 'เปิดใช้งาน' : 'ปิดใช้งาน'} "${label}" แล้ว`)
+    await deleteVillage(target.id)
+    showNotice(`ลบ "${villageLabelOf(target)}" ออกจากระบบแล้ว`)
+    deleteTarget.value = null
     await loadVillages()
   } catch (err) {
-    error.value = err.message
+    deleteError.value = err.message
+  } finally {
+    deleting.value = false
   }
 }
+
+function askDelete(village) {
+  closeMenu()
+  deleteError.value = ''
+  deleteTarget.value = village
+}
+
+function cancelDelete() {
+  if (deleting.value) return
+  deleteTarget.value = null
+  deleteError.value = ''
+}
+
+const deleteMessage = computed(() => {
+  const target = deleteTarget.value
+  if (!target) return ''
+
+  const lines = [
+    `ต้องการลบ "${villageLabelOf(target)}" ออกจากฐานข้อมูลหรือไม่?`,
+    'การลบไม่สามารถย้อนกลับได้',
+  ]
+  if (target.projectCount > 0) {
+    lines.push('', `หมู่บ้านนี้มีโครงการใช้งานอยู่ ${target.projectCount} โครงการ จึงจะลบไม่ได้`)
+  }
+  return lines.join('\n')
+})
 
 function closeForm() {
   if (saving.value) return
@@ -147,7 +187,6 @@ async function handleSubmit(payload) {
       await updateVillage(editing.value.id, {
         name: payload.name,
         mooNo: payload.mooNo,
-        isActive: editing.value.isActive,
       })
       showNotice(`บันทึกการแก้ไข "${villageLabel(payload.name)} หมู่ ${payload.mooNo}" แล้ว`)
     } else {
@@ -310,15 +349,10 @@ async function handleSubmit(payload) {
               <button
                 type="button"
                 role="menuitem"
-                class="flex w-full items-center border-t border-[#E3E8E5] px-3 py-2 text-left text-[12px] transition"
-                :class="
-                  village.isActive
-                    ? 'text-[#B91C1C] hover:bg-red-50'
-                    : 'text-[#1D5C48] hover:bg-[#EAF2EE]'
-                "
-                @click="setActive(village, !village.isActive)"
+                class="flex w-full items-center border-t border-[#E3E8E5] px-3 py-2 text-left text-[12px] text-[#B91C1C] transition hover:bg-red-50"
+                @click="askDelete(village)"
               >
-                {{ village.isActive ? 'ลบ' : 'เปิดใช้งาน' }}
+                ลบ
               </button>
             </div>
           </div>
@@ -350,5 +384,24 @@ async function handleSubmit(payload) {
       @close="closeForm"
       @submit="handleSubmit"
     />
+
+    <ConfirmDialog
+      v-if="deleteTarget"
+      title="ลบหมู่บ้าน"
+      :message="deleteMessage"
+      confirm-label="ยืนยันลบ"
+      tone="danger"
+      :loading="deleting"
+      @cancel="cancelDelete"
+      @confirm="confirmDelete"
+    />
+
+    <p
+      v-if="deleteError"
+      role="alert"
+      class="fixed bottom-6 left-1/2 z-[70] w-[min(92vw,460px)] -translate-x-1/2 rounded-[10px] border border-red-200 bg-red-50 px-4 py-3 text-[12px] leading-[18px] text-red-700 shadow-[0_8px_24px_rgba(15,23,42,0.18)]"
+    >
+      {{ deleteError }}
+    </p>
   </section>
 </template>
