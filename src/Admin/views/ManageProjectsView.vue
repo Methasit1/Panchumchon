@@ -9,11 +9,12 @@ import {
   completeProject,
   createProject,
   fetchManageProjects,
-  fetchPlanYears,
   getStartBlockers,
   softDeleteProject,
   startProject,
 } from '@/services/projects'
+import { fetchPlanYears as fetchFiscalYears } from '@/services/dashboard'
+import { ALL_PLANS, fetchPlanPeriods } from '@/services/planPeriods'
 import { fetchInfraTypeOptions, fetchStrategyOptions, fetchVillageOptions } from '@/services/lookups'
 import AdminIcon from '@/Admin/components/icons/AdminIcon.vue'
 import CancelProjectDialog from '@/Admin/components/CancelProjectDialog.vue'
@@ -30,9 +31,10 @@ const router = useRouter()
 
 const year = currentBuddhistYear()
 
-const years = ref([year])
-const startYear = ref(0)
-const endYear = ref(0)
+const planPeriods = ref([])
+const selectedPlanId = ref(ALL_PLANS)
+const availableFiscalYears = ref([year])
+const selectedFiscalYear = ref('')
 
 const projects = ref([])
 const villages = ref([])
@@ -58,6 +60,20 @@ const actionError = ref('')
 
 const notice = ref('')
 let noticeTimer = null
+
+const activePlan = computed(
+  () => planPeriods.value.find((period) => period.id === selectedPlanId.value) ?? null,
+)
+
+const fiscalYearOptions = computed(() => {
+  if (selectedPlanId.value === ALL_PLANS || !activePlan.value) return availableFiscalYears.value
+
+  const years = []
+  for (let value = activePlan.value.endYear; value >= activePlan.value.startYear; value -= 1) {
+    years.push(value)
+  }
+  return years
+})
 
 const counts = computed(() => {
   const result = {
@@ -113,7 +129,18 @@ watch([villageId, status, search], () => {
   page.value = 1
 })
 
+watch(selectedPlanId, async (value, oldValue) => {
+  if (value === oldValue) return
+  const hadFiscalYear = selectedFiscalYear.value !== ''
+  selectedFiscalYear.value = ''
+  page.value = 1
+  if (!hadFiscalYear) await loadProjects()
+})
 
+watch(selectedFiscalYear, async () => {
+  page.value = 1
+  await loadProjects()
+})
 
 watch(
   () => route.query.create,
@@ -141,10 +168,15 @@ function showNotice(message) {
   }, 4000)
 }
 
-async function loadProjects(sy = startYear.value, ey = endYear.value) {
+async function loadProjects() {
   error.value = ''
   try {
-    projects.value = await fetchManageProjects(sy, ey)
+    const plan = activePlan.value
+    projects.value = await fetchManageProjects({
+      planStartYear: plan?.startYear ?? 0,
+      planEndYear: plan?.endYear ?? 0,
+      fiscalYear: selectedFiscalYear.value,
+    })
   } catch (err) {
     error.value = err.message
     projects.value = []
@@ -163,18 +195,22 @@ onMounted(async () => {
   }
 
   try {
-    const [villageList, infraTypeList, strategyList, planYears] = await Promise.all([
+    const [villageList, infraTypeList, strategyList, periods, fiscalYears] = await Promise.all([
       fetchVillageOptions(),
       fetchInfraTypeOptions(),
       fetchStrategyOptions(),
-      fetchPlanYears(),
+      fetchPlanPeriods().catch(() => []),
+      fetchFiscalYears(),
     ])
     villages.value = villageList
     infraTypes.value = infraTypeList
     strategies.value = strategyList
-    if (planYears.length) {
-      years.value = planYears
-    }
+    planPeriods.value = periods
+    availableFiscalYears.value = fiscalYears.length ? fiscalYears : [year]
+
+    // ค่าเริ่มต้น = แผนปัจจุบัน (ถ้ายังไม่มีตาราง plan_period → ทุกแผน)
+    const active = periods.find((period) => period.isActive)
+    selectedPlanId.value = active ? active.id : ALL_PLANS
   } catch (err) {
     error.value = err.message
   }
@@ -375,8 +411,12 @@ function goToForm(project) {
       v-model:village-id="villageId"
       v-model:status="status"
       v-model:search="search"
+      v-model:plan-period-id="selectedPlanId"
+      v-model:fiscal-year="selectedFiscalYear"
       :villages="villages"
       :counts="counts"
+      :plan-periods="planPeriods"
+      :fiscal-years="fiscalYearOptions"
       class="mt-3"
     />
 

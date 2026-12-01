@@ -8,6 +8,7 @@ import DashboardView from '@/Admin/views/DashboardView.vue'
 import ManageProjectsView from '@/Admin/views/ManageProjectsView.vue'
 import ManageVillagesView from '@/Admin/views/ManageVillagesView.vue'
 import MasterDataView from '@/Admin/views/MasterDataView.vue'
+import PlanPeriodsView from '@/Admin/views/PlanPeriodsView.vue'
 import ProjectFormView from '@/Admin/views/ProjectFormView.vue'
 
 // เส้นทางจัดตามหน้าจอในข้อ 12 ของ Proposal
@@ -200,6 +201,17 @@ const routes = [
           title: 'ยุทธศาสตร์เทศบาล',
           feature: 'F10 · ข้อมูลพื้นฐาน',
           description: 'ตัวเลือกยุทธศาสตร์เทศบาลที่ใช้ตอนกรอกโครงการ',
+        },
+      },
+      {
+        path: 'master-data/plan-periods',
+        name: 'admin-master-plan-periods',
+        component: PlanPeriodsView,
+        meta: {
+          masterKind: 'planPeriod',
+          title: 'ช่วงปีแผน',
+          feature: 'F10 · ข้อมูลพื้นฐาน',
+          description: 'จัดการรอบแผนและกำหนดแผนปัจจุบันสำหรับการแสดงผลบนแดชบอร์ด',
         },
       },
       {

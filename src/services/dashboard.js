@@ -67,7 +67,7 @@ export async function fetchPlanYears() {
   return [...new Set((data ?? []).map((row) => row.fiscal_year))].sort((a, b) => b - a)
 }
 
-export async function fetchDashboardData(startYear, endYear) {
+export async function fetchDashboardData({ planStartYear = 0, planEndYear = 0, fiscalYear = 0 } = {}) {
   const [projectResult, villageResult] = await Promise.all([
     supabase
       .from('project')
@@ -85,19 +85,22 @@ export async function fetchDashboardData(startYear, endYear) {
   if (villageResult.error) throw villageResult.error
 
   const all = (projectResult.data ?? []).map(normalizeProject)
-  const s = Number(startYear) || 0
-  const e = Number(endYear) || 0
-  const isAll = !s && !e
-  const filtered = isAll
-    ? all
-    : all.filter((p) => {
-        const years = (p.budgetYears ?? []).length ? p.budgetYears : [Number(p.planYear)]
-        return years.some((y) => {
-          if (s && y < s) return false
-          if (e && y > e) return false
-          return true
-        })
-      })
+  const s = Number(planStartYear) || 0
+  const e = Number(planEndYear) || 0
+  const fy = Number(fiscalYear) || 0
+
+  const filtered = all.filter((p) => {
+    // กรองตามช่วงปีแผนก่อน → ค่าเริ่มต้นคือแผนปัจจุบัน ไม่ให้ปนกับแผนเก่า
+    if (s && Number(p.planYear) < s) return false
+    if (e && Number(p.planYear) > e) return false
+
+    if (fy) {
+      const years = (p.budgetYears ?? []).length ? p.budgetYears : [Number(p.planYear)]
+      if (!years.some((y) => Number(y) === fy)) return false
+    }
+
+    return true
+  })
 
   return {
     projects: filtered,

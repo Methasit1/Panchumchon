@@ -118,7 +118,18 @@ export async function fetchMasterCounts() {
     }),
   )
 
-  return Object.fromEntries(entries)
+  // plan_period อยู่ใน migration ใหม่ ยังไม่รันก็ไม่ให้ทั้งหน้าพัง
+  let planPeriodCount = 0
+  try {
+    const { count, error } = await supabase
+      .from('plan_period')
+      .select('plan_period_id', { count: 'exact', head: true })
+    if (!error) planPeriodCount = count ?? 0
+  } catch {
+    planPeriodCount = 0
+  }
+
+  return { ...Object.fromEntries(entries), planPeriod: planPeriodCount }
 }
 
 export async function createMasterOption(kind, name, extra = {}) {

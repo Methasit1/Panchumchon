@@ -23,7 +23,7 @@ const kind = computed(() => MASTER_KINDS[route.meta.masterKind] ?? MASTER_KINDS.
 const summaryItems = computed(() => MASTER_ORDER.map((key) => MASTER_KINDS[key]))
 
 const options = ref([])
-const counts = ref({ village: 0, infra: 0, agency: 0, funding: 0, strategy: 0 })
+const counts = ref({ village: 0, infra: 0, agency: 0, funding: 0, strategy: 0, planPeriod: 0 })
 const loading = ref(true)
 const error = ref('')
 

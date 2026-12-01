@@ -45,10 +45,26 @@ export const MASTER_KINDS = Object.freeze({
     placeholder: 'เช่น พัฒนาโครงสร้างพื้นฐาน',
     emptyLabel: 'ยังไม่มียุทธศาสตร์',
   },
+  planPeriod: {
+    key: 'planPeriod',
+    path: '/admin/master-data/plan-periods',
+    pageTitle: 'ช่วงปีแผน',
+    summaryLabel: 'ช่วงปีแผน',
+    fieldLabel: 'ช่วงปีแผน',
+    placeholder: 'เช่น 2571–2575',
+    emptyLabel: 'ยังไม่มีช่วงปีแผน',
+  },
 })
 
 // ลำดับการแสดงผลบนหน้า (ตรงกับเมนู sidebar)
-export const MASTER_ORDER = Object.freeze(['village', 'infra', 'agency', 'funding', 'strategy'])
+export const MASTER_ORDER = Object.freeze([
+  'village',
+  'infra',
+  'agency',
+  'funding',
+  'strategy',
+  'planPeriod',
+])
 
 export const MASTER_SUBTITLE =
   'ตัวเลือกที่ใช้ในรายการเลือกตอนกรอกโครงการ สำหรับเจ้าหน้าที่ท้องถิ่นและผู้นำชุมชน'

@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 import { fetchDashboardData, fetchPlanYears, summarize } from '@/services/dashboard'
+import { ALL_PLANS, fetchPlanPeriods, planPeriodLabel } from '@/services/planPeriods'
 import { currentBuddhistYear } from '@/shared/utils/buddhistYear'
 import { formatNumber } from '@/shared/utils/format'
 import { PROJECT_STATUS, STATUS_LABEL } from '@/shared/constants/status'
@@ -13,21 +14,50 @@ import VillageSummaryCard from '@/Admin/components/VillageSummaryCard.vue'
 
 const PAGE_SIZE = 10
 
-const years = ref([currentBuddhistYear()])
-const startYear = ref(0)
-const endYear = ref(0)
+const planPeriods = ref([])
+const selectedPlanId = ref(ALL_PLANS)
+const availableFiscalYears = ref([])
+const selectedFiscalYear = ref('')
+
 const projects = ref([])
 const villages = ref([])
 const loading = ref(true)
 const error = ref('')
 
-// ตัวกรอง (client-side) — ตัวเลข KPI ยังอิงข้อมูลทั้งปีตามดีไซน์
+// ตัวกรอง (client-side) — KPI/ตาราง/การ์ดรายหมู่บ้านอิงชุดข้อมูลที่กรองแล้วทั้งหมด
 const villageId = ref('')
 const status = ref('')
 const search = ref('')
 const page = ref(1)
 
 const stats = computed(() => summarize(projects.value, villages.value))
+
+const activePlan = computed(
+  () => planPeriods.value.find((period) => period.id === selectedPlanId.value) ?? null,
+)
+
+// เมื่อเลือกช่วงปีแผน ตัวเลือกปีงบประมาณจะเป็นปีในแผนนั้นทันที
+const fiscalYearOptions = computed(() => {
+  if (selectedPlanId.value === ALL_PLANS || !activePlan.value) return availableFiscalYears.value
+
+  const years = []
+  for (let year = activePlan.value.endYear; year >= activePlan.value.startYear; year -= 1) {
+    years.push(year)
+  }
+  return years
+})
+
+const scopeLabel = computed(() => {
+  if (selectedFiscalYear.value) return `ประจำปีงบประมาณ ${selectedFiscalYear.value}`
+  if (selectedPlanId.value === ALL_PLANS) return '(ทุกแผน)'
+  return `(ช่วงปีแผน ${planPeriodLabel(activePlan.value)})`
+})
+
+const budgetHint = computed(() => {
+  if (selectedFiscalYear.value) return `(ปี ${selectedFiscalYear.value})`
+  if (selectedPlanId.value === ALL_PLANS) return '(ทุกแผน)'
+  return `(${planPeriodLabel(activePlan.value)})`
+})
 
 const kpiCards = computed(() => {
   const { totalProjects, counts, totalBudget } = stats.value
@@ -62,7 +92,7 @@ const kpiCards = computed(() => {
       label: 'งบประมาณรวม',
       value: formatNumber(totalBudget),
       unit: 'บาท',
-      hint: '(ทุกปี)',
+      hint: budgetHint.value,
       accent: true,
     },
   ]
@@ -88,12 +118,17 @@ const filteredProjects = computed(() => {
   })
 })
 
-async function loadDashboard(sy = startYear.value, ey = endYear.value) {
+async function loadDashboard() {
   loading.value = true
   error.value = ''
 
   try {
-    const data = await fetchDashboardData(sy, ey)
+    const plan = activePlan.value
+    const data = await fetchDashboardData({
+      planStartYear: plan?.startYear ?? 0,
+      planEndYear: plan?.endYear ?? 0,
+      fiscalYear: selectedFiscalYear.value,
+    })
     projects.value = data.projects
     villages.value = data.villages
   } catch (err) {
@@ -107,13 +142,17 @@ async function loadDashboard(sy = startYear.value, ey = endYear.value) {
 
 onMounted(async () => {
   try {
-    const list = await fetchPlanYears()
-    // BR-28: แสดงเฉพาะปีที่มีข้อมูล — ถ้ายังไม่มีข้อมูลเลยให้ใช้ปีปัจจุบัน (พ.ศ.)
-    years.value = list.length ? list : [currentBuddhistYear()]
+    // ยังไม่รัน migration plan_period → ใช้ "ทุกแผน" แทน ไม่ให้หน้าดashboard พัง
+    const [periods, years] = await Promise.all([
+      fetchPlanPeriods().catch(() => []),
+      fetchPlanYears(),
+    ])
+    planPeriods.value = periods
+    availableFiscalYears.value = years.length ? years : [currentBuddhistYear()]
 
-    const nextYear = years.value.includes(currentBuddhistYear())
-      ? currentBuddhistYear()
-      : (years.value[0] ?? currentBuddhistYear())
+    // ค่าเริ่มต้น = แผนปัจจุบัน (Active)
+    const active = periods.find((period) => period.isActive)
+    selectedPlanId.value = active ? active.id : ALL_PLANS
 
     await loadDashboard()
   } catch (err) {
@@ -122,7 +161,19 @@ onMounted(async () => {
   }
 })
 
+watch(selectedPlanId, async (value, oldValue) => {
+  if (value === oldValue) return
+  const hadFiscalYear = selectedFiscalYear.value !== ''
+  selectedFiscalYear.value = ''
+  page.value = 1
+  // ถ้าเคยเลือกปีอยู่ ตัวกรองปีจะโหลดข้อมูลให้เอง
+  if (!hadFiscalYear) await loadDashboard()
+})
 
+watch(selectedFiscalYear, async () => {
+  page.value = 1
+  await loadDashboard()
+})
 
 watch([villageId, status, search], () => {
   page.value = 1
@@ -135,8 +186,6 @@ watch([villageId, status, search], () => {
       <h1 class="text-[24px] font-semibold leading-[28px]">
         แดชบอร์ดภาพรวมการพัฒนาโครงสร้างพื้นฐาน
       </h1>
-
-
     </div>
 
     <p
@@ -148,7 +197,7 @@ watch([villageId, status, search], () => {
       <button
         type="button"
         class="rounded-[6px] border border-red-300 px-2 py-1 text-[11px] font-medium hover:bg-red-100"
-        @click="loadDashboard(selectedYear)"
+        @click="loadDashboard"
       >
         ลองอีกครั้ง
       </button>
@@ -172,8 +221,12 @@ watch([villageId, status, search], () => {
       v-model:village-id="villageId"
       v-model:status="status"
       v-model:search="search"
+      v-model:plan-period-id="selectedPlanId"
+      v-model:fiscal-year="selectedFiscalYear"
       :villages="villages"
       :counts="stats.counts"
+      :plan-periods="planPeriods"
+      :fiscal-years="fiscalYearOptions"
       class="mt-4"
     />
 
@@ -181,7 +234,7 @@ watch([villageId, status, search], () => {
       <header class="flex items-center gap-2 px-4 py-3">
         <AdminIcon name="table" class="h-4 w-4 text-[#1D5C48]" />
         <h2 class="text-[15px] font-semibold leading-[20px]">
-          ทะเบียนโครงการโครงสร้างพื้นฐาน{{ selectedYear ? ' ประจำปีที่อนุมัติ ' + selectedYear : ' (ทุกปี)' }}
+          ทะเบียนโครงการโครงสร้างพื้นฐาน{{ scopeLabel }}
         </h2>
       </header>
 
@@ -205,7 +258,6 @@ watch([villageId, status, search], () => {
           v-for="village in stats.byVillage"
           :key="village.id"
           :village="village"
-          :year="selectedYear"
         />
       </div>
       <p

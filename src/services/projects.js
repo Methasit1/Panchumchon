@@ -335,15 +335,15 @@ export async function fetchPlanYears() {
   return [...new Set((data ?? []).map((r) => r.plan_year))].sort((a, b) => b - a)
 }
 
-export async function fetchManageProjects(startYear, endYear) {
+export async function fetchManageProjects({ planStartYear = 0, planEndYear = 0, fiscalYear = 0 } = {}) {
   let query = supabase
     .from('project')
     .select(MANAGE_SELECT)
     .eq('is_deleted', false) // BR-17
     .order('created_at', { ascending: true })
 
-  const s = Number(startYear) || 0
-  const e = Number(endYear) || 0
+  const s = Number(planStartYear) || 0
+  const e = Number(planEndYear) || 0
   if (s && e) {
     query = query.gte('plan_year', s).lte('plan_year', e)
   } else if (s) {
@@ -354,7 +354,16 @@ export async function fetchManageProjects(startYear, endYear) {
 
   const { data, error } = await query
   if (error) throw error
-  return (data ?? []).map(normalizeProject)
+
+  const fy = Number(fiscalYear) || 0
+  const rows = fy
+    ? (data ?? []).filter((row) => {
+        const years = (row.project_budget_year ?? []).map((b) => Number(b.fiscal_year))
+        return (years.length ? years : [Number(row.plan_year)]).includes(fy)
+      })
+    : (data ?? [])
+
+  return rows.map(normalizeProject)
 }
 
 // BR-05: INF-69001 = INF + ปี พ.ศ. 2 หลักท้าย + ลำดับ 3 หลัก (ตัวนับรายปี)
