@@ -8,6 +8,7 @@ import { RouterLink } from 'vue-router'
 import {
   createVillage,
   fetchVillagesWithCounts,
+  setVillageActive,
   updateVillage,
 } from '@/services/villages'
 import AdminIcon from '@/Admin/components/icons/AdminIcon.vue'
@@ -27,6 +28,9 @@ const editing = ref(null) // null = สร้างใหม่
 const saving = ref(false)
 const formError = ref('')
 
+// เมนู "การจัดการ" เปิดได้ทีละแถว
+const openMenuId = ref(null)
+
 const notice = ref('')
 let noticeTimer = null
 
@@ -36,6 +40,22 @@ function showNotice(message) {
   noticeTimer = setTimeout(() => {
     notice.value = ''
   }, 4000)
+}
+
+function closeMenu() {
+  openMenuId.value = null
+}
+
+function toggleMenu(id) {
+  openMenuId.value = openMenuId.value === id ? null : id
+}
+
+function handleDocumentClick(event) {
+  if (!event.target.closest('[data-row-menu]')) closeMenu()
+}
+
+function handleEscape(event) {
+  if (event.key === 'Escape') closeMenu()
 }
 
 async function loadVillages() {
@@ -58,11 +78,15 @@ async function loadVillages() {
 const summaryItems = MASTER_ORDER.map((key) => MASTER_KINDS[key])
 
 onMounted(async () => {
+  document.addEventListener('click', handleDocumentClick)
+  document.addEventListener('keydown', handleEscape)
   if (route.query.create === '1') openCreate()
   await loadVillages()
 })
 
 onBeforeUnmount(() => {
+  document.removeEventListener('click', handleDocumentClick)
+  document.removeEventListener('keydown', handleEscape)
   if (noticeTimer) clearTimeout(noticeTimer)
 })
 
@@ -75,15 +99,31 @@ watch(
 )
 
 function openCreate() {
+  closeMenu()
   editing.value = null
   formError.value = ''
   formOpen.value = true
 }
 
 function openEdit(village) {
+  closeMenu()
   editing.value = village
   formError.value = ''
   formOpen.value = true
+}
+
+// เมนู "ลบ" คือปิดใช้งาน (soft delete) และกด "เปิดใช้งาน" เพื่อกู้คืน
+async function setActive(village, isActive) {
+  closeMenu()
+  error.value = ''
+  const label = `${villageLabel(village.name)} หมู่ ${village.mooNo}`
+  try {
+    await setVillageActive(village.id, isActive)
+    showNotice(`${isActive ? 'เปิดใช้งาน' : 'ปิดใช้งาน'} "${label}" แล้ว`)
+    await loadVillages()
+  } catch (err) {
+    error.value = err.message
+  }
 }
 
 function closeForm() {
@@ -104,7 +144,11 @@ async function handleSubmit(payload) {
   formError.value = ''
   try {
     if (editing.value) {
-      await updateVillage(editing.value.id, payload)
+      await updateVillage(editing.value.id, {
+        name: payload.name,
+        mooNo: payload.mooNo,
+        isActive: editing.value.isActive,
+      })
       showNotice(`บันทึกการแก้ไข "${villageLabel(payload.name)} หมู่ ${payload.mooNo}" แล้ว`)
     } else {
       await createVillage(payload)
@@ -238,13 +282,46 @@ async function handleSubmit(payload) {
             </p>
           </div>
 
-          <button
-            type="button"
-            class="h-9 shrink-0 rounded-[8px] border border-[#BFC9C3] bg-white px-4 text-[12px] text-[#181C1B] transition hover:bg-[#F1F4F2]"
-            @click="openEdit(village)"
-          >
-            การจัดการ
-          </button>
+          <div class="relative shrink-0" data-row-menu>
+            <button
+              type="button"
+              class="flex h-9 items-center gap-1.5 rounded-[8px] border border-[#BFC9C3] bg-white px-4 text-[12px] text-[#181C1B] transition hover:bg-[#F1F4F2]"
+              aria-haspopup="menu"
+              :aria-expanded="openMenuId === village.id"
+              @click="toggleMenu(village.id)"
+            >
+              การจัดการ
+              <AdminIcon name="chevron-down" class="h-3.5 w-3.5 text-[#707974]" />
+            </button>
+
+            <div
+              v-if="openMenuId === village.id"
+              role="menu"
+              class="absolute right-0 top-[38px] z-20 w-[148px] overflow-hidden rounded-[8px] border border-[#BFC9C3] bg-white py-1 shadow-[0_8px_20px_rgba(15,23,42,0.12)]"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                class="flex w-full items-center px-3 py-2 text-left text-[12px] text-[#181C1B] transition hover:bg-[#F1F4F2]"
+                @click="openEdit(village)"
+              >
+                แก้ไข
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                class="flex w-full items-center border-t border-[#E3E8E5] px-3 py-2 text-left text-[12px] transition"
+                :class="
+                  village.isActive
+                    ? 'text-[#B91C1C] hover:bg-red-50'
+                    : 'text-[#1D5C48] hover:bg-[#EAF2EE]'
+                "
+                @click="setActive(village, !village.isActive)"
+              >
+                {{ village.isActive ? 'ลบ' : 'เปิดใช้งาน' }}
+              </button>
+            </div>
+          </div>
         </article>
       </template>
 

@@ -95,3 +95,13 @@ export async function updateVillage(villageId, { name, mooNo, isActive }) {
 
   if (error) throw friendlyError(error)
 }
+
+// ใช้โดยเมนู "ลบ" / "เปิดใช้งาน" — อัปเดตสถานะอย่างเดียว ไม่เช็คเลขหมู่ซ้ำ
+export async function setVillageActive(villageId, isActive) {
+  const { error } = await supabase
+    .from('village')
+    .update({ is_active: Boolean(isActive) })
+    .eq('village_id', villageId)
+
+  if (error) throw friendlyError(error)
+}
