@@ -3,6 +3,9 @@ import { refreshAuth } from '@/store/auth'
 import RoutePlaceholder from '@/shared/views/RoutePlaceholder.vue'
 import LoginView from '@/Admin/views/LoginView.vue'
 import ResetPasswordView from '@/Admin/views/ResetPasswordView.vue'
+import VillageSelectView from '@/Public/views/VillageSelectView.vue'
+import VillageProjectsView from '@/Public/views/VillageProjectsView.vue'
+import ProjectDetailView from '@/Public/views/ProjectDetailView.vue'
 import AdminLayout from '@/Admin/layouts/AdminLayout.vue'
 import DashboardView from '@/Admin/views/DashboardView.vue'
 import ManageProjectsView from '@/Admin/views/ManageProjectsView.vue'
@@ -19,31 +22,35 @@ const routes = [
   {
     path: '/public/villages',
     name: 'public-villages',
-    component: RoutePlaceholder,
+    component: VillageSelectView,
     meta: {
       area: 'public',
       title: 'เลือกหมู่บ้าน',
       feature: 'F08 · หน้าเลือกหมู่บ้าน',
       description: 'แสดงรายการหมู่บ้านให้ประชาชนเลือก โดยไม่ต้อง Login',
       notes: ['โครงการที่ถูกลบไม่แสดงต่อประชาชน (BR-17)'],
+      bareLayout: true,
     },
   },
   {
     path: '/public/villages/:villageId/projects',
     name: 'public-projects',
-    component: RoutePlaceholder,
+    component: VillageProjectsView,
+    props: true,
     meta: {
       area: 'public',
-      title: 'รายการโครงการ',
-      feature: 'F08 · หน้ารายการโครงการ',
+      title: 'ติดตามโครงการหมู่บ้าน',
+      feature: 'F08 · รายการโครงการ',
       description: 'การ์ดสรุป: ชื่อโครงการ + วัตถุประสงค์ + แถบสถานะปัจจุบัน',
       notes: ['สีแถบสถานะต้องตรงกับสถานะจริง (BR-15)', 'ช่องที่ยังไม่กรอกต้องไม่แสดง (F08)'],
+      bareLayout: true,
     },
   },
   {
     path: '/public/projects/:projectId',
     name: 'public-project-detail',
-    component: RoutePlaceholder,
+    component: ProjectDetailView,
+    props: true,
     meta: {
       area: 'public',
       title: 'รายละเอียดโครงการ',
@@ -52,8 +59,8 @@ const routes = [
       notes: [
         'ประชาชนเห็นเฉพาะข้อมูลที่เปิดเผย (BR-17)',
         'ต้องไม่เห็นปุ่มหรือฟอร์มสำหรับแก้ไขข้อมูล (F08)',
-        'ฟิลด์ที่เปิดเผยยังรอยืนยันในข้อ 5.1 / 18.1.2',
       ],
+      bareLayout: true,
     },
   },
 

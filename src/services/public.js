@@ -1,0 +1,682 @@
+import { supabase } from './supabase'
+
+const CACHE_TTL_MS = 60_000
+const STORAGE_KEY = 'pc:public:villages:v1'
+const PROJECTS_STORAGE_PREFIX = 'pc:public:village-projects:v3:'
+const PROJECT_DETAIL_STORAGE_PREFIX = 'pc:public:project-detail:v4:'
+const BUDGET_YEARS_STORAGE_KEY = 'pc:public:budget-years:v1'
+const STORAGE_BUCKET = 'project-docs'
+
+// ตัวกรอง “ยังไม่ได้รับอนุมัติ” = ไม่มีแถวใน project_budget_year เลย
+export const UNAPPROVED_YEAR = '__unapproved__'
+
+let cachedVillages = null
+let cachedAt = 0
+let inflight = null
+
+let budgetYearsCache = null
+let budgetYearsAt = 0
+let budgetYearsInflight = null
+
+const projectCache = new Map()
+const projectInflight = new Map()
+const projectDetailCache = new Map()
+const projectDetailInflight = new Map()
+
+function canUseStorage() {
+  return typeof window !== 'undefined' && typeof window.localStorage !== 'undefined'
+}
+
+function readStoredJson(key) {
+  if (!canUseStorage()) return null
+  try {
+    const raw = window.localStorage.getItem(key)
+    if (!raw) return null
+    return JSON.parse(raw)
+  } catch {
+    return null
+  }
+}
+
+function writeStoredJson(key, value) {
+  if (!canUseStorage()) return
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value))
+  } catch {
+    // Ignore storage quota/privacy errors; in-memory cache still works.
+  }
+}
+
+function readStoredVillages() {
+  const parsed = readStoredJson(STORAGE_KEY)
+  if (!Array.isArray(parsed?.data)) return null
+  return {
+    data: parsed.data.filter((village) => village && village.id && village.name),
+    at: Number(parsed.at) || 0,
+  }
+}
+
+function writeStoredVillages(data) {
+  writeStoredJson(STORAGE_KEY, { at: Date.now(), data })
+}
+
+function readStoredBudgetYears() {
+  const parsed = readStoredJson(BUDGET_YEARS_STORAGE_KEY)
+  if (!Array.isArray(parsed?.data)) return null
+  return {
+    data: parsed.data.map(Number).filter((year) => Number.isFinite(year)),
+    at: Number(parsed.at) || 0,
+  }
+}
+
+// ปีงบประมาณที่อนุมัติมาจากตาราง project_budget_year (แบบ B ไม่มี fiscal_year master)
+// ถ้ายังไม่มีตาราง/ยังไม่มีสิทธิ์ จะ throw ให้หน้าเว็บจัดการเอง
+export async function listBudgetYears({ force = false } = {}) {
+  if (!budgetYearsCache) {
+    const stored = readStoredBudgetYears()
+    if (stored) {
+      budgetYearsCache = stored.data
+      budgetYearsAt = stored.at
+    }
+  }
+
+  const fresh = budgetYearsCache && Date.now() - budgetYearsAt < CACHE_TTL_MS
+  if (!force && fresh) return budgetYearsCache
+  if (!force && budgetYearsInflight) return budgetYearsInflight
+
+  budgetYearsInflight = (async () => {
+    const { data, error } = await supabase.from('project_budget_year').select('fiscal_year')
+    if (error) throw error
+
+    const years = [
+      ...new Set((data ?? []).map((row) => Number(row.fiscal_year)).filter((year) => Number.isFinite(year))),
+    ].sort((a, b) => b - a)
+
+    budgetYearsCache = years
+    budgetYearsAt = Date.now()
+    writeStoredJson(BUDGET_YEARS_STORAGE_KEY, { at: budgetYearsAt, data: years })
+    return years
+  })()
+
+  try {
+    return await budgetYearsInflight
+  } finally {
+    budgetYearsInflight = null
+  }
+}
+
+function normalizeVillage(row, projectCountMap) {
+  const id = String(row.village_id ?? '')
+  const mooNo = row.moo_no
+  const villageName = String(row.village_name ?? '').trim()
+  const mooLabel = mooNo == null ? '' : `หมู่ที่ ${mooNo}`
+  const projectCount = projectCountMap?.get(id)
+
+  return {
+    id,
+    name: [mooLabel, villageName].filter(Boolean).join(' ').trim() || `หมู่บ้าน ${id}`,
+    projectCount: Number.isFinite(projectCount) ? projectCount : null,
+  }
+}
+
+export function getCachedVillages() {
+  if (cachedVillages) return cachedVillages
+  const stored = readStoredVillages()
+  if (!stored) return null
+  cachedVillages = stored.data
+  cachedAt = stored.at
+  return cachedVillages
+}
+
+async function fetchProjectCountMap() {
+  const { data, error } = await supabase
+    .from('project')
+    .select('village_id')
+    .eq('is_deleted', false)
+
+  if (error) throw error
+
+  const map = new Map()
+  for (const row of data ?? []) {
+    const id = String(row.village_id ?? '')
+    if (!id) continue
+    map.set(id, (map.get(id) ?? 0) + 1)
+  }
+  return map
+}
+
+export async function listVillages({ force = false } = {}) {
+  const fresh = cachedVillages && Date.now() - cachedAt < CACHE_TTL_MS
+  if (!force && fresh) return cachedVillages
+  if (!force && inflight) return inflight
+
+  inflight = (async () => {
+    const [villagesResult, countsResult] = await Promise.allSettled([
+      supabase
+        .from('village')
+        .select('village_id, village_name, moo_no')
+        .eq('is_active', true)
+        .order('moo_no', { ascending: true })
+        .order('village_name', { ascending: true }),
+      fetchProjectCountMap(),
+    ])
+
+    if (villagesResult.status !== 'fulfilled') throw villagesResult.reason
+    const { data, error } = villagesResult.value
+    if (error) throw error
+
+    const projectCountMap = countsResult.status === 'fulfilled' ? countsResult.value : null
+
+    cachedVillages = (data ?? [])
+      .map((row) => normalizeVillage(row, projectCountMap))
+      .filter((village) => village.id)
+    cachedAt = Date.now()
+    writeStoredVillages(cachedVillages)
+    return cachedVillages
+  })()
+
+  try {
+    return await inflight
+  } finally {
+    inflight = null
+  }
+}
+
+export function prefetchVillages() {
+  return listVillages().catch(() => {})
+}
+
+function firstOf(value) {
+  return Array.isArray(value) ? (value[0] ?? null) : value
+}
+
+function toNum(value) {
+  if (value == null || value === '') return null
+  const num = Number(value)
+  return Number.isFinite(num) ? num : null
+}
+
+function isImagePath(path) {
+  return /\.(png|jpe?g|webp|gif|svg|avif)$/i.test(String(path ?? ''))
+}
+
+// bucket `project-docs` เป็น private → ต้องสร้าง signed URL แทน getPublicUrl
+export async function getPublicAttachmentUrl(filePath, expiresIn = 3600) {
+  const path = String(filePath ?? '').trim()
+  if (!path) return ''
+  const { data, error } = await supabase.storage
+    .from(STORAGE_BUCKET)
+    .createSignedUrl(path, expiresIn)
+  if (error) {
+    console.warn('Failed to create signed URL', error)
+    return ''
+  }
+  return data?.signedUrl ?? ''
+}
+
+async function hydrateImageUrls(project) {
+  if (!project) return project
+  const images = [...(project.beforeImages ?? []), ...(project.afterImages ?? [])]
+  await Promise.all(
+    images.map(async (img) => {
+      img.url = await getPublicAttachmentUrl(img.path)
+    }),
+  )
+  return project
+}
+
+function normalizeProject(row) {
+  const id = String(row.project_id ?? '')
+  const budget = firstOf(row.project_location_budget)
+  const plan = firstOf(row.project_plan)
+  const infra = firstOf(row.infra_type)
+  const strategy = firstOf(row.strategy)
+  const agencies = Array.isArray(row.project_agency)
+    ? row.project_agency
+        .map((item) => String(firstOf(item?.agency)?.agency_name ?? item?.agency_name ?? '').trim())
+        .filter(Boolean)
+    : []
+
+  return {
+    id,
+    name: String(row.project_name ?? '').trim(),
+    objective: String(row.objective ?? '').trim(),
+    status: String(row.progress_status ?? '').trim(),
+    planYear: row.plan_year == null ? null : Number(row.plan_year),
+    // plan_end_year อยู่ใน select แบบเต็มของ detail; ถ้า DB ยังไม่มีจะถอยไป select อันที่ไม่มีคอลัมน์นี้
+    planEndYear: row.plan_end_year == null ? null : Number(row.plan_end_year),
+    infraType: String(infra?.type_name ?? '').trim(),
+    strategyName: String(strategy?.strategy_name ?? '').trim(),
+    budgetAmount: toNum(budget?.budget_amount),
+    actualStart: plan?.actual_start ?? null,
+    plannedStart: plan?.planned_start ?? null,
+    agencies,
+  }
+}
+
+function normalizeProjectDetail(row, extra = {}) {
+  const base = normalizeProject(row)
+  const plan = firstOf(row.project_plan)
+  const budget = firstOf(row.project_location_budget)
+  const village = firstOf(row.village)
+  const infra = firstOf(row.infra_type)
+  const attachments = Array.isArray(extra.attachments)
+    ? extra.attachments
+    : Array.isArray(row.project_attachment)
+      ? row.project_attachment
+      : []
+  const notes = Array.isArray(extra.notes)
+    ? extra.notes
+    : Array.isArray(row.project_note)
+      ? row.project_note
+      : []
+
+  const beforeImages = []
+  const afterImages = []
+  for (const item of attachments) {
+    const docType = String(firstOf(item?.doc_type)?.doc_type_name ?? '').trim()
+    const filePath = String(item?.file_path ?? '').trim()
+    if (!filePath || !isImagePath(filePath)) continue
+    // เก็บ path ไว้ แล้วค่อยสร้าง signed URL ตอนโหลด/ตอนกดรูป (URL มีอายุ)
+    const img = { url: '', name: String(item?.file_name ?? '').trim(), path: filePath }
+    if (docType.includes('ก่อน')) beforeImages.push(img)
+    else if (docType.includes('หลัง')) afterImages.push(img)
+  }
+
+  const latestNote = notes
+    .map((n) => ({ content: String(n?.content ?? '').trim(), createdAt: n?.created_at ?? null }))
+    .filter((n) => n.content)
+    .sort((a, b) => String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')))[0]
+  const cancelReason = String(extra.cancelReason ?? row.cancel_reason ?? '').trim()
+
+  // project_budget_year อยู่ใน select แบบเต็มของ detail; ถ้า DB ยังไม่มีจะถอยไป select อันที่ไม่มี
+  const budgetYears = Array.isArray(extra.budgetYears)
+    ? extra.budgetYears
+    : Array.isArray(row.project_budget_year)
+      ? row.project_budget_year
+          .map((item) => Number(item?.fiscal_year))
+          .filter((year) => Number.isFinite(year))
+          .sort((a, b) => b - a)
+      : []
+
+  const plannedEnd = plan?.planned_end ?? null
+  const actualEnd = plan?.actual_end ?? null
+  const isDelayed =
+    base.status === 'COMPLETED' && !!plannedEnd && !!actualEnd && String(actualEnd) > String(plannedEnd)
+
+  return {
+    ...base,
+    budgetYears,
+    villageId: String(row.village_id ?? village?.village_id ?? ''),
+    villageName: village
+      ? String(village.village_name ?? '').trim() ||
+        (village.moo_no != null ? `หมู่ที่ ${village.moo_no}` : '')
+      : '',
+    infraType: String(infra?.type_name ?? '').trim(),
+    plannedEnd,
+    actualStart: plan?.actual_start ?? null,
+    actualEnd,
+    budgetAmount: toNum(budget?.budget_amount),
+    latitude: toNum(budget?.latitude),
+    longitude: toNum(budget?.longitude),
+    locationText: String(budget?.location_text ?? '').trim(),
+    beforeImages,
+    afterImages,
+    // ยกเลิก: ใช้เหตุผลยกเลิกจาก project เป็นหลัก; ถ้าไม่มีค่อยถอยไป note ล่าสุด
+    note: base.status === 'CANCELLED' ? (cancelReason || latestNote?.content || '') : (latestNote?.content || ''),
+    isDelayed,
+  }
+}
+
+export function getCachedVillage(villageId) {
+  const id = String(villageId ?? '')
+  if (!id) return null
+  return getCachedVillages()?.find((village) => village.id === id) ?? null
+}
+
+export async function getVillage(villageId, { force = false } = {}) {
+  const id = String(villageId ?? '')
+  if (!id) return null
+
+  const cached = !force ? getCachedVillage(id) : null
+  if (cached) return cached
+
+  const { data, error } = await supabase
+    .from('village')
+    .select('village_id, village_name, moo_no')
+    .eq('village_id', id)
+    .eq('is_active', true)
+    .maybeSingle()
+
+  if (error) throw error
+  if (!data) return null
+  return normalizeVillage(data, null)
+}
+
+function normalizeYear(year) {
+  if (year === '' || year == null) return null
+  if (year === UNAPPROVED_YEAR) return UNAPPROVED_YEAR
+  const value = Number(year)
+  return Number.isFinite(value) && value > 0 ? value : null
+}
+
+function projectKey(villageId, year) {
+  return `${villageId}:${year == null ? 'all' : year}`
+}
+
+function readStoredProjects(villageId, year) {
+  const parsed = readStoredJson(`${PROJECTS_STORAGE_PREFIX}${projectKey(villageId, year)}`)
+  if (!Array.isArray(parsed?.data)) return null
+  return {
+    data: parsed.data.filter((project) => project && project.id && project.name),
+    at: Number(parsed.at) || 0,
+  }
+}
+
+function writeStoredProjects(villageId, year, data) {
+  writeStoredJson(`${PROJECTS_STORAGE_PREFIX}${projectKey(villageId, year)}`, { at: Date.now(), data })
+}
+
+function cacheProjects(villageId, year, data) {
+  projectCache.set(projectKey(villageId, year), { data, at: Date.now() })
+  writeStoredProjects(villageId, year, data)
+  return data
+}
+
+export function getCachedProjects(villageId, year = null) {
+  const id = String(villageId ?? '')
+  if (!id) return null
+
+  const selectedYear = normalizeYear(year)
+  const key = projectKey(id, selectedYear)
+  const cached = projectCache.get(key)
+  if (cached) return cached.data
+
+  const stored = readStoredProjects(id, selectedYear)
+  if (!stored) return null
+  projectCache.set(key, stored)
+  return stored.data
+}
+
+export async function listProjectsByVillage(villageId, { force = false, year = null } = {}) {
+  const id = String(villageId ?? '')
+  if (!id) return []
+
+  const selectedYear = normalizeYear(year)
+  const key = projectKey(id, selectedYear)
+
+  const cached = projectCache.get(key)
+  const fresh = cached && Date.now() - cached.at < CACHE_TTL_MS
+  if (!force && fresh) return cached.data
+  if (!force && projectInflight.has(key)) return projectInflight.get(key)
+
+  const request = (async () => {
+    let projectIds = null
+    let approvedIds = null
+
+    if (selectedYear === UNAPPROVED_YEAR) {
+      // ยังไม่ได้รับอนุมัติ = ไม่มีแถวใน project_budget_year เลย
+      const { data: yearRows, error: yearError } = await supabase
+        .from('project_budget_year')
+        .select('project_id')
+
+      if (yearError) {
+        throw new Error(`ยังไม่สามารถกรองโครงการที่ยังไม่ได้รับอนุมัติได้: ${yearError.message ?? ''}`.trim())
+      }
+
+      approvedIds = [
+        ...new Set((yearRows ?? []).map((row) => Number(row.project_id)).filter(Number.isFinite)),
+      ]
+      // ถ้าไม่มีแถวเลย แปลว่าทุกโครงการยังไม่ติ๊กปี → ไม่ต้องใส่เงื่อนไข .not
+    } else if (selectedYear != null) {
+      const { data: yearRows, error: yearError } = await supabase
+        .from('project_budget_year')
+        .select('project_id')
+        .eq('fiscal_year', selectedYear)
+
+      if (yearError) {
+        throw new Error(`ยังไม่สามารถกรองปีงบประมาณที่อนุมัติได้: ${yearError.message ?? ''}`.trim())
+      }
+
+      projectIds = [...new Set((yearRows ?? []).map((row) => row.project_id))]
+      if (!projectIds.length) return cacheProjects(id, selectedYear, [])
+    }
+
+    // strategy/plan_end_year อาจยังไม่มีใน DB บาง environment → ลอง select แบบเต็มก่อน แล้วค่อยถอยทีละ level
+    // ไม่ select project_plan แล้ว เพราะหน้าการ์ดไม่ได้โชว์วันที่เริ่มแล้ว
+    const selects = [
+      [
+        'project_id, project_name, objective, progress_status, plan_year, plan_end_year',
+        'infra_type:infra_type_id(type_name)',
+        'strategy:strategy_id(strategy_name)',
+        'project_location_budget(budget_amount)',
+        'project_agency(agency(agency_name))',
+      ].join(', '),
+      [
+        'project_id, project_name, objective, progress_status, plan_year, plan_end_year',
+        'infra_type:infra_type_id(type_name)',
+        'project_location_budget(budget_amount)',
+        'project_agency(agency(agency_name))',
+      ].join(', '),
+      [
+        'project_id, project_name, objective, progress_status, plan_year',
+        'infra_type:infra_type_id(type_name)',
+        'strategy:strategy_id(strategy_name)',
+        'project_location_budget(budget_amount)',
+        'project_agency(agency(agency_name))',
+      ].join(', '),
+      [
+        'project_id, project_name, objective, progress_status, plan_year',
+        'infra_type:infra_type_id(type_name)',
+        'project_location_budget(budget_amount)',
+        'project_agency(agency(agency_name))',
+      ].join(', '),
+      [
+        'project_id, project_name, objective, progress_status, plan_year',
+        'project_location_budget(budget_amount)',
+        'project_agency(agency(agency_name))',
+      ].join(', '),
+      'project_id, project_name, objective, progress_status, plan_year',
+    ]
+
+    let data = null
+    let lastError = null
+
+    for (const select of selects) {
+      let query = supabase
+        .from('project')
+        .select(select)
+        .eq('village_id', id)
+        .eq('is_deleted', false)
+        .order('created_at', { ascending: false })
+
+      if (projectIds) query = query.in('project_id', projectIds)
+
+      const { data: rows, error } = await query
+      if (!error) {
+        data = rows
+        lastError = null
+        break
+      }
+      lastError = error
+    }
+
+    if (lastError) throw lastError
+
+    // ยังไม่ได้รับอนุมัติ: ตัดโครงการที่ต้องมีแถว project_budget_year ออกฝั่ง client
+    // (ใช้ .not('project_id','in',...) ไม่ได้เพราะค่าอาจเป็น bigint จำนวนมาก)
+    const approvedSet = new Set(approvedIds ?? [])
+    const approvedFiltered = approvedSet.size
+      ? (data ?? []).filter((row) => !approvedSet.has(Number(row.project_id)))
+      : (data ?? [])
+
+    const projects = approvedFiltered.map(normalizeProject).filter((project) => project.id && project.name)
+    return cacheProjects(id, selectedYear, projects)
+  })()
+
+  projectInflight.set(key, request)
+  try {
+    return await request
+  } finally {
+    projectInflight.delete(key)
+  }
+}
+
+function readStoredProjectDetail(projectId) {
+  const parsed = readStoredJson(`${PROJECT_DETAIL_STORAGE_PREFIX}${projectId}`)
+  if (!parsed?.data?.id) return null
+  return { data: parsed.data, at: Number(parsed.at) || 0 }
+}
+
+function writeStoredProjectDetail(projectId, data) {
+  writeStoredJson(`${PROJECT_DETAIL_STORAGE_PREFIX}${projectId}`, { at: Date.now(), data })
+}
+
+export function getCachedProjectDetail(projectId) {
+  const id = String(projectId ?? '')
+  if (!id) return null
+  const cached = projectDetailCache.get(id)
+  if (cached) return cached.data
+  const stored = readStoredProjectDetail(id)
+  if (!stored) return null
+  projectDetailCache.set(id, stored)
+  return stored.data
+}
+
+export async function getPublicProjectById(projectId, { force = false } = {}) {
+  const id = String(projectId ?? '')
+  if (!id) return null
+
+  const cached = projectDetailCache.get(id)
+  const fresh = cached && Date.now() - cached.at < CACHE_TTL_MS
+  // ถึงจะติด cache ก็สร้าง signed URL ใหม่ทุกครั้ง เพราะ URL มีอายุ
+  if (!force && fresh) return hydrateImageUrls(cached.data)
+  if (!force && projectDetailInflight.has(id)) return projectDetailInflight.get(id)
+
+  const request = (async () => {
+    const selects = [
+      [
+        'project_id, project_name, objective, progress_status, plan_year, plan_end_year, village_id, cancel_reason',
+        'village:village_id(village_id, village_name, moo_no)',
+        'infra_type:infra_type_id(type_name)',
+        'strategy:strategy_id(strategy_name)',
+        'project_location_budget(latitude, longitude, location_text, budget_amount)',
+        'project_budget_year(fiscal_year)',
+        'project_plan(planned_start, planned_end, actual_start, actual_end)',
+        'project_agency(agency(agency_name))',
+        'project_attachment(file_name, file_path, doc_type:doc_type_id(doc_type_name))',
+        'project_note(content, note_type, created_at)',
+      ].join(', '),
+      [
+        'project_id, project_name, objective, progress_status, plan_year, village_id, cancel_reason',
+        'village:village_id(village_id, village_name, moo_no)',
+        'infra_type:infra_type_id(type_name)',
+        'strategy:strategy_id(strategy_name)',
+        'project_location_budget(latitude, longitude, location_text, budget_amount)',
+        'project_plan(planned_start, planned_end, actual_start, actual_end)',
+        'project_agency(agency(agency_name))',
+      ].join(', '),
+      [
+        'project_id, project_name, objective, progress_status, plan_year, plan_end_year, village_id',
+        'village:village_id(village_id, village_name, moo_no)',
+        'infra_type:infra_type_id(type_name)',
+        'strategy:strategy_id(strategy_name)',
+        'project_location_budget(latitude, longitude, location_text, budget_amount)',
+        'project_budget_year(fiscal_year)',
+        'project_plan(planned_start, planned_end, actual_start, actual_end)',
+        'project_agency(agency(agency_name))',
+        'project_attachment(file_name, file_path, doc_type:doc_type_id(doc_type_name))',
+        'project_note(content, note_type, created_at)',
+      ].join(', '),
+      [
+        'project_id, project_name, objective, progress_status, plan_year, village_id',
+        'village:village_id(village_id, village_name, moo_no)',
+        'infra_type:infra_type_id(type_name)',
+        'strategy:strategy_id(strategy_name)',
+        'project_location_budget(latitude, longitude, location_text, budget_amount)',
+        'project_plan(planned_start, planned_end, actual_start, actual_end)',
+        'project_agency(agency(agency_name))',
+      ].join(', '),
+      'project_id, project_name, objective, progress_status, plan_year, village_id, cancel_reason',
+      'project_id, project_name, objective, progress_status, plan_year, village_id',
+    ]
+
+    let data = null
+    let lastError = null
+    for (const select of selects) {
+      const { data: row, error } = await supabase
+        .from('project')
+        .select(select)
+        .eq('project_id', id)
+        .eq('is_deleted', false)
+        .maybeSingle()
+      if (!error) {
+        data = row
+        lastError = null
+        break
+      }
+      lastError = error
+    }
+
+    if (lastError) throw lastError
+    if (!data) return null
+
+    const extra = {}
+
+    if (!('project_attachment' in data)) {
+      const { data: rows, error } = await supabase
+        .from('project_attachment')
+        .select('file_name, file_path, doc_type:doc_type_id(doc_type_name)')
+        .eq('project_id', id)
+      if (!error) extra.attachments = rows ?? []
+      else console.warn('Failed to load project attachments', error)
+    }
+
+    if (!('project_note' in data)) {
+      const { data: rows, error } = await supabase
+        .from('project_note')
+        .select('content, note_type, created_at')
+        .eq('project_id', id)
+      if (!error) extra.notes = rows ?? []
+      else console.warn('Failed to load project notes', error)
+    }
+
+    if (!('project_budget_year' in data)) {
+      const { data: rows, error } = await supabase
+        .from('project_budget_year')
+        .select('fiscal_year')
+        .eq('project_id', id)
+      if (!error) {
+        extra.budgetYears = (rows ?? [])
+          .map((item) => Number(item?.fiscal_year))
+          .filter((year) => Number.isFinite(year))
+          .sort((a, b) => b - a)
+      } else {
+        console.warn('Failed to load project budget years', error)
+      }
+    }
+
+    if (!('cancel_reason' in data)) {
+      const { data: row, error } = await supabase
+        .from('project')
+        .select('cancel_reason')
+        .eq('project_id', id)
+        .eq('is_deleted', false)
+        .maybeSingle()
+      if (!error) extra.cancelReason = row?.cancel_reason ?? ''
+      else console.warn('Failed to load cancel reason', error)
+    }
+
+    const project = await hydrateImageUrls(normalizeProjectDetail(data, extra))
+    projectDetailCache.set(id, { data: project, at: Date.now() })
+    writeStoredProjectDetail(id, project)
+    return project
+  })()
+
+  projectDetailInflight.set(id, request)
+  try {
+    return await request
+  } finally {
+    projectDetailInflight.delete(id)
+  }
+}
