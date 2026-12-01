@@ -7,6 +7,9 @@ const PROJECT_DETAIL_STORAGE_PREFIX = 'pc:public:project-detail:v4:'
 const BUDGET_YEARS_STORAGE_KEY = 'pc:public:budget-years:v1'
 const STORAGE_BUCKET = 'project-docs'
 
+// ตัวกรอง “ยังไม่ได้รับอนุมัติ” = ไม่มีแถวใน project_budget_year เลย
+export const UNAPPROVED_YEAR = '__unapproved__'
+
 let cachedVillages = null
 let cachedAt = 0
 let inflight = null
@@ -352,6 +355,7 @@ export async function getVillage(villageId, { force = false } = {}) {
 
 function normalizeYear(year) {
   if (year === '' || year == null) return null
+  if (year === UNAPPROVED_YEAR) return UNAPPROVED_YEAR
   const value = Number(year)
   return Number.isFinite(value) && value > 0 ? value : null
 }
@@ -408,8 +412,23 @@ export async function listProjectsByVillage(villageId, { force = false, year = n
 
   const request = (async () => {
     let projectIds = null
+    let approvedIds = null
 
-    if (selectedYear != null) {
+    if (selectedYear === UNAPPROVED_YEAR) {
+      // ยังไม่ได้รับอนุมัติ = ไม่มีแถวใน project_budget_year เลย
+      const { data: yearRows, error: yearError } = await supabase
+        .from('project_budget_year')
+        .select('project_id')
+
+      if (yearError) {
+        throw new Error(`ยังไม่สามารถกรองโครงการที่ยังไม่ได้รับอนุมัติได้: ${yearError.message ?? ''}`.trim())
+      }
+
+      approvedIds = [
+        ...new Set((yearRows ?? []).map((row) => Number(row.project_id)).filter(Number.isFinite)),
+      ]
+      // ถ้าไม่มีแถวเลย แปลว่าทุกโครงการยังไม่ติ๊กปี → ไม่ต้องใส่เงื่อนไข .not
+    } else if (selectedYear != null) {
       const { data: yearRows, error: yearError } = await supabase
         .from('project_budget_year')
         .select('project_id')
@@ -484,7 +503,14 @@ export async function listProjectsByVillage(villageId, { force = false, year = n
 
     if (lastError) throw lastError
 
-    const projects = (data ?? []).map(normalizeProject).filter((project) => project.id && project.name)
+    // ยังไม่ได้รับอนุมัติ: ตัดโครงการที่ต้องมีแถว project_budget_year ออกฝั่ง client
+    // (ใช้ .not('project_id','in',...) ไม่ได้เพราะค่าอาจเป็น bigint จำนวนมาก)
+    const approvedSet = new Set(approvedIds ?? [])
+    const approvedFiltered = approvedSet.size
+      ? (data ?? []).filter((row) => !approvedSet.has(Number(row.project_id)))
+      : (data ?? [])
+
+    const projects = approvedFiltered.map(normalizeProject).filter((project) => project.id && project.name)
     return cacheProjects(id, selectedYear, projects)
   })()
 

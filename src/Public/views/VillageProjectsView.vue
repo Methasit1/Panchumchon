@@ -4,6 +4,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import PublicNavbar from '@/Public/components/PublicNavbar.vue'
 import { PROJECT_STATUS, STATUS_LABEL } from '@/shared/constants/status'
 import {
+  UNAPPROVED_YEAR,
   getCachedProjects,
   getCachedVillage,
   getVillage,
@@ -18,9 +19,14 @@ const villageId = computed(() => String(route.params.villageId ?? ''))
 function yearFromQuery() {
   const raw = route.query.year
   if (raw === undefined || raw === '') return ''
-  const value = Number(raw)
+  const text = String(raw)
+  if (text === UNAPPROVED_YEAR || text === 'none') return UNAPPROVED_YEAR
+  const value = Number(text)
   return Number.isFinite(value) && value > 0 ? value : ''
 }
+
+// ปีที่โชว์ใน dropdown: มี 2566–2570 ตายตัว + ปีที่พบใน DB + ปีจาก URL (เช่น 2571)
+const FIXED_YEARS = [2566, 2567, 2568, 2569, 2570]
 
 const STATUS_STYLE = {
   [PROJECT_STATUS.PENDING_APPROVAL]: {
@@ -65,9 +71,26 @@ const errorMessage = ref('')
 
 const years = ref([])
 const selectedYear = ref(yearFromQuery())
-const activeYear = computed(() =>
-  selectedYear.value === '' || selectedYear.value == null ? null : Number(selectedYear.value),
-)
+
+const activeYear = computed(() => {
+  const value = selectedYear.value
+  if (value === '' || value == null) return null
+  if (value === UNAPPROVED_YEAR) return UNAPPROVED_YEAR
+  return Number(value)
+})
+
+const yearOptions = computed(() => {
+  const fromQuery = yearFromQuery()
+  const merged = [
+    ...FIXED_YEARS,
+    ...years.value,
+    ...(Number.isFinite(fromQuery) && fromQuery > 0 ? [fromQuery] : []),
+    ...(Number.isFinite(Number(selectedYear.value)) && Number(selectedYear.value) > 0
+      ? [Number(selectedYear.value)]
+      : []),
+  ]
+  return [...new Set(merged.map(Number).filter((y) => Number.isFinite(y) && y > 0))].sort((a, b) => b - a)
+})
 
 const villageName = computed(() => village.value?.name || 'หมู่บ้าน')
 
@@ -106,19 +129,23 @@ function planRange(project) {
   return start === end ? String(start) : `${start}–${end}`
 }
 
+function isValidYearSelection(value) {
+  if (value === '' || value == null) return true
+  if (value === UNAPPROVED_YEAR) return true
+  return yearOptions.value.includes(Number(value))
+}
+
 async function loadYears() {
   try {
     const list = await listBudgetYears()
     years.value = list
-    if (selectedYear.value !== '' && !list.includes(Number(selectedYear.value))) {
-      selectedYear.value = ''
-    }
   } catch (error) {
-    // ตาราง project_budget_year ยังไม่พร้อม → ยัง browsing แบบ "ทุกปี" ได้
+    // ตาราง project_budget_year ยังไม่พร้อม → ยังมีตัวเลือก 2566–2570 ให้ใช้ต่อได้
     console.warn('Failed to load budget years', error)
     years.value = []
-    selectedYear.value = ''
   }
+  // กันเคส URL ใส่ปีที่ไม่มีจริง; แต่ “ยังไม่ได้รับอนุมัติ” ต้องรอดแม้ query ปีพัง
+  if (!isValidYearSelection(selectedYear.value)) selectedYear.value = ''
 }
 
 function syncYearQuery() {
@@ -220,21 +247,41 @@ onMounted(async () => {
         </h1>
       </div>
 
-      <div class="mt-5 flex gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible">
-        <button
-          v-for="filter in FILTERS"
-          :key="filter.id"
-          type="button"
-          class="shrink-0 rounded-full border px-3 py-1.5 text-[12px] font-medium transition focus:outline-none focus:ring-2 focus:ring-[#1D5C48]/20 sm:text-[13px]"
-          :class="
-            activeFilter === filter.id
-              ? 'border-[#1D5C48] bg-[#E8F0EA] text-[#1D5C48]'
-              : 'border-[#BFC9C3] bg-white text-[#505F76] hover:border-[#1D5C48]/40 hover:text-[#1D5C48]'
-          "
-          @click="activeFilter = filter.id"
-        >
-          {{ filter.label }} ({{ filterCounts[filter.id] ?? 0 }})
-        </button>
+      <div class="mt-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div class="flex gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible">
+          <button
+            v-for="filter in FILTERS"
+            :key="filter.id"
+            type="button"
+            class="shrink-0 rounded-full border px-3 py-1.5 text-[12px] font-medium transition focus:outline-none focus:ring-2 focus:ring-[#1D5C48]/20 sm:text-[13px]"
+            :class="
+              activeFilter === filter.id
+                ? 'border-[#1D5C48] bg-[#E8F0EA] text-[#1D5C48]'
+                : 'border-[#BFC9C3] bg-white text-[#505F76] hover:border-[#1D5C48]/40 hover:text-[#1D5C48]'
+            "
+            @click="activeFilter = filter.id"
+          >
+            {{ filter.label }} ({{ filterCounts[filter.id] ?? 0 }})
+          </button>
+        </div>
+
+        <div class="flex shrink-0 items-center gap-2">
+          <label
+            for="approved-year-filter"
+            class="whitespace-nowrap text-[12px] font-medium text-[#505F76] sm:text-[13px]"
+          >
+            ปีที่อนุมัติ
+          </label>
+          <select
+            id="approved-year-filter"
+            v-model="selectedYear"
+            class="max-w-[200px] rounded-full border border-[#BFC9C3] bg-white px-3 py-1.5 text-[12px] font-medium text-[#1D5C48] focus:outline-none focus:ring-2 focus:ring-[#1D5C48]/20 sm:text-[13px]"
+          >
+            <option value="">ทุกปี</option>
+            <option v-for="year in yearOptions" :key="year" :value="year">{{ year }}</option>
+            <option :value="UNAPPROVED_YEAR">ยังไม่ได้รับอนุมัติ</option>
+          </select>
+        </div>
       </div>
 
       <div class="mt-4 flex items-center justify-between gap-3">
@@ -275,7 +322,8 @@ onMounted(async () => {
         v-else-if="visibleProjects.length === 0"
         class="mt-4 rounded-[12px] border border-[#BFC9C3] bg-white px-4 py-8 text-center text-[14px] text-[#505F76]"
       >
-        <span v-if="projects.length === 0 && activeYear">ไม่พบโครงการในปีที่เลือก</span>
+        <span v-if="projects.length === 0 && activeYear === UNAPPROVED_YEAR">ไม่พบโครงการที่ยังไม่ได้รับอนุมัติ</span>
+        <span v-else-if="projects.length === 0 && activeYear">ไม่พบโครงการในปีที่เลือก</span>
         <span v-else-if="projects.length === 0">ยังไม่มีโครงการในหมู่บ้านนี้</span>
         <span v-else>ไม่พบโครงการในสถานะที่เลือก</span>
       </p>
