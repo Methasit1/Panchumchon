@@ -4,7 +4,7 @@ import { supabase } from './supabase'
 // BR-02: ชื่อหมู่บ้าน + หมู่ที่ ต้องไม่ซ้ำกัน (unique constraint ใน DB)
 function friendlyError(error) {
   if (error?.code === '23505' || /duplicate key/i.test(error?.message ?? '')) {
-    return new Error('ชื่อหมู่บ้านและหมู่ที่นี้มีอยู่แล้ว กรุณาตรวจสอบอีกครั้ง (BR-02)')
+    return new Error('ชื่อหมู่บ้านและหมู่ที่นี้มีอยู่แล้ว กรุณาตรวจสอบอีกครั้ง')
   }
   return error
 }
@@ -33,7 +33,7 @@ async function assertUnique(name, mooNo, ignoreId = null) {
   )
 
   if (duplicated) {
-    throw new Error('ชื่อหมู่บ้านและหมู่ที่นี้มีอยู่แล้ว กรุณาตรวจสอบอีกครั้ง (BR-02)')
+    throw new Error('ชื่อหมู่บ้านและหมู่ที่นี้มีอยู่แล้ว กรุณาตรวจสอบอีกครั้ง')
   }
 }
 

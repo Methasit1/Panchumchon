@@ -55,6 +55,51 @@ export async function fetchPlanPeriods() {
   })
 }
 
+// ยังไม่รัน migration plan_period → สรุปช่วงปีจากโครงการที่มีอยู่ให้dropdown ไม่ว่าง
+// ข้อมูลนี้เป็นแค่ข้อมูลชั่วคราว ไม่ได้บันทึกลง DB (isDerived = true)
+export async function fetchPlanPeriodsWithFallback() {
+  try {
+    const rows = await fetchPlanPeriods()
+    if (rows.length) return rows
+  } catch {
+    // ตารางยังไม่มี / อ่านไม่ได้ → ลองสรุปจากตาราง project แทน
+  }
+
+  const { data, error } = await supabase
+    .from('project')
+    .select('plan_year, plan_end_year')
+    .eq('is_deleted', false)
+
+  if (error) throw error
+
+  const groups = new Map()
+  for (const row of data ?? []) {
+    const startYear = toNumber(row.plan_year)
+    if (!startYear) continue
+
+    const endYear = toNumber(row.plan_end_year) || startYear
+    const key = `${startYear}-${endYear}`
+    const group = groups.get(key) ?? { startYear, endYear, projectCount: 0 }
+    group.projectCount += 1
+    groups.set(key, group)
+  }
+
+  const sorted = [...groups.values()].sort(
+    (a, b) => b.startYear - a.startYear || b.endYear - a.endYear,
+  )
+
+  return sorted.map((item, index) => ({
+    id: `derived:${item.startYear}-${item.endYear}`,
+    startYear: item.startYear,
+    endYear: item.endYear,
+    label: `${item.startYear}–${item.endYear}`,
+    // ช่วงล่าสุดทำหน้าที่เป็นแผนปัจจุบันเฉพาะในหน่วยความจำ
+    isActive: index === 0,
+    projectCount: item.projectCount,
+    isDerived: true,
+  }))
+}
+
 async function clearActive(exceptId = null) {
   let query = supabase.from('plan_period').update({ is_active: false }).eq('is_active', true)
   if (exceptId !== null) query = query.neq('plan_period_id', exceptId)

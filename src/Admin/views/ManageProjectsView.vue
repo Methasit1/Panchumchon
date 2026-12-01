@@ -14,7 +14,7 @@ import {
   startProject,
 } from '@/services/projects'
 import { fetchPlanYears as fetchFiscalYears } from '@/services/dashboard'
-import { ALL_PLANS, fetchPlanPeriods } from '@/services/planPeriods'
+import { ALL_PLANS, fetchPlanPeriodsWithFallback } from '@/services/planPeriods'
 import { fetchInfraTypeOptions, fetchStrategyOptions, fetchVillageOptions } from '@/services/lookups'
 import AdminIcon from '@/Admin/components/icons/AdminIcon.vue'
 import CancelProjectDialog from '@/Admin/components/CancelProjectDialog.vue'
@@ -199,7 +199,7 @@ onMounted(async () => {
       fetchVillageOptions(),
       fetchInfraTypeOptions(),
       fetchStrategyOptions(),
-      fetchPlanPeriods().catch(() => []),
+      fetchPlanPeriodsWithFallback().catch(() => []),
       fetchFiscalYears(),
     ])
     villages.value = villageList
@@ -208,7 +208,7 @@ onMounted(async () => {
     planPeriods.value = periods
     availableFiscalYears.value = fiscalYears.length ? fiscalYears : [year]
 
-    // ค่าเริ่มต้น = แผนปัจจุบัน (ถ้ายังไม่มีตาราง plan_period → ทุกแผน)
+    // ค่าเริ่มต้น = แผนปัจจุบัน (หรือช่วงล่าสุดที่สรุปจากโครงการเดิม)
     const active = periods.find((period) => period.isActive)
     selectedPlanId.value = active ? active.id : ALL_PLANS
   } catch (err) {

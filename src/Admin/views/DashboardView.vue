@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 import { fetchDashboardData, fetchPlanYears, summarize } from '@/services/dashboard'
-import { ALL_PLANS, fetchPlanPeriods, planPeriodLabel } from '@/services/planPeriods'
+import { ALL_PLANS, fetchPlanPeriodsWithFallback, planPeriodLabel } from '@/services/planPeriods'
 import { currentBuddhistYear } from '@/shared/utils/buddhistYear'
 import { formatNumber } from '@/shared/utils/format'
 import { PROJECT_STATUS, STATUS_LABEL } from '@/shared/constants/status'
@@ -142,9 +142,9 @@ async function loadDashboard() {
 
 onMounted(async () => {
   try {
-    // ยังไม่รัน migration plan_period → ใช้ "ทุกแผน" แทน ไม่ให้หน้าดashboard พัง
+    // ยังไม่รัน migration → สรุปช่วงปีจากโครงการเดิมให้ dropdown มีข้อมูล
     const [periods, years] = await Promise.all([
-      fetchPlanPeriods().catch(() => []),
+      fetchPlanPeriodsWithFallback().catch(() => []),
       fetchPlanYears(),
     ])
     planPeriods.value = periods

@@ -1,7 +1,11 @@
 <script setup>
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { MASTER_KINDS, MASTER_ORDER } from '@/shared/constants/masterData'
-import { createPlanPeriod, fetchPlanPeriods, updatePlanPeriod } from '@/services/planPeriods'
+import {
+  createPlanPeriod,
+  fetchPlanPeriodsWithFallback,
+  updatePlanPeriod,
+} from '@/services/planPeriods'
 import { fetchMasterCounts } from '@/services/masterData'
 import AdminIcon from '@/Admin/components/icons/AdminIcon.vue'
 import EmptyState from '@/Admin/components/EmptyState.vue'
@@ -22,6 +26,9 @@ const formError = ref('')
 const notice = ref('')
 let noticeTimer = null
 
+// ข้อมูลชั่วคราวที่สรุปจาก project ยังเขียน/แก้ไม่ได้จนกว่าจะรัน migration
+const isDerived = computed(() => periods.value.some((period) => period.isDerived))
+
 function showNotice(message) {
   notice.value = message
   if (noticeTimer) clearTimeout(noticeTimer)
@@ -34,9 +41,12 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    const [list, countMap] = await Promise.all([fetchPlanPeriods(), fetchMasterCounts()])
+    const [list, countMap] = await Promise.all([
+      fetchPlanPeriodsWithFallback(),
+      fetchMasterCounts(),
+    ])
     periods.value = list
-    counts.value = countMap
+    counts.value = { ...countMap, planPeriod: countMap.planPeriod || list.length }
   } catch (err) {
     error.value = err.message
     periods.value = []
@@ -52,12 +62,14 @@ onBeforeUnmount(() => {
 })
 
 function openCreate() {
+  if (isDerived.value) return
   editing.value = null
   formError.value = ''
   formOpen.value = true
 }
 
 function openEdit(period) {
+  if (isDerived.value) return
   editing.value = period
   formError.value = ''
   formOpen.value = true
@@ -71,6 +83,7 @@ function closeForm() {
 }
 
 async function handleSubmit(payload) {
+  if (isDerived.value) return
   saving.value = true
   formError.value = ''
   try {
@@ -105,13 +118,24 @@ async function handleSubmit(payload) {
 
       <button
         type="button"
-        class="flex h-9 items-center gap-2 rounded-[8px] bg-[#1D5C48] px-4 text-[13px] font-medium text-white transition hover:bg-[#174C3B] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5C48]/30"
+        :disabled="isDerived"
+        class="flex h-9 items-center gap-2 rounded-[8px] bg-[#1D5C48] px-4 text-[13px] font-medium text-white transition hover:bg-[#174C3B] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5C48]/30 disabled:cursor-not-allowed disabled:opacity-50"
         @click="openCreate"
       >
         <AdminIcon name="plus" class="h-4 w-4" />
         เพิ่มช่วงปีแผน
       </button>
     </div>
+
+    <p
+      v-if="isDerived"
+      role="status"
+      class="mt-3 rounded-[8px] border border-[#FEF3C7] bg-[#FEF3C7] px-4 py-2 text-[12px] leading-[18px] text-[#92400E]"
+    >
+      กำลังแสดงช่วงปีแผนที่สรุปจากโครงการเดิม (ยังไม่บันทึกในระบบ) — กรุณารัน
+      <code class="rounded bg-white/70 px-1">supabase_migration_plan_period.sql</code>
+      ใน Supabase SQL Editor ก่อน จึงจะเพิ่มหรือตั้งแผนปัจจุบันได้
+    </p>
 
     <p
       v-if="notice"
@@ -185,6 +209,12 @@ async function handleSubmit(payload) {
                 <span class="h-[5px] w-[5px] rounded-full bg-[#1D5C48]" />
                 แผนปัจจุบัน
               </span>
+              <span
+                v-if="period.isDerived"
+                class="inline-flex items-center rounded-full border border-[#FCD34D] bg-[#FEF3C7] px-2 py-[3px] text-[10px] leading-none text-[#92400E]"
+              >
+                จากข้อมูลเดิม (ยังไม่บันทึก)
+              </span>
             </div>
 
             <p class="mt-[3px] text-[13px] leading-[19px] text-[#505F76]">
@@ -194,7 +224,8 @@ async function handleSubmit(payload) {
 
           <button
             type="button"
-            class="h-9 shrink-0 rounded-[8px] border border-[#BFC9C3] bg-white px-4 text-[12px] text-[#181C1B] transition hover:bg-[#F1F4F2]"
+            :disabled="isDerived"
+            class="h-9 shrink-0 rounded-[8px] border border-[#BFC9C3] bg-white px-4 text-[12px] text-[#181C1B] transition hover:bg-[#F1F4F2] disabled:cursor-not-allowed disabled:opacity-50"
             @click="openEdit(period)"
           >
             การจัดการ
