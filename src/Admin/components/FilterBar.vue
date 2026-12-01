@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue'
+import { FISCAL_YEAR_FILTER } from '@/shared/constants/project'
 import { PROJECT_STATUS, STATUS_SHORT_LABEL } from '@/shared/constants/status'
 import { ALL_PLANS } from '@/services/planPeriods'
 import { villageLabel } from '@/shared/utils/village'
@@ -18,7 +19,7 @@ const villageId = defineModel('villageId', { default: '' })
 const status = defineModel('status', { default: '' })
 const search = defineModel('search', { default: '' })
 const planPeriodId = defineModel('planPeriodId', { default: ALL_PLANS })
-const fiscalYear = defineModel('fiscalYear', { default: '' })
+const fiscalYear = defineModel('fiscalYear', { default: FISCAL_YEAR_FILTER.ALL })
 
 // เรียงตามลำดับสถานะจริง (BR-13) ไม่รวมตัวเลือก "ทั้งหมด"
 const statusChips = computed(() => [
@@ -72,9 +73,10 @@ const statusChips = computed(() => [
       <div class="relative">
         <select
           v-model="fiscalYear"
-          class="h-8 min-w-[118px] appearance-none rounded-[7px] border border-[#BFC9C3] bg-white pl-[10px] pr-7 text-[13px] leading-none text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
+          class="h-8 min-w-[190px] appearance-none rounded-[7px] border border-[#BFC9C3] bg-white pl-[10px] pr-7 text-[13px] leading-none text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
         >
-          <option value="">ทุกปีงบประมาณ</option>
+          <option :value="FISCAL_YEAR_FILTER.ALL">ทุกปีงบประมาณ</option>
+          <option :value="FISCAL_YEAR_FILTER.UNAPPROVED">ยังไม่ได้รับอนุมัติงบประมาณ</option>
           <option v-for="year in fiscalYears" :key="year" :value="year">
             {{ year }}
           </option>

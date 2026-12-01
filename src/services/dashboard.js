@@ -1,3 +1,4 @@
+import { FISCAL_YEAR_FILTER } from '@/shared/constants/project'
 import { PROJECT_STATUS } from '@/shared/constants/status'
 import { supabase } from './supabase'
 
@@ -87,12 +88,16 @@ export async function fetchDashboardData({ planStartYear = 0, planEndYear = 0, f
   const all = (projectResult.data ?? []).map(normalizeProject)
   const s = Number(planStartYear) || 0
   const e = Number(planEndYear) || 0
-  const fy = Number(fiscalYear) || 0
+  const noBudget = fiscalYear === FISCAL_YEAR_FILTER.UNAPPROVED
+  const fy = noBudget ? 0 : Number(fiscalYear) || 0
 
   const filtered = all.filter((p) => {
     // กรองตามช่วงปีแผนก่อน → ค่าเริ่มต้นคือแผนปัจจุบัน ไม่ให้ปนกับแผนเก่า
     if (s && Number(p.planYear) < s) return false
     if (e && Number(p.planYear) > e) return false
+
+    // ตรงกับเครื่องหมาย "-" ในตาราง: budget_amount เป็น 0 / ไม่มีค่า
+    if (noBudget) return !(Number(p.budget) > 0)
 
     if (fy) {
       const years = (p.budgetYears ?? []).length ? p.budgetYears : [Number(p.planYear)]

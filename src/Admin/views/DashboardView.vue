@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { fetchDashboardData, fetchPlanYears, summarize } from '@/services/dashboard'
 import { ALL_PLANS, fetchPlanPeriods, planPeriodLabel } from '@/services/planPeriods'
+import { FISCAL_YEAR_FILTER } from '@/shared/constants/project'
 import { currentBuddhistYear } from '@/shared/utils/buddhistYear'
 import { formatNumber } from '@/shared/utils/format'
 import { PROJECT_STATUS, STATUS_LABEL } from '@/shared/constants/status'
@@ -17,7 +18,7 @@ const PAGE_SIZE = 10
 const planPeriods = ref([])
 const selectedPlanId = ref(ALL_PLANS)
 const availableFiscalYears = ref([])
-const selectedFiscalYear = ref('')
+const selectedFiscalYear = ref(FISCAL_YEAR_FILTER.ALL)
 
 const projects = ref([])
 const villages = ref([])
@@ -47,13 +48,19 @@ const fiscalYearOptions = computed(() => {
   return years
 })
 
+const noBudgetSelected = computed(
+  () => selectedFiscalYear.value === FISCAL_YEAR_FILTER.UNAPPROVED,
+)
+
 const scopeLabel = computed(() => {
+  if (noBudgetSelected.value) return '(ยังไม่ได้รับอนุมัติงบประมาณ)'
   if (selectedFiscalYear.value) return `ประจำปีงบประมาณ ${selectedFiscalYear.value}`
   if (selectedPlanId.value === ALL_PLANS) return '(ทุกแผน)'
   return `(ช่วงปีแผน ${planPeriodLabel(activePlan.value)})`
 })
 
 const budgetHint = computed(() => {
+  if (noBudgetSelected.value) return '(ยังไม่ได้รับอนุมัติงบประมาณ)'
   if (selectedFiscalYear.value) return `(ปี ${selectedFiscalYear.value})`
   if (selectedPlanId.value === ALL_PLANS) return '(ทุกแผน)'
   return `(${planPeriodLabel(activePlan.value)})`

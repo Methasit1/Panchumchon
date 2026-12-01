@@ -15,6 +15,7 @@ import {
 } from '@/services/projects'
 import { fetchPlanYears as fetchFiscalYears } from '@/services/dashboard'
 import { ALL_PLANS, fetchPlanPeriods } from '@/services/planPeriods'
+import { FISCAL_YEAR_FILTER } from '@/shared/constants/project'
 import { fetchInfraTypeOptions, fetchStrategyOptions, fetchVillageOptions } from '@/services/lookups'
 import AdminIcon from '@/Admin/components/icons/AdminIcon.vue'
 import CancelProjectDialog from '@/Admin/components/CancelProjectDialog.vue'
@@ -34,7 +35,7 @@ const year = currentBuddhistYear()
 const planPeriods = ref([])
 const selectedPlanId = ref(ALL_PLANS)
 const availableFiscalYears = ref([year])
-const selectedFiscalYear = ref('')
+const selectedFiscalYear = ref(FISCAL_YEAR_FILTER.ALL)
 
 const projects = ref([])
 const villages = ref([])

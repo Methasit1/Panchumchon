@@ -1,4 +1,5 @@
-﻿import { PROJECT_STATUS } from '@/shared/constants/status'
+﻿import { FISCAL_YEAR_FILTER } from '@/shared/constants/project'
+import { PROJECT_STATUS } from '@/shared/constants/status'
 import { supabase } from './supabase'
 
 const MANAGE_SELECT = `
@@ -355,15 +356,23 @@ export async function fetchManageProjects({ planStartYear = 0, planEndYear = 0, 
   const { data, error } = await query
   if (error) throw error
 
-  const fy = Number(fiscalYear) || 0
-  const rows = fy
-    ? (data ?? []).filter((row) => {
-        const years = (row.project_budget_year ?? []).map((b) => Number(b.fiscal_year))
-        return (years.length ? years : [Number(row.plan_year)]).includes(fy)
-      })
-    : (data ?? [])
+  const all = (data ?? []).map(normalizeProject)
+  const noBudget = fiscalYear === FISCAL_YEAR_FILTER.UNAPPROVED
+  const fy = noBudget ? 0 : Number(fiscalYear) || 0
 
-  return rows.map(normalizeProject)
+  if (noBudget) {
+    // ตรงกับเครื่องหมาย "-" ในตาราง: budget_amount เป็น 0 / ไม่มีค่า
+    return all.filter((project) => !(Number(project.budget) > 0))
+  }
+
+  if (fy) {
+    return all.filter((project) => {
+      const years = (project.budgetYears ?? []).map(Number)
+      return (years.length ? years : [Number(project.planYear)]).includes(fy)
+    })
+  }
+
+  return all
 }
 
 // BR-05: INF-69001 = INF + ปี พ.ศ. 2 หลักท้าย + ลำดับ 3 หลัก (ตัวนับรายปี)
