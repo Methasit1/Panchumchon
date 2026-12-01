@@ -5,16 +5,16 @@ import { supabase } from './supabase'
 // หมายเหตุ: RLS เปิดให้เฉพาะแอดมินอ่านตารางงบประมาณ (ท้าย supabase_policies.sql)
 const PROJECT_SELECT = `
   project_id,
-  project_code,
   project_name,
   objective,
   progress_status,
-  progress_percent,
   plan_year,
+  plan_end_year,
   created_at,
   village:village_id ( village_id, village_name, moo_no ),
   infra_type:infra_type_id ( infra_type_id, type_name ),
   project_location_budget ( budget_amount, fiscal_year, funding_source:funding_source_id ( source_name ) ),
+  project_budget_year ( fiscal_year ),
   project_plan ( planned_start, planned_end )
 `
 
@@ -28,41 +28,50 @@ function normalizeProject(row) {
 
   return {
     id: row.project_id,
-    code: row.project_code,
+    code: '',
     name: row.project_name,
     objective: row.objective,
     status: row.progress_status,
-    progress: row.progress_percent ?? 0,
+    progress: 0,
+    planYear: row.plan_year,
+    planEndYear: row.plan_end_year ?? row.plan_year,
     villageId: row.village?.village_id ?? null,
     villageName: row.village?.village_name ?? '',
     mooNo: row.village?.moo_no ?? null,
     infraType: row.infra_type?.type_name ?? '',
     budget: Number(budget?.budget_amount ?? 0),
     fundingSource: budget?.funding_source?.source_name ?? '',
+    budgetYears: (row.project_budget_year ?? []).map((b) => b.fiscal_year),
     plannedStart: plan?.planned_start ?? null,
     plannedEnd: plan?.planned_end ?? null,
     createdAt: row.created_at,
+    isDelayed: computeDelayed(row.progress_status, plan?.planned_end, plan?.actual_end),
   }
+}
+
+function computeDelayed(status, plannedEnd, actualEnd) {
+  if (!plannedEnd) return false
+  const today = new Date().toISOString().slice(0, 10)
+  if (status === 'COMPLETED') return !!actualEnd && actualEnd > plannedEnd
+  return plannedEnd < today
 }
 
 // BR-28: แสดงเฉพาะปีที่มีข้อมูล
 export async function fetchPlanYears() {
   const { data, error } = await supabase
-    .from('project')
-    .select('plan_year')
-    .eq('is_deleted', false)
+    .from('project_budget_year')
+    .select('fiscal_year')
 
   if (error) throw error
 
-  return [...new Set((data ?? []).map((row) => row.plan_year))].sort((a, b) => b - a)
+  return [...new Set((data ?? []).map((row) => row.fiscal_year))].sort((a, b) => b - a)
 }
 
-export async function fetchDashboardData(year) {
+export async function fetchDashboardData(startYear, endYear) {
   const [projectResult, villageResult] = await Promise.all([
     supabase
       .from('project')
       .select(PROJECT_SELECT)
-      .eq('plan_year', year)
       .eq('is_deleted', false) // BR-17: โครงการที่ถูกลบไม่แสดง
       .order('created_at', { ascending: true }),
     supabase
@@ -75,8 +84,23 @@ export async function fetchDashboardData(year) {
   if (projectResult.error) throw projectResult.error
   if (villageResult.error) throw villageResult.error
 
+  const all = (projectResult.data ?? []).map(normalizeProject)
+  const s = Number(startYear) || 0
+  const e = Number(endYear) || 0
+  const isAll = !s && !e
+  const filtered = isAll
+    ? all
+    : all.filter((p) => {
+        const years = (p.budgetYears ?? []).length ? p.budgetYears : [Number(p.planYear)]
+        return years.some((y) => {
+          if (s && y < s) return false
+          if (e && y > e) return false
+          return true
+        })
+      })
+
   return {
-    projects: (projectResult.data ?? []).map(normalizeProject),
+    projects: filtered,
     villages: villageResult.data ?? [],
   }
 }

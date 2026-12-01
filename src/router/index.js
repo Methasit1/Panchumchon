@@ -111,6 +111,16 @@ const routes = [
         redirect: (to) => ({ name: 'admin-projects', query: { ...to.query, create: '1' } }),
       },
       {
+        path: 'projects/new',
+        name: 'admin-project-create',
+        component: ProjectFormView,
+        meta: {
+          title: 'สร้างโครงการใหม่ (แท็บ 1–3)',
+          feature: 'F04 · F05 · สร้างการ์ดโครงการ',
+          description: 'กรอกข้อมูลโครงการทั้งหมดในฟอร์ม 3 แท็บ',
+        },
+      },
+      {
         path: 'projects/:projectId',
         name: 'admin-project-form',
         component: ProjectFormView,
@@ -172,6 +182,17 @@ const routes = [
           title: 'แหล่งเงิน',
           feature: 'F10 · ข้อมูลพื้นฐาน',
           description: 'ตัวเลือกแหล่งเงินที่ใช้ตอนกรอกโครงการ',
+        },
+      },
+      {
+        path: 'master-data/strategies',
+        name: 'admin-master-strategies',
+        component: MasterDataView,
+        meta: {
+          masterKind: 'strategy',
+          title: 'ยุทธศาสตร์เทศบาล',
+          feature: 'F10 · ข้อมูลพื้นฐาน',
+          description: 'ตัวเลือกยุทธศาสตร์เทศบาลที่ใช้ตอนกรอกโครงการ',
         },
       },
       {

@@ -14,7 +14,8 @@ import VillageSummaryCard from '@/Admin/components/VillageSummaryCard.vue'
 const PAGE_SIZE = 10
 
 const years = ref([currentBuddhistYear()])
-const selectedYear = ref(currentBuddhistYear())
+const startYear = ref(0)
+const endYear = ref(0)
 const projects = ref([])
 const villages = ref([])
 const loading = ref(true)
@@ -61,7 +62,7 @@ const kpiCards = computed(() => {
       label: 'งบประมาณรวม',
       value: formatNumber(totalBudget),
       unit: 'บาท',
-      hint: `(ปีงบ ${selectedYear.value})`,
+      hint: '(ทุกปี)',
       accent: true,
     },
   ]
@@ -76,7 +77,7 @@ const filteredProjects = computed(() => {
     if (status.value && project.status !== status.value) return false
 
     if (keyword) {
-      const haystack = [project.name, project.villageName, project.code]
+      const haystack = [project.name, project.villageName]
         .filter(Boolean)
         .join(' ')
         .toLowerCase()
@@ -87,12 +88,12 @@ const filteredProjects = computed(() => {
   })
 })
 
-async function loadDashboard(year) {
+async function loadDashboard(sy = startYear.value, ey = endYear.value) {
   loading.value = true
   error.value = ''
 
   try {
-    const data = await fetchDashboardData(year)
+    const data = await fetchDashboardData(sy, ey)
     projects.value = data.projects
     villages.value = data.villages
   } catch (err) {
@@ -112,23 +113,16 @@ onMounted(async () => {
 
     const nextYear = years.value.includes(currentBuddhistYear())
       ? currentBuddhistYear()
-      : years.value[0]
+      : (years.value[0] ?? currentBuddhistYear())
 
-    if (nextYear === selectedYear.value) {
-      await loadDashboard(nextYear)
-    } else {
-      selectedYear.value = nextYear // watch ด้านล่างจะโหลดข้อมูลให้เอง
-    }
+    await loadDashboard()
   } catch (err) {
     error.value = err.message
     loading.value = false
   }
 })
 
-watch(selectedYear, (year) => {
-  page.value = 1
-  loadDashboard(year)
-})
+
 
 watch([villageId, status, search], () => {
   page.value = 1
@@ -142,20 +136,7 @@ watch([villageId, status, search], () => {
         แดชบอร์ดภาพรวมการพัฒนาโครงสร้างพื้นฐาน
       </h1>
 
-      <div class="relative">
-        <label for="dashboard-year" class="sr-only">ปีงบประมาณ</label>
-        <select
-          id="dashboard-year"
-          v-model.number="selectedYear"
-          class="h-9 appearance-none rounded-[8px] border border-[#BFC9C3] bg-white pl-3 pr-8 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
-        >
-          <option v-for="year in years" :key="year" :value="year">ปีงบประมาณ {{ year }}</option>
-        </select>
-        <AdminIcon
-          name="chevron-down"
-          class="pointer-events-none absolute right-2 top-[10px] h-4 w-4 text-[#505F76]"
-        />
-      </div>
+
     </div>
 
     <p
@@ -200,7 +181,7 @@ watch([villageId, status, search], () => {
       <header class="flex items-center gap-2 px-4 py-3">
         <AdminIcon name="table" class="h-4 w-4 text-[#1D5C48]" />
         <h2 class="text-[15px] font-semibold leading-[20px]">
-          ทะเบียนโครงการโครงสร้างพื้นฐาน ประจำปีงบประมาณ {{ selectedYear }}
+          ทะเบียนโครงการโครงสร้างพื้นฐาน{{ selectedYear ? ' ประจำปีที่อนุมัติ ' + selectedYear : ' (ทุกปี)' }}
         </h2>
       </header>
 

@@ -35,7 +35,7 @@ async function handleSubmit() {
     >
       <img :src="logo" alt="" class="h-[29px] w-[29px]" />
       <span class="ml-[7px] text-[14px] font-normal leading-none text-[#181C1B]">
-        ระบบติดตามโครงการ
+        แผนชุมชนเทศบาลตำบลเชียงม่วน
       </span>
     </header>
 

@@ -2,9 +2,11 @@ import { supabase } from './supabase'
 
 // ตาราง + คอลัมน์ของข้อมูลพื้นฐานแต่ละชนิด (F10)
 const TABLES = {
+  village: { table: 'village', id: 'village_id', name: 'village_name' },
   infra: { table: 'infra_type', id: 'infra_type_id', name: 'type_name' },
-  agency: { table: 'agency', id: 'agency_id', name: 'agency_name' },
+  agency: { table: 'agency', id: 'agency_id', name: 'agency_name', extra: 'agency_type' },
   funding: { table: 'funding_source', id: 'funding_source_id', name: 'source_name' },
+  strategy: { table: 'strategy', id: 'strategy_id', name: 'strategy_name' },
 }
 
 function configOf(kind) {
@@ -38,6 +40,10 @@ async function fetchActiveProjectIds() {
 }
 
 async function fetchProjectCountMap(kind) {
+  if (kind === 'village') {
+    return new Map()
+  }
+
   if (kind === 'infra') {
     const { data, error } = await supabase
       .from('project')
@@ -74,10 +80,14 @@ async function fetchProjectCountMap(kind) {
 export async function fetchMasterOptions(kind) {
   const config = configOf(kind)
 
+  const selectCols = config.extra
+    ? `${config.id}, ${config.name}, ${config.extra}, is_active`
+    : `${config.id}, ${config.name}, is_active`
+
   const [optionResult, countMap] = await Promise.all([
     supabase
       .from(config.table)
-      .select(`${config.id}, ${config.name}, is_active`)
+      .select(selectCols)
       .order(config.name, { ascending: true }),
     fetchProjectCountMap(kind),
   ])
@@ -90,6 +100,7 @@ export async function fetchMasterOptions(kind) {
       name: row[config.name],
       isActive: row.is_active,
       projectCount: countMap.get(row[config.id]) ?? 0,
+      ...(config.extra ? { agencyType: row[config.extra] } : {}),
     }))
     .sort((a, b) => Number(b.isActive) - Number(a.isActive) || a.name.localeCompare(b.name, 'th'))
 }
@@ -110,11 +121,14 @@ export async function fetchMasterCounts() {
   return Object.fromEntries(entries)
 }
 
-export async function createMasterOption(kind, name) {
+export async function createMasterOption(kind, name, extra = {}) {
   const config = configOf(kind)
+  const payload = { [config.name]: cleanName(name) }
+  if (config.extra && extra.agencyType) payload[config.extra] = extra.agencyType
+
   const { data, error } = await supabase
     .from(config.table)
-    .insert({ [config.name]: cleanName(name) })
+    .insert(payload)
     .select(config.id)
     .single()
 

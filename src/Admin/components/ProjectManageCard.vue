@@ -51,7 +51,11 @@ function run(action) {
   <article class="rounded-[14px] border border-[#BFC9C3]/70 bg-white px-5 py-4">
     <div class="flex flex-wrap items-start justify-between gap-2">
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] leading-[18px]">
-        <span class="flex items-center gap-[5px] font-medium text-[#181C1B]">
+        <span v-if="project.code" class="flex items-center gap-[5px] font-medium text-[#181C1B]">
+          {{ project.code }}
+        </span>
+        <span class="text-[#BFC9C3]" aria-hidden="true">•</span>
+        <span class="flex items-center gap-[5px] text-[#505F76]">
           <AdminIcon name="pin" class="h-[13px] w-[13px] text-[#505F76]" />
           {{ villageLabel(project.villageName) }} หมู่ {{ project.mooNo }}
         </span>
@@ -60,8 +64,10 @@ function run(action) {
           <AdminIcon name="layers" class="h-[13px] w-[13px]" />
           ประเภท: {{ project.typeName || '—' }}
         </span>
-        <span v-if="project.code" class="text-[#BFC9C3]" aria-hidden="true">•</span>
-        <span v-if="project.code" class="text-[#707974]">{{ project.code }}</span>
+        <span v-if="project.strategyName" class="text-[#BFC9C3]" aria-hidden="true">•</span>
+        <span v-if="project.strategyName" class="text-[#505F76]">
+          ยุทธศาสตร์: {{ project.strategyName }}
+        </span>
       </div>
 
       <div class="flex flex-wrap items-center gap-1.5">
@@ -110,7 +116,7 @@ function run(action) {
         ล็อก: แก้ไขไม่ได้แล้ว
       </p>
 
-      <div class="relative">
+      <div class="relative order-last">
         <button
           type="button"
           class="flex h-8 items-center gap-1 rounded-[7px] border border-[#BFC9C3] bg-white px-3 text-[12px] text-[#181C1B] transition hover:bg-[#F1F4F2]"
@@ -176,14 +182,6 @@ function run(action) {
       >
         เสร็จสิ้นโครงการ
       </button>
-
-      <p
-        v-if="isLocked"
-        class="mr-auto flex items-center gap-[5px] text-[11px] leading-[17px] text-[#707974]"
-      >
-        <AdminIcon name="lock" class="h-[13px] w-[13px]" />
-        ล็อก: แก้ไขไม่ได้แล้ว
-      </p>
     </div>
   </article>
 </template>

@@ -1,4 +1,4 @@
-import { supabase } from './supabase'
+﻿import { supabase } from './supabase'
 
 // ตัวเลือกในฟอร์มสร้างการ์ดโครงการ (BR-02, F03)
 export async function fetchVillageOptions() {
@@ -26,9 +26,20 @@ export async function fetchInfraTypeOptions() {
 export async function fetchAgencyOptions() {
   const { data, error } = await supabase
     .from('agency')
-    .select('agency_id, agency_name')
+    .select('agency_id, agency_name, agency_type')
     .eq('is_active', true)
     .order('agency_name', { ascending: true })
+
+  if (error) throw error
+  return data ?? []
+}
+
+export async function fetchStrategyOptions() {
+  const { data, error } = await supabase
+    .from('strategy')
+    .select('strategy_id, strategy_name')
+    .eq('is_active', true)
+    .order('strategy_name', { ascending: true })
 
   if (error) throw error
   return data ?? []
