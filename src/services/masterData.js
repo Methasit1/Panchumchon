@@ -146,3 +146,14 @@ export async function updateMasterOption(kind, id, { name, isActive }) {
 
   if (error) throw friendlyError(error)
 }
+
+// ใช้โดยเมนู "ลบ" / "เปิดใช้งาน" — อัปเดตสถานะอย่างเดียว ไม่แตะชื่อ
+export async function setMasterOptionActive(kind, id, isActive) {
+  const config = configOf(kind)
+  const { error } = await supabase
+    .from(config.table)
+    .update({ is_active: Boolean(isActive) })
+    .eq(config.id, id)
+
+  if (error) throw friendlyError(error)
+}

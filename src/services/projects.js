@@ -1,4 +1,5 @@
-﻿import { PROJECT_STATUS } from '@/shared/constants/status'
+﻿import { FISCAL_YEAR_FILTER } from '@/shared/constants/project'
+import { PROJECT_STATUS } from '@/shared/constants/status'
 import { supabase } from './supabase'
 
 const MANAGE_SELECT = `
@@ -335,15 +336,15 @@ export async function fetchPlanYears() {
   return [...new Set((data ?? []).map((r) => r.plan_year))].sort((a, b) => b - a)
 }
 
-export async function fetchManageProjects(startYear, endYear) {
+export async function fetchManageProjects({ planStartYear = 0, planEndYear = 0, fiscalYear = 0 } = {}) {
   let query = supabase
     .from('project')
     .select(MANAGE_SELECT)
     .eq('is_deleted', false) // BR-17
     .order('created_at', { ascending: true })
 
-  const s = Number(startYear) || 0
-  const e = Number(endYear) || 0
+  const s = Number(planStartYear) || 0
+  const e = Number(planEndYear) || 0
   if (s && e) {
     query = query.gte('plan_year', s).lte('plan_year', e)
   } else if (s) {
@@ -354,7 +355,24 @@ export async function fetchManageProjects(startYear, endYear) {
 
   const { data, error } = await query
   if (error) throw error
-  return (data ?? []).map(normalizeProject)
+
+  const all = (data ?? []).map(normalizeProject)
+  const noBudget = fiscalYear === FISCAL_YEAR_FILTER.UNAPPROVED
+  const fy = noBudget ? 0 : Number(fiscalYear) || 0
+
+  if (noBudget) {
+    // ตรงกับเครื่องหมาย "-" ในตาราง: budget_amount เป็น 0 / ไม่มีค่า
+    return all.filter((project) => !(Number(project.budget) > 0))
+  }
+
+  if (fy) {
+    return all.filter((project) => {
+      const years = (project.budgetYears ?? []).map(Number)
+      return (years.length ? years : [Number(project.planYear)]).includes(fy)
+    })
+  }
+
+  return all
 }
 
 // BR-05: INF-69001 = INF + ปี พ.ศ. 2 หลักท้าย + ลำดับ 3 หลัก (ตัวนับรายปี)

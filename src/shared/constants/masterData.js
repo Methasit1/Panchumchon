@@ -48,6 +48,7 @@ export const MASTER_KINDS = Object.freeze({
 })
 
 // ลำดับการแสดงผลบนหน้า (ตรงกับเมนู sidebar)
+// ช่วงปีแผนไม่มีหน้าจัดการ — สรุปจากข้อมูลตอนสร้างการ์ดโครงการโดยตรง
 export const MASTER_ORDER = Object.freeze(['village', 'infra', 'agency', 'funding', 'strategy'])
 
 export const MASTER_SUBTITLE =

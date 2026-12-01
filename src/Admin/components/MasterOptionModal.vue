@@ -17,7 +17,6 @@ const isEdit = Boolean(props.option)
 
 const form = reactive({
   name: props.option?.name ?? '',
-  isActive: props.option?.isActive ?? true,
   agencyType: props.option?.agencyType ?? 'EXTERNAL',
 })
 
@@ -29,7 +28,7 @@ function submit() {
   nameError.value = form.name.trim() ? '' : 'กรุณากรอกชื่อตัวเลือก'
   if (nameError.value) return
 
-  emit('submit', { name: form.name.trim(), isActive: form.isActive, agencyType: form.agencyType })
+  emit('submit', { name: form.name.trim(), agencyType: form.agencyType })
 }
 </script>
 
@@ -57,7 +56,7 @@ function submit() {
             <p class="mt-[2px] max-w-[420px] text-[11px] leading-[17px] text-[#505F76]">
               {{
                 isEdit
-                  ? 'แก้ไขชื่อหรือปิดใช้งานตัวเลือกนี้ ข้อมูลโครงการเดิมยังอยู่ครบ'
+                  ? 'แก้ไขชื่อตัวเลือกนี้ ข้อมูลโครงการเดิมยังอยู่ครบ'
                   : `ตัวเลือกใหม่จะไปปรากฏในแบบฟอร์มสร้างโครงการ (${kind.pageTitle}) ทันที`
               }}
             </p>
@@ -110,23 +109,6 @@ function submit() {
               </select>
               <AdminIcon name="chevron-down" class="pointer-events-none absolute right-3 top-[13px] h-4 w-4 text-[#505F76]" />
             </div>
-          </div>
-
-          <div
-            v-if="isEdit"
-            class="mt-4 rounded-[8px] border border-[#E3E8E5] bg-[#F8FAFC] px-3 py-2.5"
-          >
-            <label class="flex cursor-pointer items-center gap-2">
-              <input
-                v-model="form.isActive"
-                type="checkbox"
-                class="h-4 w-4 rounded border-[#BFC9C3] text-[#1D5C48] focus:ring-[#1D5C48]/20"
-              />
-              <span class="text-[12px] font-medium text-[#181C1B]">เปิดใช้งานตัวเลือกนี้</span>
-            </label>
-            <p class="mt-1 pl-6 text-[10px] leading-[15px] text-[#707974]">
-              ตัวเลือกที่ปิดใช้งานจะไม่แสดงในฟอร์มสร้างโครงการ แต่ข้อมูลเดิมยังอยู่ (BR-26)
-            </p>
           </div>
 
           <p

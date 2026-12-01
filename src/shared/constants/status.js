@@ -19,7 +19,7 @@ export const STATUS_LABEL = Object.freeze({
 export const STATUS_SHORT_LABEL = Object.freeze({
   [PROJECT_STATUS.PENDING_APPROVAL]: 'รอดำเนินการ',
   [PROJECT_STATUS.IN_PROGRESS]: 'กำลังดำเนินการ',
-  [PROJECT_STATUS.COMPLETED]: 'เสร็จสิ้น',
+  [PROJECT_STATUS.COMPLETED]: 'เสร็จสิ้นโครงการ',
   [PROJECT_STATUS.CANCELLED]: 'ยกเลิก',
 })
 

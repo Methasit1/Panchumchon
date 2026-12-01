@@ -28,3 +28,9 @@ export const STATUS_SORT_ORDER = Object.freeze({
 })
 
 export const MANAGE_PAGE_SIZE = 5
+
+// ตัวเลือกพิเศษใน dropdown ปีงบประมาณ (ไม่ใช้ตัวเลขปี)
+export const FISCAL_YEAR_FILTER = Object.freeze({
+  ALL: '',
+  UNAPPROVED: 'unapproved',
+})

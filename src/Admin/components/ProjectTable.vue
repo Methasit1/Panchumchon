@@ -65,7 +65,7 @@ const rows = computed(() => {
             </td>
 
             <td class="px-4 py-[14px] text-right text-[15px] font-semibold leading-[18px]">
-              {{ formatNumber(project.budget) }}
+              {{ Number(project.budget) > 0 ? formatNumber(project.budget) : '-' }}
             </td>
 
             <td class="px-4 py-[14px]">

@@ -1,7 +1,6 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
-import { displayName } from '@/store/auth'
 import logo from '@/assets/logo.png'
 import AdminIcon from '@/Admin/components/icons/AdminIcon.vue'
 import AdminSidebar from '@/Admin/components/AdminSidebar.vue'
@@ -9,11 +8,6 @@ import ThemeToggle from '@/Admin/components/ThemeToggle.vue'
 
 const route = useRoute()
 const mobileOpen = ref(false)
-
-const initial = computed(() => {
-  const name = displayName.value.trim()
-  return name ? name.charAt(0) : 'ผ'
-})
 
 watch(
   () => route.fullPath,
@@ -43,13 +37,6 @@ watch(
 
       <div class="flex items-center gap-2">
         <ThemeToggle />
-        <span class="hidden text-[12px] text-[#505F76] sm:block">{{ displayName }}</span>
-        <span
-          class="flex h-8 w-8 items-center justify-center rounded-full bg-[#1D5C48] text-[13px] font-medium text-white"
-          :title="displayName"
-        >
-          {{ initial }}
-        </span>
       </div>
     </header>
 

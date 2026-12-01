@@ -6,6 +6,8 @@ import AdminIcon from './icons/AdminIcon.vue'
 const props = defineProps({
   // null = สร้างใหม่, มีค่า = แก้ไขหมู่บ้านเดิม
   village: { type: Object, default: null },
+  // รายการหมู่บ้านทั้งหมด ใช้เช็คเลขหมู่ซ้ำทันทีในฟอร์ม
+  villages: { type: Array, default: () => [] },
   submitting: { type: Boolean, default: false },
   error: { type: String, default: '' },
 })
@@ -17,7 +19,6 @@ const isEdit = Boolean(props.village)
 const form = reactive({
   name: props.village?.name ?? '',
   mooNo: props.village?.mooNo ? String(props.village.mooNo) : '',
-  isActive: props.village?.isActive ?? true,
 })
 
 const submitted = ref(false)
@@ -32,7 +33,10 @@ function validate() {
   } else if (!/^\d{1,3}$/.test(moo) || Number(moo) < 1) {
     errors.mooNo = 'กรอกเฉพาะตัวเลข 1–999'
   } else {
-    errors.mooNo = ''
+    const duplicated = props.villages.some(
+      (item) => item.id !== props.village?.id && Number(item.mooNo) === Number(moo),
+    )
+    errors.mooNo = duplicated ? `หมู่ที่ ${moo} มีอยู่แล้ว กรุณาเปลี่ยนเลขหมู่` : ''
   }
 
   return !errors.name && !errors.mooNo
@@ -45,7 +49,6 @@ function submit() {
   emit('submit', {
     name: form.name.trim(),
     mooNo: Number(String(form.mooNo).trim()),
-    isActive: form.isActive,
   })
 }
 </script>
@@ -131,21 +134,6 @@ function submit() {
             />
             <p v-if="submitted && errors.mooNo" class="mt-1 text-[11px] text-[#B91C1C]">
               {{ errors.mooNo }}
-            </p>
-          </div>
-
-          <!-- สถานะ (เฉพาะแก้ไข) -->
-          <div v-if="isEdit" class="mt-4 rounded-[8px] border border-[#E3E8E5] bg-[#F8FAFC] px-3 py-2.5">
-            <label class="flex cursor-pointer items-center gap-2">
-              <input
-                v-model="form.isActive"
-                type="checkbox"
-                class="h-4 w-4 rounded border-[#BFC9C3] text-[#1D5C48] focus:ring-[#1D5C48]/20"
-              />
-              <span class="text-[12px] font-medium text-[#181C1B]">เปิดใช้งานหมู่บ้านนี้</span>
-            </label>
-            <p class="mt-1 pl-6 text-[10px] leading-[15px] text-[#707974]">
-              หมู่บ้านที่ปิดใช้งานจะไม่แสดงในตัวเลือกสร้างโครงการ แต่ข้อมูลและประวัติเดิมยังอยู่ (BR-26)
             </p>
           </div>
 
