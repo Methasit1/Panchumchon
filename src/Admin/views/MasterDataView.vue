@@ -10,6 +10,7 @@ import {
   createMasterOption,
   fetchMasterCounts,
   fetchMasterOptions,
+  setMasterOptionActive,
   updateMasterOption,
 } from '@/services/masterData'
 import AdminIcon from '@/Admin/components/icons/AdminIcon.vue'
@@ -32,6 +33,9 @@ const editing = ref(null)
 const saving = ref(false)
 const formError = ref('')
 
+// เมนู "การจัดการ" เปิดได้ทีละแถว
+const openMenuId = ref(null)
+
 const notice = ref('')
 let noticeTimer = null
 
@@ -41,6 +45,22 @@ function showNotice(message) {
   noticeTimer = setTimeout(() => {
     notice.value = ''
   }, 4000)
+}
+
+function closeMenu() {
+  openMenuId.value = null
+}
+
+function toggleMenu(id) {
+  openMenuId.value = openMenuId.value === id ? null : id
+}
+
+function handleDocumentClick(event) {
+  if (!event.target.closest('[data-row-menu]')) closeMenu()
+}
+
+function handleEscape(event) {
+  if (event.key === 'Escape') closeMenu()
 }
 
 async function load() {
@@ -62,11 +82,15 @@ async function load() {
 }
 
 onMounted(() => {
+  document.addEventListener('click', handleDocumentClick)
+  document.addEventListener('keydown', handleEscape)
   if (route.query.create === '1') openCreate()
   load()
 })
 
 onBeforeUnmount(() => {
+  document.removeEventListener('click', handleDocumentClick)
+  document.removeEventListener('keydown', handleEscape)
   if (noticeTimer) clearTimeout(noticeTimer)
 })
 
@@ -74,6 +98,7 @@ onBeforeUnmount(() => {
 watch(
   () => route.meta.masterKind,
   () => {
+    closeMenu()
     formOpen.value = false
     editing.value = null
     formError.value = ''
@@ -83,15 +108,30 @@ watch(
 )
 
 function openCreate() {
+  closeMenu()
   editing.value = null
   formError.value = ''
   formOpen.value = true
 }
 
 function openEdit(option) {
+  closeMenu()
   editing.value = option
   formError.value = ''
   formOpen.value = true
+}
+
+// เมนู "ลบ" คือปิดใช้งาน (soft delete) และกด "เปิดใช้งาน" เพื่อกู้คืน
+async function setActive(option, isActive) {
+  closeMenu()
+  error.value = ''
+  try {
+    await setMasterOptionActive(kind.value.key, option.id, isActive)
+    showNotice(`${isActive ? 'เปิดใช้งาน' : 'ปิดใช้งาน'} "${option.name}" แล้ว`)
+    await load()
+  } catch (err) {
+    error.value = err.message
+  }
 }
 
 function closeForm() {
@@ -112,7 +152,10 @@ async function handleSubmit(payload) {
   formError.value = ''
   try {
     if (editing.value) {
-      await updateMasterOption(kind.value.key, editing.value.id, payload)
+      await updateMasterOption(kind.value.key, editing.value.id, {
+        name: payload.name,
+        isActive: editing.value.isActive,
+      })
       showNotice(`บันทึกการแก้ไข "${payload.name}" แล้ว`)
     } else {
       await createMasterOption(kind.value.key, payload.name, { agencyType: payload.agencyType })
@@ -246,13 +289,46 @@ async function handleSubmit(payload) {
             </p>
           </div>
 
-          <button
-            type="button"
-            class="h-9 shrink-0 rounded-[8px] border border-[#BFC9C3] bg-white px-4 text-[12px] text-[#181C1B] transition hover:bg-[#F1F4F2]"
-            @click="openEdit(option)"
-          >
-            การจัดการ
-          </button>
+          <div class="relative shrink-0" data-row-menu>
+            <button
+              type="button"
+              class="flex h-9 items-center gap-1.5 rounded-[8px] border border-[#BFC9C3] bg-white px-4 text-[12px] text-[#181C1B] transition hover:bg-[#F1F4F2]"
+              aria-haspopup="menu"
+              :aria-expanded="openMenuId === option.id"
+              @click="toggleMenu(option.id)"
+            >
+              การจัดการ
+              <AdminIcon name="chevron-down" class="h-3.5 w-3.5 text-[#707974]" />
+            </button>
+
+            <div
+              v-if="openMenuId === option.id"
+              role="menu"
+              class="absolute right-0 top-[38px] z-20 w-[148px] overflow-hidden rounded-[8px] border border-[#BFC9C3] bg-white py-1 shadow-[0_8px_20px_rgba(15,23,42,0.12)]"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                class="flex w-full items-center px-3 py-2 text-left text-[12px] text-[#181C1B] transition hover:bg-[#F1F4F2]"
+                @click="openEdit(option)"
+              >
+                แก้ไข
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                class="flex w-full items-center border-t border-[#E3E8E5] px-3 py-2 text-left text-[12px] transition"
+                :class="
+                  option.isActive
+                    ? 'text-[#B91C1C] hover:bg-red-50'
+                    : 'text-[#1D5C48] hover:bg-[#EAF2EE]'
+                "
+                @click="setActive(option, !option.isActive)"
+              >
+                {{ option.isActive ? 'ลบ' : 'เปิดใช้งาน' }}
+              </button>
+            </div>
+          </div>
         </article>
       </template>
 
