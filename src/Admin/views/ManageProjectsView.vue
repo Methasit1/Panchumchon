@@ -14,7 +14,7 @@ import {
   startProject,
 } from '@/services/projects'
 import { fetchPlanYears as fetchFiscalYears } from '@/services/dashboard'
-import { ALL_PLANS, fetchPlanPeriodsWithFallback } from '@/services/planPeriods'
+import { ALL_PLANS, fetchPlanPeriods } from '@/services/planPeriods'
 import { fetchInfraTypeOptions, fetchStrategyOptions, fetchVillageOptions } from '@/services/lookups'
 import AdminIcon from '@/Admin/components/icons/AdminIcon.vue'
 import CancelProjectDialog from '@/Admin/components/CancelProjectDialog.vue'
@@ -199,7 +199,7 @@ onMounted(async () => {
       fetchVillageOptions(),
       fetchInfraTypeOptions(),
       fetchStrategyOptions(),
-      fetchPlanPeriodsWithFallback().catch(() => []),
+      fetchPlanPeriods().catch(() => []),
       fetchFiscalYears(),
     ])
     villages.value = villageList

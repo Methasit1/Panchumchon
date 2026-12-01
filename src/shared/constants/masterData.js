@@ -45,19 +45,10 @@ export const MASTER_KINDS = Object.freeze({
     placeholder: 'เช่น พัฒนาโครงสร้างพื้นฐาน',
     emptyLabel: 'ยังไม่มียุทธศาสตร์',
   },
-  planPeriod: {
-    key: 'planPeriod',
-    path: '/admin/master-data/plan-periods',
-    pageTitle: 'ช่วงปีแผน',
-    summaryLabel: 'ช่วงปีแผน',
-    fieldLabel: 'ช่วงปีแผน',
-    placeholder: 'เช่น 2571–2575',
-    emptyLabel: 'ยังไม่มีช่วงปีแผน',
-  },
 })
 
 // ลำดับการแสดงผลบนหน้า (ตรงกับเมนู sidebar)
-// ช่วงปีแผนยังเก็บข้อมูลและเปิดด้วย URL ได้ แต่ไม่โชว์ในเมนู/แถบแท็บข้อมูลพื้นฐาน
+// ช่วงปีแผนไม่มีหน้าจัดการ — สรุปจากข้อมูลตอนสร้างการ์ดโครงการโดยตรง
 export const MASTER_ORDER = Object.freeze(['village', 'infra', 'agency', 'funding', 'strategy'])
 
 export const MASTER_SUBTITLE =
