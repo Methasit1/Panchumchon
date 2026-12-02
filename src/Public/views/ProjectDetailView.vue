@@ -84,14 +84,18 @@ function measureObjective() {
 async function scheduleObjectiveMeasure() {
   if (objectiveExpanded.value) return
   await nextTick()
-  requestAnimationFrame(measureObjective)
+  // วัดหลัง DOM อัปเดตทันที ไม่พึ่ง requestAnimationFrame
+  // เพราะ rAF อาจถูก throttle/ไม่ทำงานเมื่อแท็บไม่ถูกโฟกัส ทำให้ปุ่ม "อ่านเพิ่มเติม" หาย
+  measureObjective()
 }
 
 watch(project, () => {
   objectiveExpanded.value = false
 })
 
-watch([project, objectiveExpanded], scheduleObjectiveMeasure, { immediate: true })
+watch([project, objectiveExpanded, loading], () => {
+  if (!loading.value) scheduleObjectiveMeasure()
+}, { immediate: true })
 
 watch(lightbox, (value) => {
   document.body.style.overflow = value ? 'hidden' : ''
