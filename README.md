@@ -46,13 +46,15 @@ git pull origin main   # อัปเดตฐานจาก main ก่อน�
 1. สร้าง project ใน Supabase แล้วรัน SQL ตามลำดับ:
    `supabase_tables.sql` → `supabase_policies.sql` → `supabase_migration_v2.sql`
    → `supabase_migration_strategy_delete.sql` → `supabase_migration_master_data_delete.sql`
+   → `supabase_migration_storage_policy.sql`
    หรือใช้ไฟล์รวม `sql_panchumchun.sql` ครั้งเดียว (ล้าง+สร้างใหม่ทั้งหมด)
    ไฟล์รวมนี้เก็บไว้ที่ `C:\Users\bonme\Downloads\sql_panchumchun.sql` (ไม่ได้ commit ใน repo)
    และมี policy สำหรับ storage จำเป็นคือ `admin_all_project_docs` บน bucket `project-docs`
    (ต้องรันเพิ่มถ้า recreate DB — ไม่งั้นลบไฟล์แนบจะไม่ได้)
    - **DB ที่เคยรัน v2 แล้ว**: ให้รัน `supabase_migration_strategy_delete.sql`
      และ `supabase_migration_master_data_delete.sql` เพื่อคืนสิทธิ์ลบข้อมูลพื้นฐาน
-     (ไม่งั้นจะขึ้น `permission denied for table ...`)
+     และ `supabase_migration_storage_policy.sql` เพื่อให้ลบไฟล์แนบใน bucket ได้จริง
+     (ไม่งั้นจะขึ้น `permission denied for table ...` หรือไฟล์ยังค้างใน bucket)
 2. สร้าง auth user สำหรับพี่เอ็มใน **Authentication → Users** (ใช้ email/password)
 3. เพิ่มแถวใน `user_account` ด้วย `user_id` = id ของ auth user, `username`, `display_name`
    และ `role_id` ของแถว `ADMIN` ในตาราง `role` (ต้อง `is_active = true`)
@@ -126,6 +128,8 @@ npm run preview
 ## ประวัติการเปลี่ยนแปลง
 
 - **2026-12-03**
+  - ลบไฟล์แนบ: ตรวจผลลบใน storage จริงก่อนลบแถว `project_attachment`
+    และเพิ่ม `supabase_migration_storage_policy.sql` คืนสิทธิ์ DELETE ของ bucket `project-docs`
   - ข้อมูลพื้นฐานทุกหน้า: hard delete ครบ 5 ตาราง พร้อม grant/policy ใน `supabase_migration_master_data_delete.sql`
   - modal แก้ไขเพิ่มสวิตช์เปิด/ปิดใช้งาน (หมู่บ้านและข้อมูลพื้นฐาน) และกันชื่อซ้ำทุกตาราง
   - ลบโค้ด ไฟล์ และ migration ของฟีเจอร์ audit log ที่ไม่ได้ใช้งานออกจากโปรเจกต์
@@ -274,6 +278,8 @@ npm run dev
     เป็น checkbox แนวตั้ง — ต้องมีอย่างน้อย 1 หน่วยงานรวมกัน (ไม่บังคับว่าต้องมี MAIN)
   - เอกสารประกอบ/ภาพก่อนทำ/ภาพหลังทำ: เลือกไฟล์แล้วกด "ดูตัวอย่าง" ได้ทันทีก่อนบันทึก
     เมื่ออัปโหลดแล้วจะแสดงชื่อไฟล์ + ปุ่ม "ดูตัวอย่าง"/"ลบ" (ใน edit mode)
+    การลบจะลบทั้งไฟล์ใน bucket `project-docs` และแถว `project_attachment`
+    (ถ้าสิทธิ์ storage ไม่ครบ จะแจ้ง error และไม่ลบแถว DB ทิ้ง)
   - ปุ่ม "บันทึกแท็บ 3" อยู่ฝั่งขวา; ถ้ากำลังสร้างการ์ดจะกลับหน้าจัดการหลังบันทึก
 - **แท็บ 4 หมายเหตุ**: เพิ่มหมายเหตุได้อย่างเดียว, แสดง toast หลังเพิ่ม
 - ปุ่มดินสออยู่หัวการ์ด "ข้อมูลโครงการ" เท่านั้น; กดแล้วแก้ได้ตามแท็บที่เปิดอยู่

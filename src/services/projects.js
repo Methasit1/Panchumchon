@@ -308,13 +308,23 @@ export async function uploadProjectAttachment(projectId, docTypeId, file) {
   }
 }
 
-// สร้าง signed URL สำหรับดู/ดาวน์โหลดไฟล์แนบ (bucket เป็น private)
+// ลบไฟล์แนบทั้งใน storage และแถว project_attachment
+// หมายเหตุ: storage.remove() อาจคืน [] โดยไม่ throw เมื่อ RLS ไม่อนุญาตให้ลบ
+// จึงต้องตรวจซ้ำว่าไฟล์ยังอยู่ไหม ก่อนจะลบแถวใน DB (กันข้อมูลไม่ตรงกัน)
 export async function deleteProjectAttachment(attachmentId, filePath) {
   if (filePath) {
-    const { error: storageError } = await supabase.storage
+    const { data: removed, error: storageError } = await supabase.storage
       .from('project-docs')
       .remove([filePath])
     if (storageError) throw storageError
+
+    if (!removed?.length) {
+      // ถ้า list ไม่สำเร็จ (เช่น RLS ยังไม่ครบ) ถือว่ายังลบไม่ได้ เพื่อไม่ให้ข้อมูลไม่ตรงกัน
+      const gone = await isStorageObjectGone(filePath).catch(() => false)
+      if (!gone) {
+        throw new Error('ลบไฟล์ใน storage ไม่สำเร็จ กรุณาตรวจสอบสิทธิ์ลบไฟล์ของ bucket project-docs')
+      }
+    }
   }
 
   const { error } = await supabase
@@ -323,6 +333,20 @@ export async function deleteProjectAttachment(attachmentId, filePath) {
     .eq('attachment_id', attachmentId)
 
   if (error) throw error
+}
+
+// ตรวจว่าไฟล์หายจาก bucket จริงหรือยัง (คืน true = ไม่มีไฟล์แล้ว)
+async function isStorageObjectGone(filePath) {
+  const slash = filePath.lastIndexOf('/')
+  const folder = slash >= 0 ? filePath.slice(0, slash) : ''
+  const name = slash >= 0 ? filePath.slice(slash + 1) : filePath
+
+  const { data, error } = await supabase.storage
+    .from('project-docs')
+    .list(folder, { search: name, limit: 100 })
+
+  if (error) throw error
+  return !(data ?? []).some((file) => file.name === name)
 }
 
 export async function getAttachmentSignedUrl(filePath, expiresIn = 3600) {
