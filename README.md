@@ -46,7 +46,7 @@ git pull origin main   # อัปเดตฐานจาก main ก่อน�
 1. สร้าง project ใน Supabase แล้วรัน SQL ตามลำดับ:
    `supabase_tables.sql` → `supabase_policies.sql` → `supabase_migration_v2.sql`
    → `supabase_migration_strategy_delete.sql` → `supabase_migration_master_data_delete.sql`
-   → `supabase_migration_storage_policy.sql`
+   → `supabase_migration_storage_policy.sql` → `supabase_migration_audit_log.sql`
    หรือใช้ไฟล์รวม `sql_panchumchun.sql` ครั้งเดียว (ล้าง+สร้างใหม่ทั้งหมด)
    ไฟล์รวมนี้เก็บไว้ที่ `C:\Users\bonme\Downloads\sql_panchumchun.sql` (ไม่ได้ commit ใน repo)
    และมี policy สำหรับ storage จำเป็นคือ `admin_all_project_docs` บน bucket `project-docs`
@@ -55,6 +55,9 @@ git pull origin main   # อัปเดตฐานจาก main ก่อน�
      และ `supabase_migration_master_data_delete.sql` เพื่อคืนสิทธิ์ลบข้อมูลพื้นฐาน
      และ `supabase_migration_storage_policy.sql` เพื่อให้ลบไฟล์แนบใน bucket ได้จริง
      (ไม่งั้นจะขึ้น `permission denied for table ...` หรือไฟล์ยังค้างใน bucket)
+   - **เปิด audit log**: รัน `supabase_migration_audit_log.sql`
+     (drop + สร้างตาราง `audit_log` ใหม่ พร้อม trigger บนโครงการและข้อมูลพื้นฐาน)
+     ตารางนี้ปิด RLS ไม่ให้ anon/authenticated อ่าน/เขียนผ่าน API — ดูได้จาก Dashboard เท่านั้น
 2. สร้าง auth user สำหรับพี่เอ็มใน **Authentication → Users** (ใช้ email/password)
 3. เพิ่มแถวใน `user_account` ด้วย `user_id` = id ของ auth user, `username`, `display_name`
    และ `role_id` ของแถว `ADMIN` ในตาราง `role` (ต้อง `is_active = true`)
@@ -129,6 +132,11 @@ npm run preview
 ## ประวัติการเปลี่ยนแปลง
 
 - **2026-12-03**
+  - หมายเหตุแสดงวันเวลาแบบไทยอ่านง่าย (`3 ธันวาคม 2569 18:34` ตามเวลาไทย)
+    ทั้งแท็บหมายเหตุและหน้ามุมมองเอกสาร (เดิมแสดง ISO ดิบ/วันที่อย่างเดียว)
+  - เพิ่ม audit log ระดับ DB ผ่าน `supabase_migration_audit_log.sql`:
+    บันทึกการสร้าง/ลบ (soft + hard)/กู้คืน ของโครงการและข้อมูลพื้นฐาน
+    โดยไม่แสดงบนหน้าเว็บและปิด API ฝั่ง anon/authenticated
   - แท็บพื้นที่และงบประมาณ: วางลิงก์ Google Maps แล้วแปลงเป็นพิกัด GPS + ที่ตั้งโครงการ
     ผ่าน Photon (OSM) พร้อมรองรับ `!3d!4d`, `ll=`, `center=` และแจ้งเมื่อเป็นลิงก์ย่อ
   - ฟอร์มโครงการ: กรอกปีเริ่มต้นแล้วคำนวณปีสิ้นสุด (+4) ทันที
@@ -310,7 +318,8 @@ npm run dev
 
 ## งานที่ต้องทำต่อ
 
-1. **ประวัติ/Audit** (`/admin/history`) — ตาราง `audit_log` ยังไม่ถูกเขียนจากหน้าเว็บ
+1. **ประวัติ/Audit** — เขียนลง `audit_log` ด้วย DB trigger แล้ว (ไม่แสดงบนเว็บ)
+   ส่วนหน้า `/admin/history` ยังเป็น placeholder
 2. **ฝั่งประชาชน** — หน้าเลือกหมู่บ้าน/รายหมู่บ้าน/รายละเอียดโครงการพร้อมแล้ว; ที่เหลือคือการปรับข้อความและข้อมูลที่เปิดเผยตามข้อ 18
 3. ตัวกรองปี — ใช้ช่วงปีจากแผนงานที่เลือกแล้ว; หากต้องการเลือกปีอิสระนอกแผนต้องคุยทีมก่อน
 4. ผูกข้อความใต้ชื่อโครงการจาก `project_note` ล่าสุด (ถ้าต้องการ)

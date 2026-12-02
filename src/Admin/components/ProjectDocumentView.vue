@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import { formatNumber } from '@/shared/utils/format'
-import { formatThaiDate } from '@/shared/utils/thaiDate'
+import { formatThaiDate, formatThaiDateTime } from '@/shared/utils/thaiDate'
 import { villageLabel } from '@/shared/utils/village'
 import AdminIcon from './icons/AdminIcon.vue'
 import StatusBadge from './StatusBadge.vue'
@@ -204,7 +204,9 @@ function printDocument() {
           class="rounded-[8px] border border-[#E3E8E5] bg-[#F8FAFC] px-3 py-2 text-[12px] leading-[19px] text-[#181C1B]"
         >
           <p class="whitespace-pre-wrap">{{ note.content }}</p>
-          <p class="mt-1 text-[10px] text-[#707974]">{{ formatThaiDate(note.createdAt) }}</p>
+          <p v-if="formatThaiDateTime(note.createdAt)" class="mt-1.5 text-[11px] text-[#505F76]">
+            เมื่อ {{ formatThaiDateTime(note.createdAt) }}
+          </p>
         </li>
       </ul>
     </section>

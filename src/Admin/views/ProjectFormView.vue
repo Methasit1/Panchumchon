@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { currentBuddhistYear } from '@/shared/utils/buddhistYear'
+import { formatThaiDateTime } from '@/shared/utils/thaiDate'
 import { PROJECT_STATUS } from '@/shared/constants/status'
 import { villageLabel } from '@/shared/utils/village'
 import { parseGpsInput, parseMapInput } from '@/shared/utils/gps'
@@ -1664,7 +1665,9 @@ function goBack() {
               class="rounded-[8px] border border-[#E3E8E5] bg-[#F8FAFC] px-3 py-2 text-[12px] text-[#181C1B]"
             >
               <p class="whitespace-pre-wrap">{{ note.content }}</p>
-              <p class="mt-1 text-[10px] text-[#707974]">{{ note.createdAt }}</p>
+              <p v-if="formatThaiDateTime(note.createdAt)" class="mt-1.5 text-[11px] text-[#505F76]">
+                เมื่อ {{ formatThaiDateTime(note.createdAt) }}
+              </p>
             </li>
             <li
               v-for="(note, index) in stagedNotes"
@@ -1673,7 +1676,9 @@ function goBack() {
             >
               <div class="min-w-0">
                 <p class="whitespace-pre-wrap">{{ note.content }}</p>
-                <p class="mt-1 text-[10px] text-[#707974]">ยังไม่บันทึก</p>
+                <p class="mt-1.5 text-[11px] text-[#505F76]">
+                  ยังไม่บันทึก — จะถูกบันทึกเมื่อสร้างการ์ด
+                </p>
               </div>
               <button
                 v-if="!isReadOnly"
