@@ -21,7 +21,7 @@ const search = defineModel('search', { default: '' })
 const planPeriodId = defineModel('planPeriodId', { default: ALL_PLANS })
 const fiscalYear = defineModel('fiscalYear', { default: FISCAL_YEAR_FILTER.ALL })
 
-// เรียงตามลำดับสถานะจริง (BR-13) ไม่รวมตัวเลือก "ทั้งหมด"
+// เรียงตามลำดับสถานะจริง ไม่รวมตัวเลือก "ทั้งหมด"
 const statusChips = computed(() => [
   { value: '', label: 'ทั้งหมด', count: null },
   ...Object.values(PROJECT_STATUS).map((value) => ({

@@ -27,7 +27,7 @@ const emit = defineEmits(['close', 'go-to-form'])
           ยังเริ่มดำเนินการไม่ได้
         </h2>
         <p class="mt-1 text-[12px] leading-[18px] text-[#505F76]">
-          {{ projectName }} — ต้องกรอกข้อมูลต่อไปนี้ให้ครบก่อนเปลี่ยนสถานะ (BR-08 ถึง BR-11)
+          {{ projectName }} — ต้องกรอกข้อมูลต่อไปนี้ให้ครบก่อนเปลี่ยนสถานะ
         </p>
 
         <ul class="mt-3 space-y-1.5 rounded-[8px] bg-[#FDF6D8]/60 p-3 text-[12px] leading-[19px] text-[#8A6A00]">

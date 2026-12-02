@@ -305,7 +305,7 @@ const confirmText = computed(() => {
   }
   return {
     title: 'ลบโครงการ',
-    message: `${action.project.name}\nใช้เฉพาะกรณีลงข้อมูลผิด โครงการจะหายจากระบบและประชาชนจะไม่เห็นข้อมูลนี้ (BR-18)`,
+    message: `${action.project.name}\nใช้เฉพาะกรณีลงข้อมูลผิด โครงการจะหายจากระบบและประชาชนจะไม่เห็นข้อมูลนี้`,
     confirmLabel: 'ยืนยันลบ',
     tone: 'danger',
   }

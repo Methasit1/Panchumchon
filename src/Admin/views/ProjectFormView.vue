@@ -936,7 +936,7 @@ function goBack() {
                   {{ villageLabel(project.villageName) }} หมู่ {{ project.mooNo }}
                 </p>
                 <p class="mt-1 text-[10px] leading-[15px] text-[#707974]">
-                  หมู่บ้านย้ายไม่ได้หลังสร้าง (BR-04)
+                  หมู่บ้านย้ายไม่ได้หลังสร้าง
                 </p>
               </template>
             </div>
@@ -1601,7 +1601,7 @@ function goBack() {
         >
           <h2 class="text-[16px] font-semibold leading-[22px] text-[#181C1B]">หมายเหตุ</h2>
           <p class="mt-1 text-[11px] leading-[17px] text-[#505F76]">
-            เพิ่มหมายเหตุได้อย่างเดียว (BR-12)
+            เพิ่มหมายเหตุได้อย่างเดียว
             <template v-if="isCreateMode"> — หมายเหตุจะถูกบันทึกพร้อมการสร้างการ์ด</template>
           </p>
 

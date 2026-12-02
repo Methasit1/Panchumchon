@@ -182,7 +182,7 @@ function submit() {
               </div>
               <p class="mt-[5px] flex items-start gap-1 text-[10px] leading-[15px] text-[#C2410C]">
                 <span aria-hidden="true">⚠</span>
-                <span>เลือกแล้วย้ายไม่ได้ กรุณาตรวจสอบให้ถูกต้องตรงตามพื้นที่จริง (BR-04)</span>
+                <span>เลือกแล้วย้ายไม่ได้ กรุณาตรวจสอบให้ถูกต้องตรงตามพื้นที่จริง</span>
               </p>
               <p v-if="submitted && errors.villageId" class="mt-1 text-[11px] text-[#B91C1C]">
                 {{ errors.villageId }}
@@ -295,7 +295,7 @@ function submit() {
                 />
               </div>
               <p class="mt-[4px] text-[10px] leading-[15px] text-[#707974]">
-                ค่าเริ่มต้นคือปีปัจจุบัน (BR-27)
+                ค่าเริ่มต้นคือปีปัจจุบัน
               </p>
               <p v-if="submitted && errors.planYear" class="mt-1 text-[11px] text-[#B91C1C]">
                 {{ errors.planYear }}

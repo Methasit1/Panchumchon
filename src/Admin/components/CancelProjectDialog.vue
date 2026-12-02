@@ -53,12 +53,12 @@ function submit() {
           :class="touched && !reason.trim() ? 'border-[#B91C1C]' : 'border-[#BFC9C3]'"
         />
         <p v-if="touched && !reason.trim()" class="mt-1 text-[11px] text-[#B91C1C]">
-          ต้องระบุเหตุผลก่อนบันทึก (BR-20)
+          ต้องระบุเหตุผลก่อนบันทึก
         </p>
         <p v-if="error" class="mt-1 text-[11px] text-[#B91C1C]">{{ error }}</p>
 
         <p class="mt-2 text-[11px] leading-[17px] text-[#707974]">
-          เมื่อยกเลิกแล้วจะย้อนกลับไม่ได้ และความคืบหน้าจะคงไว้ที่ค่าล่าสุด (BR-22)
+          เมื่อยกเลิกแล้วจะย้อนกลับไม่ได้ และความคืบหน้าจะคงไว้ที่ค่าล่าสุด
         </p>
 
         <div class="mt-5 flex justify-end gap-2">

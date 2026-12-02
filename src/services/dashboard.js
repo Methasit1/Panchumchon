@@ -57,7 +57,7 @@ function computeDelayed(status, plannedEnd, actualEnd) {
   return plannedEnd < today
 }
 
-// BR-28: แสดงเฉพาะปีที่มีข้อมูล
+// แสดงเฉพาะปีที่มีข้อมูล
 export async function fetchPlanYears() {
   const { data, error } = await supabase
     .from('project_budget_year')
@@ -73,7 +73,7 @@ export async function fetchDashboardData({ planStartYear = 0, planEndYear = 0, f
     supabase
       .from('project')
       .select(PROJECT_SELECT)
-      .eq('is_deleted', false) // BR-17: โครงการที่ถูกลบไม่แสดง
+      .eq('is_deleted', false) // โครงการที่ถูกลบไม่แสดง
       .order('created_at', { ascending: true }),
     supabase
       .from('village')

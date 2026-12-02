@@ -1,6 +1,6 @@
 import { PROJECT_STATUS } from './status'
 
-// BR-15: สีได้จากสถานะความคืบหน้าโดยตรง ไม่ใช่ข้อมูลที่กรอกเอง
+// สีได้จากสถานะความคืบหน้าโดยตรง ไม่ใช่ข้อมูลที่กรอกเอง
 export const STATUS_COLOR = Object.freeze({
   [PROJECT_STATUS.PENDING_APPROVAL]: 'bg-status-pending',
   [PROJECT_STATUS.IN_PROGRESS]: 'bg-status-progress',

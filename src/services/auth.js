@@ -48,7 +48,7 @@ export async function updatePassword(password) {
   if (error) throw error
 }
 
-// F02 / BR-01: เฉพาะ user_account ที่ role = ADMIN, is_active = true และ role ยังใช้งานอยู่เท่านั้น
+// F02: เฉพาะ user_account ที่ role = ADMIN, is_active = true และ role ยังใช้งานอยู่เท่านั้น
 export async function fetchAdminProfile(user) {
   if (!user) return null
 

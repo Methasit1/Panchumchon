@@ -348,7 +348,7 @@ export async function fetchManageProjects({ planStartYear = 0, planEndYear = 0, 
   let query = supabase
     .from('project')
     .select(MANAGE_SELECT)
-    .eq('is_deleted', false) // BR-17
+    .eq('is_deleted', false) // ไม่แสดงโครงการที่ถูกลบ
     .order('created_at', { ascending: true })
 
   const s = Number(planStartYear) || 0
@@ -383,7 +383,7 @@ export async function fetchManageProjects({ planStartYear = 0, planEndYear = 0, 
   return all
 }
 
-// BR-05: INF-69001 = INF + ปี พ.ศ. 2 หลักท้าย + ลำดับ 3 หลัก (ตัวนับรายปี)
+// INF-69001 = INF + ปี พ.ศ. 2 หลักท้าย + ลำดับ 3 หลัก (ตัวนับรายปี)
 async function nextProjectCode(planYear) {
   const { data, error } = await supabase
     .from('project_code_counter')
@@ -404,7 +404,7 @@ async function nextProjectCode(planYear) {
   return `INF-${String(planYear).slice(-2)}${String(nextNo).padStart(3, '0')}`
 }
 
-// BR-06, BR-27: ชื่อ ประเภท วัตถุประสงค์ และปีแผนบังคับ; เริ่มที่สถานะรอดำเนินการ
+// ชื่อ ประเภท วัตถุประสงค์ และปีแผนบังคับ; เริ่มที่สถานะรอดำเนินการ
 export async function createProject(payload) {
   const insert = async () => {
     const { data, error } = await supabase
@@ -439,7 +439,7 @@ function todayIso() {
   return local.toISOString().slice(0, 10)
 }
 
-// BR-13/BR-14: รอดำเนินการ → กำลังดำเนินการ (ไม่ใช้เปอร์เซ็นต์ความคืบหน้าแล้ว)
+// รอดำเนินการ → กำลังดำเนินการ (ไม่ใช้เปอร์เซ็นต์ความคืบหน้าแล้ว)
 export async function startProject(projectId) {
   const { error } = await supabase
     .from('project')
@@ -455,7 +455,7 @@ export async function startProject(projectId) {
   if (planError) throw planError
 }
 
-// BR-14: เสร็จสิ้นโครงการ (ไม่ใช้เปอร์เซ็นต์ความคืบหน้าแล้ว)
+// เสร็จสิ้นโครงการ (ไม่ใช้เปอร์เซ็นต์ความคืบหน้าแล้ว)
 export async function completeProject(projectId) {
   const { error } = await supabase
     .from('project')
@@ -471,7 +471,7 @@ export async function completeProject(projectId) {
   if (planError) throw planError
 }
 
-// BR-20/BR-22: ต้องมีเหตุผล และคง % เดิมไว้
+// ต้องมีเหตุผล และคง % เดิมไว้
 export async function cancelProject(projectId, reason) {
   const { error } = await supabase
     .from('project')
@@ -481,7 +481,7 @@ export async function cancelProject(projectId, reason) {
   if (error) throw error
 }
 
-// BR-18: soft delete เฉพาะโครงการที่ยังรอดำเนินการ
+// soft delete เฉพาะโครงการที่ยังรอดำเนินการ
 export async function softDeleteProject(projectId) {
   const { error } = await supabase
     .from('project')
@@ -491,7 +491,7 @@ export async function softDeleteProject(projectId) {
   if (error) throw error
 }
 
-// BR-08 ถึง BR-11: เงื่อนไขก่อนเปลี่ยนเป็น "กำลังดำเนินการ"
+// เงื่อนไขก่อนเปลี่ยนเป็น "กำลังดำเนินการ"
 export function getStartBlockers(project) {
   const blockers = []
   const { location, plan, agencyIds, agencies, attachmentCount, budget, budgetYears } = project

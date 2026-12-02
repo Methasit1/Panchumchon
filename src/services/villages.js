@@ -39,7 +39,7 @@ export async function fetchVillagesWithCounts(year = null) {
   let projectQuery = supabase
     .from('project')
     .select('village_id')
-    .eq('is_deleted', false) // BR-17
+    .eq('is_deleted', false) // ไม่แสดงโครงการที่ถูกลบ
 
   if (year) projectQuery = projectQuery.eq('plan_year', year)
 
@@ -84,7 +84,7 @@ export async function createVillage({ name, mooNo }) {
   return data
 }
 
-// BR-26 เดิม: ใช้การปิดใช้งานแทนการลบ
+// เดิม: ใช้การปิดใช้งานแทนการลบ
 export async function updateVillage(villageId, { name, mooNo }) {
   await assertUnique(mooNo, villageId)
 

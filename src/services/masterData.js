@@ -187,7 +187,7 @@ export async function deleteMasterOption(kind, id) {
   }
 }
 
-// BR-26 (เดิม): ใช้การปิดใช้งานแทนการลบ
+// เดิม: ใช้การปิดใช้งานแทนการลบ
 export async function updateMasterOption(kind, id, { name, isActive }) {
   const config = configOf(kind)
   const { error } = await supabase
