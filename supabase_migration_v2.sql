@@ -94,7 +94,8 @@ create policy admin_all_budget_year on public.project_budget_year for all to aut
 drop policy if exists public_read on public.strategy;
 create policy public_read on public.strategy for select to anon, authenticated using (is_active = true);
 
-revoke delete on public.strategy from anon, authenticated;
+-- หมายเหตุ: เดิมมี revoke delete on strategy ที่ทำให้แอดมินลบไม่ได้
+-- ถ้า DB เคยรัน migration นี้แล้ว ให้รัน supabase_migration_strategy_delete.sql เพิ่ม
 
 -- ---------------------------------------------------------------------
 -- 7) Seed master data

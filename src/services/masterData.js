@@ -44,8 +44,8 @@ async function fetchProjectCountMap(kind) {
     return new Map()
   }
 
+  // infra / strategy: นับจากคอลัมน์ตรงในตาราง project (ไม่นับโครงการที่ถูกลบ)
   if (kind === 'infra' || kind === 'strategy') {
-    // infra นับจาก project.infra_type_id, strategy นับจาก project.strategy_id
     const column = kind === 'infra' ? 'infra_type_id' : 'strategy_id'
     const { data, error } = await supabase
       .from('project')
@@ -57,13 +57,14 @@ async function fetchProjectCountMap(kind) {
     const map = new Map()
     for (const row of data ?? []) {
       const key = row[column]
+      if (key === null || key === undefined) continue
       map.set(key, (map.get(key) ?? 0) + 1)
     }
     return map
   }
 
   if (kind !== 'agency' && kind !== 'funding') {
-    // kind ที่ไม่รู้จัก → ไม่มีตัวเลขให้แสดง (กันบั๊กเดิมที่นับผิดตาราง)
+    // kind ที่ไม่รู้จัก → ไม่มีตัวเลขให้แสดง (กันการนับผิดตาราง)
     return new Map()
   }
 

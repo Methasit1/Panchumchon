@@ -45,10 +45,13 @@ git pull origin main   # อัปเดตฐานจาก main ก่อน�
 
 1. สร้าง project ใน Supabase แล้วรัน SQL ตามลำดับ:
    `supabase_tables.sql` → `supabase_policies.sql` → `supabase_migration_v2.sql`
+   → `supabase_migration_strategy_delete.sql`
    หรือใช้ไฟล์รวม `sql_panchumchun.sql` ครั้งเดียว (ล้าง+สร้างใหม่ทั้งหมด)
    ไฟล์รวมนี้เก็บไว้ที่ `C:\Users\bonme\Downloads\sql_panchumchun.sql` (ไม่ได้ commit ใน repo)
    และมี policy สำหรับ storage จำเป็นคือ `admin_all_project_docs` บน bucket `project-docs`
    (ต้องรันเพิ่มถ้า recreate DB — ไม่งั้นลบไฟล์แนบจะไม่ได้)
+   - **DB ที่เคยรัน v2 แล้ว**: ให้รัน `supabase_migration_strategy_delete.sql`
+     เพิ่มเพื่อคืนสิทธิ์ลบยุทธศาสตร์ (ไม่งั้นจะขึ้น `permission denied for table strategy`)
 2. สร้าง auth user สำหรับพี่เอ็มใน **Authentication → Users** (ใช้ email/password)
 3. เพิ่มแถวใน `user_account` ด้วย `user_id` = id ของ auth user, `username`, `display_name`
    และ `role_id` ของแถว `ADMIN` ในตาราง `role` (ต้อง `is_active = true`)
@@ -119,6 +122,10 @@ npm run preview
 
 ## ประวัติการเปลี่ยนแปลง
 
+- **2026-12-03**
+  - แก้จำนวนโครงการของยุทธศาสตร์ให้อ่านจาก `project.strategy_id` (เดิมเผลอนับจากแหล่งเงิน)
+  - คืนสิทธิ์ `delete` บนตาราง `strategy` ผ่าน `supabase_migration_strategy_delete.sql`
+    → ลบยุทธศาสตร์ที่ไม่ถูกใช้งานได้จริง (hard delete) และยังบล็อกถ้ามีโครงการอ้างอิง
 - **2026-12-02**
   - เพิ่ม `MasterDataTabs` ใช้ร่วมกันระหว่างหน้าหมู่บ้านและข้อมูลพื้นฐาน
   - แดชบอร์ด/จัดการโครงการ: ซ่อนเลขปีงบประมาณจนกว่าจะเลือกช่วงปีแผน
