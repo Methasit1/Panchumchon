@@ -85,12 +85,12 @@ export async function createVillage({ name, mooNo }) {
 }
 
 // เดิม: ใช้การปิดใช้งานแทนการลบ
-export async function updateVillage(villageId, { name, mooNo }) {
+export async function updateVillage(villageId, { name, mooNo, isActive }) {
   await assertUnique(mooNo, villageId)
 
   const { error } = await supabase
     .from('village')
-    .update({ village_name: cleanName(name), moo_no: mooNo })
+    .update({ village_name: cleanName(name), moo_no: mooNo, is_active: Boolean(isActive) })
     .eq('village_id', villageId)
 
   if (error) throw friendlyError(error)

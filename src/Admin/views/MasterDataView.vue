@@ -192,7 +192,8 @@ async function handleSubmit(payload) {
     if (editing.value) {
       await updateMasterOption(kind.value.key, editing.value.id, {
         name: payload.name,
-        isActive: editing.value.isActive,
+        isActive: payload.isActive,
+        agencyType: payload.agencyType,
       })
       showNotice(`บันทึกการแก้ไข "${payload.name}" แล้ว`)
     } else {

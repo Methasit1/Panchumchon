@@ -28,6 +28,20 @@ function cleanName(name) {
   return value
 }
 
+// ตรวจชื่อซ้ำฝั่งแอปเพื่อให้ข้อความตรงกันทุกตาราง (DB unique เป็นชั้นสุดท้าย)
+async function assertNameUnique(kind, name, ignoreId = null) {
+  const config = configOf(kind)
+  const { data, error } = await supabase
+    .from(config.table)
+    .select(config.id)
+    .eq(config.name, name)
+
+  if (error) throw error
+
+  const duplicated = (data ?? []).some((row) => row[config.id] !== ignoreId)
+  if (duplicated) throw new Error('ชื่อนี้มีอยู่แล้ว กรุณาใช้ชื่ออื่น')
+}
+
 // จำนวนโครงการ (ไม่นับที่ถูกลบ) แยกตามตัวเลือกของข้อมูลพื้นฐานแต่ละชนิด
 async function fetchActiveProjectIds() {
   const { data, error } = await supabase
@@ -132,7 +146,10 @@ export async function fetchMasterCounts() {
 
 export async function createMasterOption(kind, name, extra = {}) {
   const config = configOf(kind)
-  const payload = { [config.name]: cleanName(name) }
+  const value = cleanName(name)
+  await assertNameUnique(kind, value)
+
+  const payload = { [config.name]: value }
   if (config.extra && extra.agencyType) payload[config.extra] = extra.agencyType
 
   const { data, error } = await supabase
@@ -188,11 +205,17 @@ export async function deleteMasterOption(kind, id) {
 }
 
 // เดิม: ใช้การปิดใช้งานแทนการลบ
-export async function updateMasterOption(kind, id, { name, isActive }) {
+export async function updateMasterOption(kind, id, { name, isActive, agencyType }) {
   const config = configOf(kind)
+  const value = cleanName(name)
+  await assertNameUnique(kind, value, id)
+
+  const payload = { [config.name]: value, is_active: Boolean(isActive) }
+  if (config.extra && agencyType) payload[config.extra] = agencyType
+
   const { error } = await supabase
     .from(config.table)
-    .update({ [config.name]: cleanName(name), is_active: isActive })
+    .update(payload)
     .eq(config.id, id)
 
   if (error) throw friendlyError(error)

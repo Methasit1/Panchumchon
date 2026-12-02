@@ -187,6 +187,7 @@ async function handleSubmit(payload) {
       await updateVillage(editing.value.id, {
         name: payload.name,
         mooNo: payload.mooNo,
+        isActive: payload.isActive,
       })
       showNotice(`บันทึกการแก้ไข "${villageLabel(payload.name)} หมู่ ${payload.mooNo}" แล้ว`)
     } else {
