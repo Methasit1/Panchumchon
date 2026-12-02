@@ -44,19 +44,27 @@ async function fetchProjectCountMap(kind) {
     return new Map()
   }
 
-  if (kind === 'infra') {
+  if (kind === 'infra' || kind === 'strategy') {
+    // infra นับจาก project.infra_type_id, strategy นับจาก project.strategy_id
+    const column = kind === 'infra' ? 'infra_type_id' : 'strategy_id'
     const { data, error } = await supabase
       .from('project')
-      .select('infra_type_id')
+      .select(column)
       .eq('is_deleted', false)
 
     if (error) throw error
 
     const map = new Map()
     for (const row of data ?? []) {
-      map.set(row.infra_type_id, (map.get(row.infra_type_id) ?? 0) + 1)
+      const key = row[column]
+      map.set(key, (map.get(key) ?? 0) + 1)
     }
     return map
+  }
+
+  if (kind !== 'agency' && kind !== 'funding') {
+    // kind ที่ไม่รู้จัก → ไม่มีตัวเลขให้แสดง (กันบั๊กเดิมที่นับผิดตาราง)
+    return new Map()
   }
 
   // agency / funding: นับผ่านตารางเชื่อม แล้วคัดเฉพาะโครงการที่ยังไม่ถูกลบ
