@@ -4,7 +4,6 @@ import { useRoute, useRouter } from 'vue-router'
 import { villageLabel } from '@/shared/utils/village'
 import { MASTER_KINDS, MASTER_ORDER } from '@/shared/constants/masterData'
 import { fetchMasterCounts } from '@/services/masterData'
-import { RouterLink } from 'vue-router'
 import {
   createVillage,
   deleteVillage,
@@ -14,6 +13,7 @@ import {
 import AdminIcon from '@/Admin/components/icons/AdminIcon.vue'
 import ConfirmDialog from '@/Admin/components/ConfirmDialog.vue'
 import EmptyState from '@/Admin/components/EmptyState.vue'
+import MasterDataTabs from '@/Admin/components/MasterDataTabs.vue'
 import VillageFormModal from '@/Admin/components/VillageFormModal.vue'
 
 const route = useRoute()
@@ -187,6 +187,7 @@ async function handleSubmit(payload) {
       await updateVillage(editing.value.id, {
         name: payload.name,
         mooNo: payload.mooNo,
+        isActive: payload.isActive,
       })
       showNotice(`บันทึกการแก้ไข "${villageLabel(payload.name)} หมู่ ${payload.mooNo}" แล้ว`)
     } else {
@@ -254,23 +255,7 @@ async function handleSubmit(payload) {
       </button>
     </p>
 
-    <div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-      <RouterLink
-        v-for="item in summaryItems"
-        :key="item.key"
-        :to="item.path"
-        :aria-current="item.key === 'village' ? 'page' : undefined"
-        :class="[
-          'flex items-center justify-between gap-3 rounded-[10px] border bg-white px-5 py-[14px] text-[14px] leading-none transition',
-          item.key === 'village'
-            ? 'border-[#1D5C48] font-medium text-[#181C1B] shadow-[0_0_0_1px_rgba(29,92,72,0.15)]'
-            : 'border-[#BFC9C3]/70 text-[#181C1B] hover:border-[#9AA5A0]',
-        ]"
-      >
-        <span>{{ item.summaryLabel }}</span>
-        <span class="text-[16px] font-semibold">{{ counts[item.key] ?? 0 }}</span>
-      </RouterLink>
-    </div>
+    <MasterDataTabs :items="summaryItems" active-key="village" :counts="counts" />
 
     <div class="mt-3 space-y-3">
       <template v-if="loading">

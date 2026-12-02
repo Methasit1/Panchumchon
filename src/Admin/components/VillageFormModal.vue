@@ -19,6 +19,7 @@ const isEdit = Boolean(props.village)
 const form = reactive({
   name: props.village?.name ?? '',
   mooNo: props.village?.mooNo ? String(props.village.mooNo) : '',
+  isActive: props.village?.isActive ?? true,
 })
 
 const submitted = ref(false)
@@ -49,6 +50,7 @@ function submit() {
   emit('submit', {
     name: form.name.trim(),
     mooNo: Number(String(form.mooNo).trim()),
+    isActive: form.isActive,
   })
 }
 </script>
@@ -135,6 +137,37 @@ function submit() {
             <p v-if="submitted && errors.mooNo" class="mt-1 text-[11px] text-[#B91C1C]">
               {{ errors.mooNo }}
             </p>
+          </div>
+
+          <div
+            v-if="isEdit"
+            class="mt-4 rounded-[10px] border border-[#E3E8E5] bg-[#F8FAFC] px-4 py-3"
+          >
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <p class="text-[13px] font-medium text-[#181C1B]">เปิดใช้งานหมู่บ้านนี้</p>
+                <p class="mt-[2px] text-[10px] leading-[15px] text-[#707974]">
+                  ปิดใช้งานแล้วหมู่บ้านจะไม่แสดงในฟอร์มสร้างโครงการ แต่ข้อมูลเดิมยังอยู่ครบ
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                :aria-checked="form.isActive"
+                :class="[
+                  'relative h-6 w-11 shrink-0 rounded-full transition',
+                  form.isActive ? 'bg-[#1D5C48]' : 'bg-[#BFC9C3]',
+                ]"
+                @click="form.isActive = !form.isActive"
+              >
+                <span
+                  :class="[
+                    'absolute top-[2px] h-5 w-5 rounded-full bg-white shadow transition',
+                    form.isActive ? 'left-[22px]' : 'left-[2px]',
+                  ]"
+                />
+              </button>
+            </div>
           </div>
 
           <p

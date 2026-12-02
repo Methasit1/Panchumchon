@@ -18,6 +18,7 @@ const isEdit = Boolean(props.option)
 const form = reactive({
   name: props.option?.name ?? '',
   agencyType: props.option?.agencyType ?? 'EXTERNAL',
+  isActive: props.option?.isActive ?? true,
 })
 
 const submitted = ref(false)
@@ -28,7 +29,7 @@ function submit() {
   nameError.value = form.name.trim() ? '' : 'กรุณากรอกชื่อตัวเลือก'
   if (nameError.value) return
 
-  emit('submit', { name: form.name.trim(), agencyType: form.agencyType })
+  emit('submit', { name: form.name.trim(), agencyType: form.agencyType, isActive: form.isActive })
 }
 </script>
 
@@ -108,6 +109,37 @@ function submit() {
                 <option value="EXTERNAL">หน่วยงานภายนอก</option>
               </select>
               <AdminIcon name="chevron-down" class="pointer-events-none absolute right-3 top-[13px] h-4 w-4 text-[#505F76]" />
+            </div>
+          </div>
+
+          <div
+            v-if="isEdit"
+            class="mt-4 rounded-[10px] border border-[#E3E8E5] bg-[#F8FAFC] px-4 py-3"
+          >
+            <div class="flex items-center justify-between gap-3">
+              <div>
+                <p class="text-[13px] font-medium text-[#181C1B]">เปิดใช้งานข้อมูลนี้</p>
+                <p class="mt-[2px] text-[10px] leading-[15px] text-[#707974]">
+                  ปิดใช้งานแล้วตัวเลือกจะไม่แสดงในฟอร์มสร้างโครงการ แต่ข้อมูลเดิมยังอยู่ครบ
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                :aria-checked="form.isActive"
+                :class="[
+                  'relative h-6 w-11 shrink-0 rounded-full transition',
+                  form.isActive ? 'bg-[#1D5C48]' : 'bg-[#BFC9C3]',
+                ]"
+                @click="form.isActive = !form.isActive"
+              >
+                <span
+                  :class="[
+                    'absolute top-[2px] h-5 w-5 rounded-full bg-white shadow transition',
+                    form.isActive ? 'left-[22px]' : 'left-[2px]',
+                  ]"
+                />
+              </button>
             </div>
           </div>
 

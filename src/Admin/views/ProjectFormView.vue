@@ -2,9 +2,11 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { currentBuddhistYear } from '@/shared/utils/buddhistYear'
+import { formatThaiDateTime } from '@/shared/utils/thaiDate'
 import { PROJECT_STATUS } from '@/shared/constants/status'
 import { villageLabel } from '@/shared/utils/village'
-import { parseGpsInput } from '@/shared/utils/gps'
+import { parseGpsInput, parseMapInput } from '@/shared/utils/gps'
+import { reverseGeocode } from '@/services/geocoding'
 import {
   addProjectNote,
   createProject,
@@ -27,9 +29,7 @@ import {
   fetchStrategyOptions,
   fetchVillageOptions,
 } from '@/services/lookups'
-import { fetchProjectAuditLog } from '@/services/auditLog'
 import AdminIcon from '@/Admin/components/icons/AdminIcon.vue'
-import AuditTimeline from '@/Admin/components/AuditTimeline.vue'
 import ConfirmDialog from '@/Admin/components/ConfirmDialog.vue'
 import EmptyState from '@/Admin/components/EmptyState.vue'
 import ProjectDocumentView from '@/Admin/components/ProjectDocumentView.vue'
@@ -124,14 +124,11 @@ const noteError = ref('')
 // หมายเหตุที่ยังไม่ถูกบันทึก (ใช้เฉพาะโหมดสร้างใหม่ — บันทึกพร้อมการสร้างการ์ด)
 const stagedNotes = ref([])
 
-// ประวัติการเปลี่ยนแปลง (audit_log)
-const auditEntries = ref([])
-const auditLoading = ref(false)
-
 // เก็บ id หลังสร้างการ์ดสำเร็จ เพื่อกันสร้างโครงการซ้ำถ้าบันทึกส่วนย่อยพังกลางทาง
 const createdProjectId = ref(null)
 
 const gpsInput = ref('')
+const gpsApplying = ref(false)
 
 const stagedFiles = ref([])
 const showInput = reactive({ doc: true, before: true, after: true })
@@ -169,6 +166,19 @@ const primaryLabel = computed(() => {
   return 'บันทึกการเปลี่ยนแปลง'
 })
 
+// Error รายช่องของแท็บ 1 (แสดงใต้ช่องนั้น ไม่รวมเป็นข้อความเดียว)
+const coreFieldErrors = reactive({
+  name: '',
+  villageId: '',
+  infraTypeId: '',
+  objective: '',
+  strategyId: '',
+  planYear: '',
+  planEndYear: '',
+})
+
+const planFieldErrors = reactive({ plannedEnd: '' })
+
 // แท็บ 2–4 ถูกปิดไว้จนกว่าข้อมูลแท็บ 1 จะครบ (เฉพาะโหมดสร้างใหม่)
 function isTabDisabled(tabKey) {
   if (!isCreateMode.value) return false
@@ -176,55 +186,58 @@ function isTabDisabled(tabKey) {
   return coreErrors().length > 0
 }
 
+// กฎของแท็บ 1 — ใช้ร่วมกันทั้งการแสดง error รายช่องและการเช็คก่อนข้ามแท็บ
+function coreFieldMessages() {
+  const start = Number(coreForm.planYear)
+  const end = Number(coreForm.planEndYear)
+
+  return {
+    name: coreForm.name.trim() ? '' : 'กรุณากรอกชื่อโครงการ',
+    villageId: !isCreateMode.value || coreForm.villageId ? '' : 'กรุณาเลือกหมู่บ้าน',
+    infraTypeId: coreForm.infraTypeId ? '' : 'กรุณาเลือกประเภทโครงสร้างพื้นฐาน',
+    objective: coreForm.objective.trim() ? '' : 'กรุณากรอกวัตถุประสงค์',
+    strategyId: coreForm.strategyId ? '' : 'กรุณาเลือกยุทธศาสตร์',
+    planYear: start ? '' : 'กรุณาระบุปีเริ่มต้นของแผน',
+    planEndYear: !end
+      ? 'กรุณาระบุปีสิ้นสุดของแผน'
+      : start && end < start
+        ? 'ปีสิ้นสุดต้องไม่น้อยกว่าปีเริ่มต้น'
+        : '',
+  }
+}
+
+function validateCoreFields() {
+  Object.assign(coreFieldErrors, coreFieldMessages())
+  return !Object.values(coreFieldErrors).some(Boolean)
+}
+
 function coreErrors() {
-  const errors = []
-  if (!coreForm.name.trim()) errors.push('กรุณากรอกชื่อโครงการ')
-  if (isCreateMode.value && !coreForm.villageId) errors.push('กรุณาเลือกหมู่บ้าน')
-  if (!coreForm.infraTypeId) errors.push('กรุณาเลือกประเภทโครงสร้างพื้นฐาน')
-  if (!coreForm.objective.trim()) errors.push('กรุณากรอกวัตถุประสงค์')
-  if (!coreForm.strategyId) errors.push('กรุณาเลือกยุทธศาสตร์')
-  if (!Number(coreForm.planYear)) errors.push('กรุณาระบุปีเริ่มต้นของแผน')
-  if (!Number(coreForm.planEndYear)) errors.push('กรุณาระบุปีสิ้นสุดของแผน')
-  if (
-    Number(coreForm.planYear) &&
-    Number(coreForm.planEndYear) &&
-    Number(coreForm.planEndYear) < Number(coreForm.planYear)
-  ) {
-    errors.push('ปีสิ้นสุดของแผนต้องไม่น้อยกว่าปีเริ่มต้น')
-  }
-  return errors
+  return Object.values(coreFieldMessages()).filter(Boolean)
 }
 
-function locationErrors() {
-  const errors = []
-  if (!locationForm.locationText.trim() && !locationForm.latitude && !locationForm.longitude) {
-    errors.push('กรุณาระบุที่ตั้งหรือพิกัด GPS')
-  }
-  if (!(Number(locationForm.budgetAmount) > 0)) errors.push('กรุณาระบุงบประมาณมากกว่า 0')
-  if (!locationForm.budgetYears.length) errors.push('กรุณาเลือกปีที่อนุมัติงบประมาณ')
-  if (!locationForm.fundingSourceId) errors.push('กรุณาเลือกแหล่งเงิน')
-  return errors
+function clearCoreError(field) {
+  coreFieldErrors[field] = ''
 }
 
-function planErrors(requireComplete) {
-  const errors = []
-  if (planForm.plannedStart && planForm.plannedEnd && planForm.plannedEnd < planForm.plannedStart) {
-    errors.push('วันที่คาดว่าจะสิ้นสุดต้องไม่น้อยกว่าวันที่เริ่ม')
-  }
-  if (!requireComplete) return errors
-  if (!planForm.plannedStart) errors.push('กรุณาระบุวันที่คาดว่าจะเริ่ม')
-  if (!planForm.plannedEnd) errors.push('กรุณาระบุวันที่คาดว่าจะสิ้นสุด')
-  if (!planForm.agencyIds.length && !planForm.mainAgencyId) {
-    errors.push('กรุณาเลือกหน่วยงานผู้รับผิดชอบอย่างน้อย 1 หน่วยงาน')
-  }
-  return errors
+// แท็บ 2–4 ไม่บังคับ — ตรวจแค่ความสอดคล้องของวันที่ถ้ากรอกทั้งคู่
+function validateOptionalPlanFields() {
+  planFieldErrors.plannedEnd =
+    planForm.plannedStart && planForm.plannedEnd && planForm.plannedEnd < planForm.plannedStart
+      ? 'วันที่คาดว่าจะสิ้นสุดต้องไม่น้อยกว่าวันที่เริ่ม'
+      : ''
+  return !planFieldErrors.plannedEnd
 }
 
-function startErrors() {
-  const errors = [...coreErrors(), ...locationErrors(), ...planErrors(true)]
-  const attachmentCount = (project.value?.attachments?.length ?? 0) + stagedFiles.value.length
-  if (!attachmentCount) errors.push('กรุณาแนบเอกสารประกอบอย่างน้อย 1 ไฟล์')
-  return errors
+function validateFormBeforeSave() {
+  if (!validateCoreFields()) {
+    activeTab.value = 'core'
+    return false
+  }
+  if (!validateOptionalPlanFields()) {
+    activeTab.value = 'plan'
+    return false
+  }
+  return true
 }
 
 async function loadLookups() {
@@ -319,30 +332,11 @@ async function loadProject() {
     showInput.doc = !hasDoc && !stagedFiles.value.some((sf) => sf.group === 'doc')
     showInput.before = !hasBefore && !stagedFiles.value.some((sf) => sf.group === 'before')
     showInput.after = !hasAfter && !stagedFiles.value.some((sf) => sf.group === 'after')
-
-    await loadAuditLog()
   } catch (err) {
     error.value = err.message
     project.value = null
   } finally {
     loading.value = false
-  }
-}
-
-async function loadAuditLog() {
-  if (isCreateMode.value || !projectId.value) {
-    auditEntries.value = []
-    return
-  }
-
-  auditLoading.value = true
-  try {
-    auditEntries.value = await fetchProjectAuditLog(projectId.value)
-  } catch (err) {
-    // ประวัติโหลดไม่ได้ไม่ควรทำให้หน้าโครงการพัง
-    auditEntries.value = []
-  } finally {
-    auditLoading.value = false
   }
 }
 
@@ -363,7 +357,6 @@ onMounted(async () => {
     loading.value = false
   } else {
     await loadProject()
-    if (isStartMode.value) activeTab.value = firstIncompleteTab()
   }
 })
 
@@ -403,21 +396,67 @@ function showSaveMessage(message, isError = false) {
   } catch (e) {}
 }
 
-function onPlanRangeChange() {
-  const year = Number(coreForm.planYear)
-  if (year < 2400 || year > 2700) return
-  const end = Number(coreForm.planEndYear)
-  if (!end || end < year) coreForm.planEndYear = year + 4
+function onPlanYearInput(event) {
+  clearCoreError('planYear')
+  clearCoreError('planEndYear')
+
+  const year = Number(event.target.value)
+  if (!Number.isInteger(year) || year < 2400 || year > 2700) return
+
+  // กรอกปีเริ่มต้นแล้วคำนวณปีสิ้นสุดให้ทันที (ช่วงแผนละ 5 ปี)
+  coreForm.planEndYear = Math.min(year + 4, 2700)
 }
 
-function applyGps() {
-  const { latitude, longitude } = parseGpsInput(gpsInput.value)
-  if (latitude !== null && longitude !== null) {
-    locationForm.latitude = latitude
-    locationForm.longitude = longitude
-    gpsInput.value = `${latitude}, ${longitude}`
-  } else {
-    showSaveMessage('ไม่สามารถอ่านพิกัดได้ กรุณาวางในรูปแบบ "ละติจูด, ลองจิจูด"', true)
+// วางลิงก์ Google Maps หรือพิกัด แล้วเติมทั้งพิกัด GPS และที่ตั้งโครงการ
+async function applyGps() {
+  if (gpsApplying.value) return
+
+  const { latitude, longitude, placeName, isShort } = parseMapInput(gpsInput.value)
+
+  if (isShort) {
+    showSaveMessage(
+      'ลิงก์ย่อของ Google Maps อ่านไม่ได้ กรุณาเปิดลิงก์แล้วคัดลอก URL เต็มที่มี @lat,lng มาแทน',
+      true,
+    )
+    return
+  }
+
+  if (latitude === null || longitude === null) {
+    showSaveMessage(
+      'ไม่สามารถอ่านพิกัดได้ กรุณาวางลิงก์ Google Maps หรือ "ละติจูด, ลองจิจูด"',
+      true,
+    )
+    return
+  }
+
+  locationForm.latitude = latitude
+  locationForm.longitude = longitude
+  gpsInput.value = `${latitude}, ${longitude}`
+
+  // ลิงก์ที่มีชื่อสถานที่อยู่แล้ว ไม่ต้องเรียกบริการแปลงที่อยู่
+  if (!locationForm.locationText.trim() && placeName) {
+    locationForm.locationText = placeName
+    showSaveMessage('แปลงพิกัดและที่ตั้งโครงการเรียบร้อยแล้ว')
+    return
+  }
+
+  // ผู้ใช้กรอกที่ตั้งไว้เองแล้ว — อย่าทับ
+  if (locationForm.locationText.trim()) {
+    showSaveMessage('แปลงพิกัดเรียบร้อยแล้ว')
+    return
+  }
+
+  gpsApplying.value = true
+  try {
+    const address = await reverseGeocode(latitude, longitude)
+    if (address) {
+      locationForm.locationText = address
+      showSaveMessage('แปลงพิกัดและที่ตั้งโครงการเรียบร้อยแล้ว')
+    } else {
+      showSaveMessage('ได้พิกัดแล้ว แต่ไม่พบที่อยู่สำหรับพิกัดนี้ กรุณากรอกที่ตั้งเอง', true)
+    }
+  } finally {
+    gpsApplying.value = false
   }
 }
 
@@ -438,24 +477,8 @@ function toggleAgency(id) {
   else planForm.agencyIds.splice(idx, 1)
 }
 
-// โหมดเริ่มดำเนินการ: เปิดไปแท็บแรกที่ข้อมูลยังไม่ครบ (เริ่มจากแท็บ 2 ตามสเปก)
-function firstIncompleteTab() {
-  if (coreErrors().length) return 'core'
-  if (locationErrors().length) return 'location'
-  const attachmentCount = (project.value?.attachments?.length ?? 0) + stagedFiles.value.length
-  if (!attachmentCount) return 'plan'
-  if (planErrors(true).length) return 'plan'
-  return 'location'
-}
-
 function goNext() {
-  if (activeTab.value === 'core') {
-    const errors = coreErrors()
-    if (errors.length) {
-      showSaveMessage(errors.join(' / '), true)
-      return
-    }
-  }
+  if (activeTab.value === 'core' && !validateCoreFields()) return
   if (!isLastTab.value) activeTab.value = tabItems[activeTabIndex.value + 1].key
 }
 
@@ -463,16 +486,10 @@ function goPrev() {
   if (activeTabIndex.value > 0) activeTab.value = tabItems[activeTabIndex.value - 1].key
 }
 
-// บันทึกทุกแท็บในครั้งเดียว
-async function persistAll({ requireComplete = false } = {}) {
+// บันทึกทุกแท็บในครั้งเดียว — บังคับเฉพาะแท็บ 1
+async function persistAll() {
   if (isReadOnly.value) return false
-
-  const errors = [...coreErrors(), ...planErrors(requireComplete)]
-  if (requireComplete) errors.push(...locationErrors())
-  if (errors.length) {
-    showSaveMessage(errors.join(' / '), true)
-    return false
-  }
+  if (!validateFormBeforeSave()) return false
 
   syncGpsFromInput()
   saving.value = true
@@ -591,32 +608,28 @@ async function persistAll({ requireComplete = false } = {}) {
 }
 
 async function handleSave() {
-  const ok = await persistAll({ requireComplete: false })
+  const ok = await persistAll()
   if (!ok) return
   await loadProject()
   showSaveMessage('บันทึกการเปลี่ยนแปลงเรียบร้อยแล้ว')
 }
 
 async function handleCreate() {
-  const ok = await persistAll({ requireComplete: true })
+  const ok = await persistAll()
   if (!ok) return
   router.push({ path: '/admin/projects', query: { created: '1' } })
 }
 
-// ตรวจความครบถ้วนก่อน แล้วค่อยให้ยืนยัน จากนั้นจึงบันทึกและเปลี่ยนสถานะ
+// ตรวจแท็บ 1 แล้วค่อยให้ยืนยัน จากนั้นจึงบันทึกและเปลี่ยนสถานะ
 function requestStart() {
-  const errors = startErrors()
-  if (errors.length) {
-    showSaveMessage(errors.join(' / '), true)
-    return
-  }
+  if (!validateFormBeforeSave()) return
   confirmStart.value = true
 }
 
 async function confirmStartRun() {
   starting.value = true
   try {
-    const ok = await persistAll({ requireComplete: true })
+    const ok = await persistAll()
     if (!ok) {
       confirmStart.value = false
       return
@@ -905,7 +918,11 @@ function goBack() {
                 maxlength="200"
                 :disabled="isReadOnly"
                 class="mt-1 h-11 w-full rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
+                @input="clearCoreError('name')"
               />
+              <p v-if="coreFieldErrors.name" class="mt-1 text-[11px] text-red-700">
+                {{ coreFieldErrors.name }}
+              </p>
             </div>
 
             <div>
@@ -917,6 +934,7 @@ function goBack() {
                   <select
                     v-model="coreForm.villageId"
                     class="h-11 w-full appearance-none rounded-[8px] border border-[#BFC9C3] bg-white pl-3 pr-8 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
+                    @change="clearCoreError('villageId')"
                   >
                     <option value="">เลือกหมู่บ้าน</option>
                     <option v-for="v in villages" :key="v.village_id" :value="v.village_id">
@@ -928,6 +946,9 @@ function goBack() {
                     class="pointer-events-none absolute right-3 top-[13px] h-4 w-4 text-[#505F76]"
                   />
                 </div>
+                <p v-if="coreFieldErrors.villageId" class="mt-1 text-[11px] text-red-700">
+                  {{ coreFieldErrors.villageId }}
+                </p>
               </template>
               <template v-else>
                 <p
@@ -936,7 +957,7 @@ function goBack() {
                   {{ villageLabel(project.villageName) }} หมู่ {{ project.mooNo }}
                 </p>
                 <p class="mt-1 text-[10px] leading-[15px] text-[#707974]">
-                  หมู่บ้านย้ายไม่ได้หลังสร้าง (BR-04)
+                  หมู่บ้านย้ายไม่ได้หลังสร้าง
                 </p>
               </template>
             </div>
@@ -950,6 +971,7 @@ function goBack() {
                   v-model="coreForm.infraTypeId"
                   :disabled="isReadOnly"
                   class="h-11 w-full appearance-none rounded-[8px] border border-[#BFC9C3] bg-white pl-3 pr-8 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
+                  @change="clearCoreError('infraTypeId')"
                 >
                   <option value="">เลือกประเภท</option>
                   <option
@@ -965,6 +987,9 @@ function goBack() {
                   class="pointer-events-none absolute right-3 top-[13px] h-4 w-4 text-[#505F76]"
                 />
               </div>
+              <p v-if="coreFieldErrors.infraTypeId" class="mt-1 text-[11px] text-red-700">
+                {{ coreFieldErrors.infraTypeId }}
+              </p>
             </div>
 
             <div class="sm:col-span-2">
@@ -977,32 +1002,47 @@ function goBack() {
                 maxlength="1000"
                 :disabled="isReadOnly"
                 class="mt-1 w-full resize-none rounded-[8px] border border-[#BFC9C3] bg-white px-3 py-2 text-[13px] leading-[19px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
+                @input="clearCoreError('objective')"
               />
+              <p v-if="coreFieldErrors.objective" class="mt-1 text-[11px] text-red-700">
+                {{ coreFieldErrors.objective }}
+              </p>
             </div>
 
             <div>
               <label class="block text-[13px] font-medium text-[#181C1B]">
                 ช่วงปีแผน (พ.ศ.) <span class="text-[#B91C1C]">*</span>
               </label>
-              <div class="mt-1 flex items-center gap-2">
-                <input
-                  v-model.number="coreForm.planYear"
-                  type="number"
-                  min="2400"
-                  max="2700"
-                  :disabled="isReadOnly"
-                  class="h-11 w-full rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
-                  @input="onPlanRangeChange"
-                />
-                <span class="text-[12px] text-[#505F76]">ถึง</span>
-                <input
-                  v-model.number="coreForm.planEndYear"
-                  type="number"
-                  min="2400"
-                  max="2700"
-                  :disabled="isReadOnly"
-                  class="h-11 w-full rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
-                />
+              <div class="mt-1 flex items-start gap-2">
+                <div class="min-w-0 flex-1">
+                  <input
+                    v-model.number="coreForm.planYear"
+                    type="number"
+                    min="2400"
+                    max="2700"
+                    :disabled="isReadOnly"
+                    class="h-11 w-full rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
+                    @input="onPlanYearInput"
+                  />
+                  <p v-if="coreFieldErrors.planYear" class="mt-1 text-[11px] text-red-700">
+                    {{ coreFieldErrors.planYear }}
+                  </p>
+                </div>
+                <span class="pt-[13px] text-[12px] text-[#505F76]">ถึง</span>
+                <div class="min-w-0 flex-1">
+                  <input
+                    v-model.number="coreForm.planEndYear"
+                    type="number"
+                    min="2400"
+                    max="2700"
+                    :disabled="isReadOnly"
+                    class="h-11 w-full rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
+                    @input="clearCoreError('planEndYear')"
+                  />
+                  <p v-if="coreFieldErrors.planEndYear" class="mt-1 text-[11px] text-red-700">
+                    {{ coreFieldErrors.planEndYear }}
+                  </p>
+                </div>
               </div>
             </div>
 
@@ -1015,6 +1055,7 @@ function goBack() {
                   v-model="coreForm.strategyId"
                   :disabled="isReadOnly"
                   class="h-11 w-full appearance-none rounded-[8px] border border-[#BFC9C3] bg-white pl-3 pr-8 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
+                  @change="clearCoreError('strategyId')"
                 >
                   <option value="">เลือกยุทธศาสตร์</option>
                   <option v-for="s in strategies" :key="s.strategy_id" :value="s.strategy_id">
@@ -1026,6 +1067,9 @@ function goBack() {
                   class="pointer-events-none absolute right-3 top-[13px] h-4 w-4 text-[#505F76]"
                 />
               </div>
+              <p v-if="coreFieldErrors.strategyId" class="mt-1 text-[11px] text-red-700">
+                {{ coreFieldErrors.strategyId }}
+              </p>
             </div>
           </div>
         </div>
@@ -1061,27 +1105,28 @@ function goBack() {
 
             <div class="sm:col-span-2">
               <label class="block text-[13px] font-medium text-[#181C1B]">
-                พิกัด GPS (วาง lat, lng)
+                พิกัด GPS (วางลิงก์หรือ lat, lng)
               </label>
               <div class="mt-1 flex gap-2">
                 <input
                   v-model="gpsInput"
                   type="text"
-                  :disabled="isReadOnly"
-                  placeholder="เช่น 18.7883, 98.9853 หรือวางลิงก์ Google Maps"
+                  :disabled="isReadOnly || gpsApplying"
+                  placeholder="วางลิงก์ Google Maps หรือ 18.7883, 98.9853"
                   class="h-11 flex-1 rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none placeholder:text-[#707974] focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
                 />
                 <button
                   type="button"
                   class="h-11 shrink-0 rounded-[8px] border border-[#BFC9C3] bg-white px-4 text-[12px] text-[#181C1B] transition hover:bg-[#F1F4F2] disabled:opacity-50"
-                  :disabled="isReadOnly"
+                  :disabled="isReadOnly || gpsApplying"
                   @click="applyGps"
                 >
-                  แปลงพิกัด
+                  {{ gpsApplying ? 'กำลังแปลง…' : 'แปลงพิกัด' }}
                 </button>
               </div>
               <p class="mt-1 text-[10px] leading-[15px] text-[#707974]">
-                วางพิกัดแล้วกด "แปลงพิกัด" หรือปล่อยไว้แล้วกดบันทึก ระบบจะแปลงให้อัตโนมัติ
+                วางลิงก์แล้วกด "แปลงพิกัด" → ได้ทั้งพิกัด GPS และที่ตั้งโครงการอัตโนมัติ
+                (ถ้าลิงก์ย่ออ่านไม่ได้ ให้คัดลอก URL เต็มที่มี @lat,lng)
               </p>
               <p
                 v-if="locationForm.latitude && locationForm.longitude"
@@ -1093,7 +1138,7 @@ function goBack() {
 
             <div>
               <label class="block text-[13px] font-medium text-[#181C1B]">
-                งบประมาณรวม (บาท) <span class="text-[#B91C1C]">*</span>
+                งบประมาณรวม (บาท)
               </label>
               <input
                 v-model="locationForm.budgetAmount"
@@ -1107,7 +1152,7 @@ function goBack() {
 
             <div class="sm:col-span-2">
               <label class="block text-[13px] font-medium text-[#181C1B]">
-                ปีที่อนุมัติงบประมาณ <span class="text-[#B91C1C]">*</span>
+                ปีที่อนุมัติงบประมาณ
               </label>
               <div class="mt-1 flex flex-col gap-1">
                 <div
@@ -1143,7 +1188,7 @@ function goBack() {
 
             <div class="sm:col-span-2">
               <label class="block text-[13px] font-medium text-[#181C1B]">
-                แหล่งเงิน <span class="text-[#B91C1C]">*</span>
+                แหล่งเงิน
               </label>
               <div class="relative mt-1">
                 <select
@@ -1185,7 +1230,7 @@ function goBack() {
               <!-- 1. เอกสารประกอบ -->
               <div class="rounded-[10px] border border-[#BFC9C3]/70 bg-[#F1F4F2]/40 p-4">
                 <h3 class="text-[13px] font-semibold text-[#181C1B]">
-                  เอกสารประกอบ <span class="text-[#B91C1C]">*</span>
+                  เอกสารประกอบ
                 </h3>
                 <div
                   v-if="showInput.doc"
@@ -1518,31 +1563,36 @@ function goBack() {
             <div class="mt-4 grid gap-4 sm:grid-cols-2">
               <div>
                 <label class="block text-[13px] font-medium text-[#181C1B]">
-                  วันที่คาดว่าจะเริ่ม <span class="text-[#B91C1C]">*</span>
+                  วันที่คาดว่าจะเริ่ม
                 </label>
                 <input
                   v-model="planForm.plannedStart"
                   type="date"
                   :disabled="isReadOnly"
                   class="mt-1 h-11 w-full rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
+                  @input="planFieldErrors.plannedEnd = ''"
                 />
               </div>
               <div>
                 <label class="block text-[13px] font-medium text-[#181C1B]">
-                  วันที่คาดว่าจะสิ้นสุด <span class="text-[#B91C1C]">*</span>
+                  วันที่คาดว่าจะสิ้นสุด
                 </label>
                 <input
                   v-model="planForm.plannedEnd"
                   type="date"
                   :disabled="isReadOnly"
                   class="mt-1 h-11 w-full rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
+                  @input="planFieldErrors.plannedEnd = ''"
                 />
+                <p v-if="planFieldErrors.plannedEnd" class="mt-1 text-[11px] text-red-700">
+                  {{ planFieldErrors.plannedEnd }}
+                </p>
               </div>
             </div>
 
             <div class="mt-4">
               <label class="block text-[13px] font-medium text-[#181C1B]">
-                หน่วยงานผู้รับผิดชอบหลัก (MAIN) <span class="text-[#B91C1C]">*</span>
+                หน่วยงานผู้รับผิดชอบหลัก (MAIN)
               </label>
               <div class="relative mt-1">
                 <select
@@ -1601,7 +1651,7 @@ function goBack() {
         >
           <h2 class="text-[16px] font-semibold leading-[22px] text-[#181C1B]">หมายเหตุ</h2>
           <p class="mt-1 text-[11px] leading-[17px] text-[#505F76]">
-            เพิ่มหมายเหตุได้อย่างเดียว (BR-12)
+            เพิ่มหมายเหตุได้อย่างเดียว
             <template v-if="isCreateMode"> — หมายเหตุจะถูกบันทึกพร้อมการสร้างการ์ด</template>
           </p>
 
@@ -1615,7 +1665,9 @@ function goBack() {
               class="rounded-[8px] border border-[#E3E8E5] bg-[#F8FAFC] px-3 py-2 text-[12px] text-[#181C1B]"
             >
               <p class="whitespace-pre-wrap">{{ note.content }}</p>
-              <p class="mt-1 text-[10px] text-[#707974]">{{ note.createdAt }}</p>
+              <p v-if="formatThaiDateTime(note.createdAt)" class="mt-1.5 text-[11px] text-[#505F76]">
+                เมื่อ {{ formatThaiDateTime(note.createdAt) }}
+              </p>
             </li>
             <li
               v-for="(note, index) in stagedNotes"
@@ -1624,7 +1676,9 @@ function goBack() {
             >
               <div class="min-w-0">
                 <p class="whitespace-pre-wrap">{{ note.content }}</p>
-                <p class="mt-1 text-[10px] text-[#707974]">ยังไม่บันทึก</p>
+                <p class="mt-1.5 text-[11px] text-[#505F76]">
+                  ยังไม่บันทึก — จะถูกบันทึกเมื่อสร้างการ์ด
+                </p>
               </div>
               <button
                 v-if="!isReadOnly"
@@ -1660,16 +1714,6 @@ function goBack() {
                 {{ noteSaving ? 'กำลังบันทึก…' : 'เพิ่มหมายเหตุ' }}
               </button>
             </div>
-          </div>
-
-          <div v-if="!isCreateMode && project" class="mt-6 border-t border-[#E3E8E5] pt-4">
-            <h3 class="text-[14px] font-semibold leading-[20px] text-[#181C1B]">
-              ประวัติการเปลี่ยนแปลง
-            </h3>
-            <p class="mt-1 text-[11px] leading-[17px] text-[#505F76]">
-              บันทึกอัตโนมัติเมื่อข้อมูลโครงการถูกแก้ไข
-            </p>
-            <AuditTimeline :entries="auditEntries" :loading="auditLoading" />
           </div>
         </div>
 

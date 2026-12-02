@@ -28,6 +28,20 @@ function cleanName(name) {
   return value
 }
 
+// ตรวจชื่อซ้ำฝั่งแอปเพื่อให้ข้อความตรงกันทุกตาราง (DB unique เป็นชั้นสุดท้าย)
+async function assertNameUnique(kind, name, ignoreId = null) {
+  const config = configOf(kind)
+  const { data, error } = await supabase
+    .from(config.table)
+    .select(config.id)
+    .eq(config.name, name)
+
+  if (error) throw error
+
+  const duplicated = (data ?? []).some((row) => row[config.id] !== ignoreId)
+  if (duplicated) throw new Error('ชื่อนี้มีอยู่แล้ว กรุณาใช้ชื่ออื่น')
+}
+
 // จำนวนโครงการ (ไม่นับที่ถูกลบ) แยกตามตัวเลือกของข้อมูลพื้นฐานแต่ละชนิด
 async function fetchActiveProjectIds() {
   const { data, error } = await supabase
@@ -44,8 +58,8 @@ async function fetchProjectCountMap(kind) {
     return new Map()
   }
 
+  // infra / strategy: นับจากคอลัมน์ตรงในตาราง project (ไม่นับโครงการที่ถูกลบ)
   if (kind === 'infra' || kind === 'strategy') {
-    // infra นับจาก project.infra_type_id, strategy นับจาก project.strategy_id
     const column = kind === 'infra' ? 'infra_type_id' : 'strategy_id'
     const { data, error } = await supabase
       .from('project')
@@ -57,13 +71,14 @@ async function fetchProjectCountMap(kind) {
     const map = new Map()
     for (const row of data ?? []) {
       const key = row[column]
+      if (key === null || key === undefined) continue
       map.set(key, (map.get(key) ?? 0) + 1)
     }
     return map
   }
 
   if (kind !== 'agency' && kind !== 'funding') {
-    // kind ที่ไม่รู้จัก → ไม่มีตัวเลขให้แสดง (กันบั๊กเดิมที่นับผิดตาราง)
+    // kind ที่ไม่รู้จัก → ไม่มีตัวเลขให้แสดง (กันการนับผิดตาราง)
     return new Map()
   }
 
@@ -131,7 +146,10 @@ export async function fetchMasterCounts() {
 
 export async function createMasterOption(kind, name, extra = {}) {
   const config = configOf(kind)
-  const payload = { [config.name]: cleanName(name) }
+  const value = cleanName(name)
+  await assertNameUnique(kind, value)
+
+  const payload = { [config.name]: value }
   if (config.extra && extra.agencyType) payload[config.extra] = extra.agencyType
 
   const { data, error } = await supabase
@@ -186,12 +204,18 @@ export async function deleteMasterOption(kind, id) {
   }
 }
 
-// BR-26 (เดิม): ใช้การปิดใช้งานแทนการลบ
-export async function updateMasterOption(kind, id, { name, isActive }) {
+// เดิม: ใช้การปิดใช้งานแทนการลบ
+export async function updateMasterOption(kind, id, { name, isActive, agencyType }) {
   const config = configOf(kind)
+  const value = cleanName(name)
+  await assertNameUnique(kind, value, id)
+
+  const payload = { [config.name]: value, is_active: Boolean(isActive) }
+  if (config.extra && agencyType) payload[config.extra] = agencyType
+
   const { error } = await supabase
     .from(config.table)
-    .update({ [config.name]: cleanName(name), is_active: isActive })
+    .update(payload)
     .eq(config.id, id)
 
   if (error) throw friendlyError(error)

@@ -1,6 +1,6 @@
 ﻿import { supabase } from './supabase'
 
-// ตัวเลือกในฟอร์มสร้างการ์ดโครงการ (BR-02, F03)
+// ตัวเลือกในฟอร์มสร้างการ์ดโครงการ (F03)
 export async function fetchVillageOptions() {
   const { data, error } = await supabase
     .from('village')

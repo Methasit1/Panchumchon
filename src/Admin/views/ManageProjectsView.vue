@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { currentBuddhistYear } from '@/shared/utils/buddhistYear'
+import { matchesProjectSearch } from '@/shared/utils/projectSearch'
 import { MANAGE_PAGE_SIZE, STATUS_SORT_ORDER } from '@/shared/constants/project'
 import { PROJECT_STATUS } from '@/shared/constants/status'
 import {
@@ -12,7 +13,6 @@ import {
   getStartBlockers,
   softDeleteProject,
 } from '@/services/projects'
-import { fetchPlanYears as fetchFiscalYears } from '@/services/dashboard'
 import { ALL_PLANS, fetchPlanPeriods } from '@/services/planPeriods'
 import { FISCAL_YEAR_FILTER } from '@/shared/constants/project'
 import { fetchInfraTypeOptions, fetchStrategyOptions, fetchVillageOptions } from '@/services/lookups'
@@ -33,7 +33,6 @@ const year = currentBuddhistYear()
 
 const planPeriods = ref([])
 const selectedPlanId = ref(ALL_PLANS)
-const availableFiscalYears = ref([year])
 const selectedFiscalYear = ref(FISCAL_YEAR_FILTER.ALL)
 
 const projects = ref([])
@@ -65,8 +64,9 @@ const activePlan = computed(
   () => planPeriods.value.find((period) => period.id === selectedPlanId.value) ?? null,
 )
 
+// ยังไม่เลือกแผน ("ทุกแผน") → ไม่แสดงเลขปี ต้องเลือกแผนก่อน (เหมือนแดชบอร์ด)
 const fiscalYearOptions = computed(() => {
-  if (selectedPlanId.value === ALL_PLANS || !activePlan.value) return availableFiscalYears.value
+  if (selectedPlanId.value === ALL_PLANS || !activePlan.value) return []
 
   const years = []
   for (let value = activePlan.value.endYear; value >= activePlan.value.startYear; value -= 1) {
@@ -97,11 +97,7 @@ const filteredProjects = computed(() => {
     if (status.value && project.status !== status.value) return false
 
     if (keyword) {
-      const haystack = [project.name, project.villageName]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase()
-      if (!haystack.includes(keyword)) return false
+      if (!matchesProjectSearch(project, keyword)) return false
     }
 
     return true
@@ -201,18 +197,16 @@ onMounted(async () => {
   }
 
   try {
-    const [villageList, infraTypeList, strategyList, periods, fiscalYears] = await Promise.all([
+    const [villageList, infraTypeList, strategyList, periods] = await Promise.all([
       fetchVillageOptions(),
       fetchInfraTypeOptions(),
       fetchStrategyOptions(),
       fetchPlanPeriods().catch(() => []),
-      fetchFiscalYears(),
     ])
     villages.value = villageList
     infraTypes.value = infraTypeList
     strategies.value = strategyList
     planPeriods.value = periods
-    availableFiscalYears.value = fiscalYears.length ? fiscalYears : [year]
 
     // ค่าเริ่มต้น = "ทุกแผน" (ไม่ล็อกไว้ที่แผนใดแผนหนึ่ง) เหมือนแดชบอร์ด
     selectedPlanId.value = ALL_PLANS
@@ -311,7 +305,7 @@ const confirmText = computed(() => {
   }
   return {
     title: 'ลบโครงการ',
-    message: `${action.project.name}\nใช้เฉพาะกรณีลงข้อมูลผิด โครงการจะหายจากระบบและประชาชนจะไม่เห็นข้อมูลนี้ (BR-18)`,
+    message: `${action.project.name}\nใช้เฉพาะกรณีลงข้อมูลผิด โครงการจะหายจากระบบและประชาชนจะไม่เห็นข้อมูลนี้`,
     confirmLabel: 'ยืนยันลบ',
     tone: 'danger',
   }

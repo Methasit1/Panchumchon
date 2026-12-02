@@ -13,7 +13,7 @@ const router = useRouter()
 
 const isEmpty = computed(() => props.village.projectCount === 0)
 
-// แสดงเฉพาะสถานะที่มีจำนวนมากกว่า 0 เรียงตามลำดับความคืบหน้า (BR-13)
+// แสดงเฉพาะสถานะที่มีจำนวนมากกว่า 0 เรียงตามลำดับความคืบหน้า
 const statusSummary = computed(() => {
   const order = [
     PROJECT_STATUS.IN_PROGRESS,
