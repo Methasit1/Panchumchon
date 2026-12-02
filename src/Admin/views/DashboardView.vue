@@ -1,10 +1,10 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
-import { fetchDashboardData, fetchPlanYears, summarize } from '@/services/dashboard'
+import { fetchDashboardData, summarize } from '@/services/dashboard'
 import { ALL_PLANS, fetchPlanPeriods, planPeriodLabel } from '@/services/planPeriods'
 import { FISCAL_YEAR_FILTER } from '@/shared/constants/project'
-import { currentBuddhistYear } from '@/shared/utils/buddhistYear'
 import { formatNumber } from '@/shared/utils/format'
+import { matchesProjectSearch } from '@/shared/utils/projectSearch'
 import { PROJECT_STATUS, STATUS_LABEL } from '@/shared/constants/status'
 import { STATUS_DOT } from '@/shared/constants/colors'
 import AdminIcon from '@/Admin/components/icons/AdminIcon.vue'
@@ -17,7 +17,6 @@ const PAGE_SIZE = 10
 
 const planPeriods = ref([])
 const selectedPlanId = ref(ALL_PLANS)
-const availableFiscalYears = ref([])
 const selectedFiscalYear = ref(FISCAL_YEAR_FILTER.ALL)
 
 const projects = ref([])
@@ -38,8 +37,9 @@ const activePlan = computed(
 )
 
 // เมื่อเลือกช่วงปีแผน ตัวเลือกปีงบประมาณจะเป็นปีในแผนนั้นทันที
+// ยังไม่เลือกแผน ("ทุกแผน") → ไม่แสดงเลขปี ต้องเลือกแผนก่อน
 const fiscalYearOptions = computed(() => {
-  if (selectedPlanId.value === ALL_PLANS || !activePlan.value) return availableFiscalYears.value
+  if (selectedPlanId.value === ALL_PLANS || !activePlan.value) return []
 
   const years = []
   for (let year = activePlan.value.endYear; year >= activePlan.value.startYear; year -= 1) {
@@ -114,11 +114,7 @@ const filteredProjects = computed(() => {
     if (status.value && project.status !== status.value) return false
 
     if (keyword) {
-      const haystack = [project.name, project.villageName]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase()
-      if (!haystack.includes(keyword)) return false
+      if (!matchesProjectSearch(project, keyword)) return false
     }
 
     return true
@@ -149,13 +145,7 @@ async function loadDashboard() {
 
 onMounted(async () => {
   try {
-    // ช่วงปีแผนสรุปจากข้อมูลที่กรอกตอนสร้างการ์ดโครงการ
-    const [periods, years] = await Promise.all([
-      fetchPlanPeriods().catch(() => []),
-      fetchPlanYears(),
-    ])
-    planPeriods.value = periods
-    availableFiscalYears.value = years.length ? years : [currentBuddhistYear()]
+    planPeriods.value = await fetchPlanPeriods().catch(() => [])
 
     // ค่าเริ่มต้น = "ทุกแผน" (ไม่ล็อกไว้ที่แผนใดแผนหนึ่ง)
     selectedPlanId.value = ALL_PLANS
