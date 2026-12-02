@@ -4,7 +4,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { currentBuddhistYear } from '@/shared/utils/buddhistYear'
 import { PROJECT_STATUS } from '@/shared/constants/status'
 import { villageLabel } from '@/shared/utils/village'
-import { parseGpsInput } from '@/shared/utils/gps'
+import { parseGpsInput, parseMapInput } from '@/shared/utils/gps'
+import { reverseGeocode } from '@/services/geocoding'
 import {
   addProjectNote,
   createProject,
@@ -126,6 +127,7 @@ const stagedNotes = ref([])
 const createdProjectId = ref(null)
 
 const gpsInput = ref('')
+const gpsApplying = ref(false)
 
 const stagedFiles = ref([])
 const showInput = reactive({ doc: true, before: true, after: true })
@@ -404,14 +406,56 @@ function onPlanYearInput(event) {
   coreForm.planEndYear = Math.min(year + 4, 2700)
 }
 
-function applyGps() {
-  const { latitude, longitude } = parseGpsInput(gpsInput.value)
-  if (latitude !== null && longitude !== null) {
-    locationForm.latitude = latitude
-    locationForm.longitude = longitude
-    gpsInput.value = `${latitude}, ${longitude}`
-  } else {
-    showSaveMessage('ไม่สามารถอ่านพิกัดได้ กรุณาวางในรูปแบบ "ละติจูด, ลองจิจูด"', true)
+// วางลิงก์ Google Maps หรือพิกัด แล้วเติมทั้งพิกัด GPS และที่ตั้งโครงการ
+async function applyGps() {
+  if (gpsApplying.value) return
+
+  const { latitude, longitude, placeName, isShort } = parseMapInput(gpsInput.value)
+
+  if (isShort) {
+    showSaveMessage(
+      'ลิงก์ย่อของ Google Maps อ่านไม่ได้ กรุณาเปิดลิงก์แล้วคัดลอก URL เต็มที่มี @lat,lng มาแทน',
+      true,
+    )
+    return
+  }
+
+  if (latitude === null || longitude === null) {
+    showSaveMessage(
+      'ไม่สามารถอ่านพิกัดได้ กรุณาวางลิงก์ Google Maps หรือ "ละติจูด, ลองจิจูด"',
+      true,
+    )
+    return
+  }
+
+  locationForm.latitude = latitude
+  locationForm.longitude = longitude
+  gpsInput.value = `${latitude}, ${longitude}`
+
+  // ลิงก์ที่มีชื่อสถานที่อยู่แล้ว ไม่ต้องเรียกบริการแปลงที่อยู่
+  if (!locationForm.locationText.trim() && placeName) {
+    locationForm.locationText = placeName
+    showSaveMessage('แปลงพิกัดและที่ตั้งโครงการเรียบร้อยแล้ว')
+    return
+  }
+
+  // ผู้ใช้กรอกที่ตั้งไว้เองแล้ว — อย่าทับ
+  if (locationForm.locationText.trim()) {
+    showSaveMessage('แปลงพิกัดเรียบร้อยแล้ว')
+    return
+  }
+
+  gpsApplying.value = true
+  try {
+    const address = await reverseGeocode(latitude, longitude)
+    if (address) {
+      locationForm.locationText = address
+      showSaveMessage('แปลงพิกัดและที่ตั้งโครงการเรียบร้อยแล้ว')
+    } else {
+      showSaveMessage('ได้พิกัดแล้ว แต่ไม่พบที่อยู่สำหรับพิกัดนี้ กรุณากรอกที่ตั้งเอง', true)
+    }
+  } finally {
+    gpsApplying.value = false
   }
 }
 
@@ -1060,27 +1104,28 @@ function goBack() {
 
             <div class="sm:col-span-2">
               <label class="block text-[13px] font-medium text-[#181C1B]">
-                พิกัด GPS (วาง lat, lng)
+                พิกัด GPS (วางลิงก์หรือ lat, lng)
               </label>
               <div class="mt-1 flex gap-2">
                 <input
                   v-model="gpsInput"
                   type="text"
-                  :disabled="isReadOnly"
-                  placeholder="เช่น 18.7883, 98.9853 หรือวางลิงก์ Google Maps"
+                  :disabled="isReadOnly || gpsApplying"
+                  placeholder="วางลิงก์ Google Maps หรือ 18.7883, 98.9853"
                   class="h-11 flex-1 rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none placeholder:text-[#707974] focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
                 />
                 <button
                   type="button"
                   class="h-11 shrink-0 rounded-[8px] border border-[#BFC9C3] bg-white px-4 text-[12px] text-[#181C1B] transition hover:bg-[#F1F4F2] disabled:opacity-50"
-                  :disabled="isReadOnly"
+                  :disabled="isReadOnly || gpsApplying"
                   @click="applyGps"
                 >
-                  แปลงพิกัด
+                  {{ gpsApplying ? 'กำลังแปลง…' : 'แปลงพิกัด' }}
                 </button>
               </div>
               <p class="mt-1 text-[10px] leading-[15px] text-[#707974]">
-                วางพิกัดแล้วกด "แปลงพิกัด" หรือปล่อยไว้แล้วกดบันทึก ระบบจะแปลงให้อัตโนมัติ
+                วางลิงก์แล้วกด "แปลงพิกัด" → ได้ทั้งพิกัด GPS และที่ตั้งโครงการอัตโนมัติ
+                (ถ้าลิงก์ย่ออ่านไม่ได้ ให้คัดลอก URL เต็มที่มี @lat,lng)
               </p>
               <p
                 v-if="locationForm.latitude && locationForm.longitude"
