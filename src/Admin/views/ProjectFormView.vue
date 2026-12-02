@@ -27,7 +27,9 @@ import {
   fetchStrategyOptions,
   fetchVillageOptions,
 } from '@/services/lookups'
+import { fetchProjectAuditLog } from '@/services/auditLog'
 import AdminIcon from '@/Admin/components/icons/AdminIcon.vue'
+import AuditTimeline from '@/Admin/components/AuditTimeline.vue'
 import ConfirmDialog from '@/Admin/components/ConfirmDialog.vue'
 import EmptyState from '@/Admin/components/EmptyState.vue'
 import ProjectDocumentView from '@/Admin/components/ProjectDocumentView.vue'
@@ -121,6 +123,10 @@ const noteSaving = ref(false)
 const noteError = ref('')
 // หมายเหตุที่ยังไม่ถูกบันทึก (ใช้เฉพาะโหมดสร้างใหม่ — บันทึกพร้อมการสร้างการ์ด)
 const stagedNotes = ref([])
+
+// ประวัติการเปลี่ยนแปลง (audit_log)
+const auditEntries = ref([])
+const auditLoading = ref(false)
 
 // เก็บ id หลังสร้างการ์ดสำเร็จ เพื่อกันสร้างโครงการซ้ำถ้าบันทึกส่วนย่อยพังกลางทาง
 const createdProjectId = ref(null)
@@ -313,11 +319,30 @@ async function loadProject() {
     showInput.doc = !hasDoc && !stagedFiles.value.some((sf) => sf.group === 'doc')
     showInput.before = !hasBefore && !stagedFiles.value.some((sf) => sf.group === 'before')
     showInput.after = !hasAfter && !stagedFiles.value.some((sf) => sf.group === 'after')
+
+    await loadAuditLog()
   } catch (err) {
     error.value = err.message
     project.value = null
   } finally {
     loading.value = false
+  }
+}
+
+async function loadAuditLog() {
+  if (isCreateMode.value || !projectId.value) {
+    auditEntries.value = []
+    return
+  }
+
+  auditLoading.value = true
+  try {
+    auditEntries.value = await fetchProjectAuditLog(projectId.value)
+  } catch (err) {
+    // ประวัติโหลดไม่ได้ไม่ควรทำให้หน้าโครงการพัง
+    auditEntries.value = []
+  } finally {
+    auditLoading.value = false
   }
 }
 
@@ -1635,6 +1660,16 @@ function goBack() {
                 {{ noteSaving ? 'กำลังบันทึก…' : 'เพิ่มหมายเหตุ' }}
               </button>
             </div>
+          </div>
+
+          <div v-if="!isCreateMode && project" class="mt-6 border-t border-[#E3E8E5] pt-4">
+            <h3 class="text-[14px] font-semibold leading-[20px] text-[#181C1B]">
+              ประวัติการเปลี่ยนแปลง
+            </h3>
+            <p class="mt-1 text-[11px] leading-[17px] text-[#505F76]">
+              บันทึกอัตโนมัติเมื่อข้อมูลโครงการถูกแก้ไข
+            </p>
+            <AuditTimeline :entries="auditEntries" :loading="auditLoading" />
           </div>
         </div>
 

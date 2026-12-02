@@ -1,9 +1,11 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { formatNumber } from '@/shared/utils/format'
 import { formatThaiDate } from '@/shared/utils/thaiDate'
 import { villageLabel } from '@/shared/utils/village'
+import { fetchProjectAuditLog } from '@/services/auditLog'
 import AdminIcon from './icons/AdminIcon.vue'
+import AuditTimeline from './AuditTimeline.vue'
 import StatusBadge from './StatusBadge.vue'
 
 const props = defineProps({
@@ -61,6 +63,22 @@ const gpsLabel = computed(() => {
 })
 
 const notes = computed(() => props.project.notes ?? [])
+
+// ประวัติการเปลี่ยนแปลง (audit_log)
+const auditEntries = ref([])
+const auditLoading = ref(false)
+
+onMounted(async () => {
+  if (!props.project?.id) return
+  auditLoading.value = true
+  try {
+    auditEntries.value = await fetchProjectAuditLog(props.project.id)
+  } catch (err) {
+    auditEntries.value = []
+  } finally {
+    auditLoading.value = false
+  }
+})
 
 function printDocument() {
   window.print()
@@ -257,6 +275,11 @@ function printDocument() {
           <span v-else>{{ doc.fileName }}</span>
         </li>
       </ul>
+    </section>
+
+    <section class="mt-6 border-t border-[#E3E8E5] pt-4">
+      <h2 class="text-[14px] font-semibold text-[#1D5C48]">ประวัติการเปลี่ยนแปลง</h2>
+      <AuditTimeline :entries="auditEntries" :loading="auditLoading" />
     </section>
   </article>
 </template>
