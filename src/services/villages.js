@@ -96,23 +96,36 @@ export async function updateVillage(villageId, { name, mooNo, isActive }) {
   if (error) throw friendlyError(error)
 }
 
-// นับโครงการที่อ้างอิงหมู่บ้านนี้ (รวมโครงการที่ถูกลบ เพราะ FK ยังอยู่)
+// นับโครงการที่อ้างอิงหมู่บ้านนี้ แยกโครงการที่ใช้งานอยู่กับที่ถูกลบแล้ว
 export async function countVillageUsage(villageId) {
-  const { count, error } = await supabase
+  const { data, error } = await supabase
     .from('project')
-    .select('village_id', { count: 'exact', head: true })
+    .select('is_deleted')
     .eq('village_id', villageId)
 
   if (error) throw error
-  return count ?? 0
+  const rows = data ?? []
+  const deleted = rows.filter((row) => row.is_deleted).length
+  return { active: rows.length - deleted, deleted }
 }
 
 // ลบจริงจากฐานข้อมูล — ถ้ามีโครงการใช้งานอยู่จะไม่ลบและแจ้งเตือน
 export async function deleteVillage(villageId) {
-  const used = await countVillageUsage(villageId)
+  const { active, deleted } = await countVillageUsage(villageId)
 
-  if (used > 0) {
-    throw new Error(`ไม่สามารถลบหมู่บ้านนี้ได้ เนื่องจากมีโครงการใช้งานอยู่ ${used} โครงการ`)
+  if (active > 0) {
+    throw new Error(`ไม่สามารถลบหมู่บ้านนี้ได้ เนื่องจากมีโครงการใช้งานอยู่ ${active} โครงการ`)
+  }
+
+  // ตัดการอ้างอิงจากโครงการที่ถูกลบแล้ว เพื่อให้ลบหมู่บ้านได้
+  if (deleted > 0) {
+    const { error: detachError } = await supabase
+      .from('project')
+      .update({ village_id: null })
+      .eq('village_id', villageId)
+      .eq('is_deleted', true)
+
+    if (detachError) throw detachError
   }
 
   const { error } = await supabase.from('village').delete().eq('village_id', villageId)
