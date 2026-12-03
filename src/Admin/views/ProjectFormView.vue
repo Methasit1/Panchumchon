@@ -179,11 +179,21 @@ const coreFieldErrors = reactive({
 
 const planFieldErrors = reactive({ plannedEnd: '' })
 
-// แท็บ 2–4 ถูกปิดไว้จนกว่าข้อมูลแท็บ 1 จะครบ (เฉพาะโหมดสร้างใหม่)
+// Error รายช่องของแท็บ 2 — บังคับทั้งโหมดสร้างใหม่และแก้ไข
+const locationFieldErrors = reactive({
+  budgetAmount: '',
+  budgetYears: '',
+  fundingSourceId: '',
+})
+
+// แท็บ 2 เปิดได้เมื่อแท็บ 1 ครบ; แท็บ 3–4 ต้องรอทั้งแท็บ 1 และ 2
 function isTabDisabled(tabKey) {
-  if (!isCreateMode.value) return false
+  if (isReadOnly.value) return false
   if (tabKey === 'core') return false
-  return coreErrors().length > 0
+
+  const coreInvalid = coreErrors().length > 0
+  if (tabKey === 'location') return coreInvalid
+  return coreInvalid || locationErrors().length > 0
 }
 
 // กฎของแท็บ 1 — ใช้ร่วมกันทั้งการแสดง error รายช่องและการเช็คก่อนข้ามแท็บ
@@ -219,7 +229,35 @@ function clearCoreError(field) {
   coreFieldErrors[field] = ''
 }
 
-// แท็บ 2–4 ไม่บังคับ — ตรวจแค่ความสอดคล้องของวันที่ถ้ากรอกทั้งคู่
+// กฎของแท็บ 2 — งบประมาณรวม, ปีที่อนุมัติงบประมาณ, แหล่งเงิน
+function locationFieldMessages() {
+  const amount = locationForm.budgetAmount
+  const amountFilled =
+    amount !== '' && amount !== null && amount !== undefined && Number.isFinite(Number(amount))
+
+  return {
+    budgetAmount: amountFilled ? '' : 'กรุณากรอกงบประมาณรวม',
+    budgetYears: locationForm.budgetYears.length
+      ? ''
+      : 'กรุณาเลือกปีที่อนุมัติงบประมาณอย่างน้อย 1 ปี',
+    fundingSourceId: locationForm.fundingSourceId ? '' : 'กรุณาเลือกแหล่งเงิน',
+  }
+}
+
+function locationErrors() {
+  return Object.values(locationFieldMessages()).filter(Boolean)
+}
+
+function validateLocationFields() {
+  Object.assign(locationFieldErrors, locationFieldMessages())
+  return !Object.values(locationFieldErrors).some(Boolean)
+}
+
+function clearLocationError(field) {
+  locationFieldErrors[field] = ''
+}
+
+// แท็บ 3–4 ไม่บังคับ — ตรวจแค่ความสอดคล้องของวันที่ถ้ากรอกทั้งคู่
 function validateOptionalPlanFields() {
   planFieldErrors.plannedEnd =
     planForm.plannedStart && planForm.plannedEnd && planForm.plannedEnd < planForm.plannedStart
@@ -231,6 +269,10 @@ function validateOptionalPlanFields() {
 function validateFormBeforeSave() {
   if (!validateCoreFields()) {
     activeTab.value = 'core'
+    return false
+  }
+  if (!validateLocationFields()) {
+    activeTab.value = 'location'
     return false
   }
   if (!validateOptionalPlanFields()) {
@@ -326,6 +368,15 @@ async function loadProject() {
         ? String(planForm.agencyIds[0])
         : ''
 
+    // ล้าง error ค้างจากฟอร์มก่อนหน้า
+    Object.keys(coreFieldErrors).forEach((key) => {
+      coreFieldErrors[key] = ''
+    })
+    Object.keys(locationFieldErrors).forEach((key) => {
+      locationFieldErrors[key] = ''
+    })
+    planFieldErrors.plannedEnd = ''
+
     const hasDoc = (data.attachments || []).some((a) => !/ก่อนทำ|หลังทำ/.test(a.docTypeName))
     const hasBefore = (data.attachments || []).some((a) => /ก่อนทำ/.test(a.docTypeName))
     const hasAfter = (data.attachments || []).some((a) => /หลังทำ/.test(a.docTypeName))
@@ -365,10 +416,9 @@ onBeforeUnmount(() => {
   if (toastTimer) clearTimeout(toastTimer)
 })
 
-watch(activeTab, () => {
-  if (isCreateMode.value && isTabDisabled(activeTab.value)) {
-    activeTab.value = 'core'
-  }
+watch(activeTab, (tab) => {
+  if (!isTabDisabled(tab)) return
+  activeTab.value = coreErrors().length > 0 ? 'core' : 'location'
 })
 
 function showSaveMessage(message, isError = false) {
@@ -433,16 +483,10 @@ async function applyGps() {
   locationForm.longitude = longitude
   gpsInput.value = `${latitude}, ${longitude}`
 
-  // ลิงก์ที่มีชื่อสถานที่อยู่แล้ว ไม่ต้องเรียกบริการแปลงที่อยู่
-  if (!locationForm.locationText.trim() && placeName) {
+  // กด "แปลงพิกัด" ถือว่าเป็นคำสั่งชัดเจน → อัปเดตที่ตั้งโครงการทับค่าเดิมเสมอ
+  if (placeName) {
     locationForm.locationText = placeName
     showSaveMessage('แปลงพิกัดและที่ตั้งโครงการเรียบร้อยแล้ว')
-    return
-  }
-
-  // ผู้ใช้กรอกที่ตั้งไว้เองแล้ว — อย่าทับ
-  if (locationForm.locationText.trim()) {
-    showSaveMessage('แปลงพิกัดเรียบร้อยแล้ว')
     return
   }
 
@@ -452,8 +496,10 @@ async function applyGps() {
     if (address) {
       locationForm.locationText = address
       showSaveMessage('แปลงพิกัดและที่ตั้งโครงการเรียบร้อยแล้ว')
-    } else {
+    } else if (!locationForm.locationText.trim()) {
       showSaveMessage('ได้พิกัดแล้ว แต่ไม่พบที่อยู่สำหรับพิกัดนี้ กรุณากรอกที่ตั้งเอง', true)
+    } else {
+      showSaveMessage('อัปเดตพิกัดแล้ว แต่ไม่พบที่อยู่ใหม่ จึงคงที่ตั้งเดิมไว้')
     }
   } finally {
     gpsApplying.value = false
@@ -479,6 +525,7 @@ function toggleAgency(id) {
 
 function goNext() {
   if (activeTab.value === 'core' && !validateCoreFields()) return
+  if (activeTab.value === 'location' && !validateLocationFields()) return
   if (!isLastTab.value) activeTab.value = tabItems[activeTabIndex.value + 1].key
 }
 
@@ -1138,7 +1185,7 @@ function goBack() {
 
             <div>
               <label class="block text-[13px] font-medium text-[#181C1B]">
-                งบประมาณรวม (บาท)
+                งบประมาณรวม (บาท) <span class="text-[#B91C1C]">*</span>
               </label>
               <input
                 v-model="locationForm.budgetAmount"
@@ -1147,12 +1194,16 @@ function goBack() {
                 step="0.01"
                 :disabled="isReadOnly"
                 class="mt-1 h-11 w-full rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
+                @input="clearLocationError('budgetAmount')"
               />
+              <p v-if="locationFieldErrors.budgetAmount" class="mt-1 text-[11px] text-red-700">
+                {{ locationFieldErrors.budgetAmount }}
+              </p>
             </div>
 
             <div class="sm:col-span-2">
               <label class="block text-[13px] font-medium text-[#181C1B]">
-                ปีที่อนุมัติงบประมาณ
+                ปีที่อนุมัติงบประมาณ <span class="text-[#B91C1C]">*</span>
               </label>
               <div class="mt-1 flex flex-col gap-1">
                 <div
@@ -1166,6 +1217,7 @@ function goBack() {
                     v-model="locationForm.budgetYears"
                     :disabled="isReadOnly"
                     class="h-4 w-4 rounded border-[#BFC9C3] text-[#1D5C48] focus:ring-[#1D5C48]/20"
+                    @change="clearLocationError('budgetYears')"
                   />
                   <span>{{ y }}</span>
                   <input
@@ -1184,17 +1236,21 @@ function goBack() {
               <p class="mt-1 text-[10px] leading-[15px] text-[#707974]">
                 เลือกปีที่โครงการนี้ได้รับอนุมัติงบประมาณ (เลือกได้หลายปี)
               </p>
+              <p v-if="locationFieldErrors.budgetYears" class="mt-1 text-[11px] text-red-700">
+                {{ locationFieldErrors.budgetYears }}
+              </p>
             </div>
 
             <div class="sm:col-span-2">
               <label class="block text-[13px] font-medium text-[#181C1B]">
-                แหล่งเงิน
+                แหล่งเงิน <span class="text-[#B91C1C]">*</span>
               </label>
               <div class="relative mt-1">
                 <select
                   v-model="locationForm.fundingSourceId"
                   :disabled="isReadOnly"
                   class="h-11 w-full appearance-none rounded-[8px] border border-[#BFC9C3] bg-white pl-3 pr-8 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
+                  @change="clearLocationError('fundingSourceId')"
                 >
                   <option value="">เลือกแหล่งเงิน</option>
                   <option
@@ -1210,6 +1266,9 @@ function goBack() {
                   class="pointer-events-none absolute right-3 top-[13px] h-4 w-4 text-[#505F76]"
                 />
               </div>
+              <p v-if="locationFieldErrors.fundingSourceId" class="mt-1 text-[11px] text-red-700">
+                {{ locationFieldErrors.fundingSourceId }}
+              </p>
             </div>
           </div>
         </div>
