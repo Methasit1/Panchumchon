@@ -25,8 +25,7 @@ function yearFromQuery() {
   return Number.isFinite(value) && value > 0 ? value : ''
 }
 
-// ปีที่โชว์ใน dropdown: มี 2566–2570 ตายตัว + ปีที่พบใน DB + ปีจาก URL (เช่น 2571)
-const FIXED_YEARS = [2566, 2567, 2568, 2569, 2570]
+// ปีที่โชว์ใน dropdown: ใช้ปีที่มีการอนุมัติจริงใน DB + ปีจาก URL เพื่อให้ลิงก์ที่แชร์ไว้ไม่พัง
 
 const STATUS_STYLE = {
   [PROJECT_STATUS.PENDING_APPROVAL]: {
@@ -68,6 +67,8 @@ const village = ref(null)
 const projects = ref([])
 const loading = ref(true)
 const errorMessage = ref('')
+const page = ref(1)
+const PAGE_SIZE = 6
 
 const years = ref([])
 const selectedYear = ref(yearFromQuery())
@@ -82,7 +83,6 @@ const activeYear = computed(() => {
 const yearOptions = computed(() => {
   const fromQuery = yearFromQuery()
   const merged = [
-    ...FIXED_YEARS,
     ...years.value,
     ...(Number.isFinite(fromQuery) && fromQuery > 0 ? [fromQuery] : []),
     ...(Number.isFinite(Number(selectedYear.value)) && Number(selectedYear.value) > 0
@@ -105,6 +105,34 @@ const filterCounts = computed(() => {
 const visibleProjects = computed(() => {
   if (activeFilter.value === 'ALL') return projects.value
   return projects.value.filter((project) => project.status === activeFilter.value)
+})
+
+const totalPages = computed(() => Math.max(1, Math.ceil(visibleProjects.value.length / PAGE_SIZE)))
+
+const pagedProjects = computed(() => {
+  const safePage = Math.min(Math.max(1, page.value), totalPages.value)
+  const start = (safePage - 1) * PAGE_SIZE
+  return visibleProjects.value.slice(start, start + PAGE_SIZE)
+})
+
+const pageItems = computed(() => {
+  const total = totalPages.value
+  const current = Math.min(Math.max(1, page.value), total)
+  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1)
+
+  const items = []
+  const add = (value) => {
+    if (items[items.length - 1] !== value) items.push(value)
+  }
+
+  add(1)
+  const start = Math.max(2, current - 1)
+  const end = Math.min(total - 1, current + 1)
+  if (start > 2) add('...')
+  for (let i = start; i <= end; i += 1) add(i)
+  if (end < total - 1) add('...')
+  add(total)
+  return items
 })
 
 function statusStyle(status) {
@@ -203,15 +231,25 @@ async function loadData({ force = false } = {}) {
 
 watch(villageId, () => {
   activeFilter.value = 'ALL'
+  page.value = 1
   village.value = getCachedVillage(villageId.value)
   projects.value = getCachedProjects(villageId.value, activeYear.value) ?? []
   loadData()
 })
 
 watch(selectedYear, () => {
+  page.value = 1
   syncYearQuery()
   projects.value = getCachedProjects(villageId.value, activeYear.value) ?? []
   loadData()
+})
+
+watch(activeFilter, () => {
+  page.value = 1
+})
+
+watch(totalPages, (total) => {
+  if (page.value > total) page.value = total
 })
 
 onMounted(async () => {
@@ -330,7 +368,7 @@ onMounted(async () => {
 
       <div v-else class="mt-4 grid gap-4 lg:grid-cols-2">
         <article
-          v-for="project in visibleProjects"
+          v-for="project in pagedProjects"
           :key="project.id"
           :class="project.status === PROJECT_STATUS.CANCELLED ? 'opacity-70' : ''"
           class="overflow-hidden rounded-[12px] border border-[#BFC9C3] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
@@ -418,6 +456,55 @@ onMounted(async () => {
           </div>
         </article>
       </div>
+
+      <nav
+        v-if="!loading && !errorMessage && visibleProjects.length > 0"
+        class="mt-8 flex items-center justify-center gap-1.5"
+        aria-label="แบ่งหน้ารายการโครงการ"
+      >
+        <button
+          type="button"
+          class="inline-flex h-8 w-8 items-center justify-center rounded-[6px] border text-[13px] transition focus:outline-none focus:ring-2 focus:ring-[#1D5C48]/20"
+          :class="page <= 1 ? 'cursor-not-allowed border-[#E5E7EB] bg-[#F8FAFC] text-[#BFC9C3]' : 'border-[#BFC9C3] bg-white text-[#505F76] hover:border-[#1D5C48]/40 hover:text-[#1D5C48]'"
+          :disabled="page <= 1"
+          aria-label="หน้าก่อนหน้า"
+          @click="page = Math.max(1, page - 1)"
+        >
+          &lt;
+        </button>
+
+        <template v-for="(item, index) in pageItems" :key="`${item}-${index}`">
+          <span
+            v-if="item === '...'"
+            class="inline-flex h-8 min-w-8 items-center justify-center px-1 text-[13px] text-[#707974]"
+            aria-hidden="true"
+          >
+            ...
+          </span>
+          <button
+            v-else
+            type="button"
+            class="inline-flex h-8 min-w-8 items-center justify-center rounded-[6px] border px-2 text-[13px] font-medium transition focus:outline-none focus:ring-2 focus:ring-[#1D5C48]/20"
+            :class="item === page ? 'border-[#1D5C48] bg-[#1D5C48] text-white' : 'border-[#BFC9C3] bg-white text-[#505F76] hover:border-[#1D5C48]/40 hover:text-[#1D5C48]'"
+            :aria-current="item === page ? 'page' : undefined"
+            :aria-label="`หน้า ${item}`"
+            @click="page = item"
+          >
+            {{ item }}
+          </button>
+        </template>
+
+        <button
+          type="button"
+          class="inline-flex h-8 w-8 items-center justify-center rounded-[6px] border text-[13px] transition focus:outline-none focus:ring-2 focus:ring-[#1D5C48]/20"
+          :class="page >= totalPages ? 'cursor-not-allowed border-[#E5E7EB] bg-[#F8FAFC] text-[#BFC9C3]' : 'border-[#BFC9C3] bg-white text-[#505F76] hover:border-[#1D5C48]/40 hover:text-[#1D5C48]'"
+          :disabled="page >= totalPages"
+          aria-label="หน้าถัดไป"
+          @click="page = Math.min(totalPages, page + 1)"
+        >
+          &gt;
+        </button>
+      </nav>
     </main>
   </div>
 </template>
