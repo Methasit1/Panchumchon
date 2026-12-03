@@ -102,7 +102,7 @@ const locationForm = reactive({
   latitude: '',
   longitude: '',
   locationText: '',
-  budgetAmount: '',
+  budgetAmount: 0,
   fiscalYear: '',
   budgetYears: [],
   budgetYearAmounts: {},
@@ -342,7 +342,7 @@ async function loadProject() {
     locationForm.latitude = data.location?.latitude ?? ''
     locationForm.longitude = data.location?.longitude ?? ''
     locationForm.locationText = data.location?.text ?? ''
-    locationForm.budgetAmount = data.budget ?? ''
+    locationForm.budgetAmount = data.budget ?? 0
     locationForm.fiscalYear = data.location?.fiscalYear ?? ''
     locationForm.budgetYears = (data.budgetYears ?? []).slice()
     locationForm.budgetYearAmounts = { ...(data.budgetYearAmounts ?? {}) }
