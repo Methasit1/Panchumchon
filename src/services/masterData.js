@@ -42,7 +42,7 @@ async function assertNameUnique(kind, name, ignoreId = null) {
   if (duplicated) throw new Error('ชื่อนี้มีอยู่แล้ว กรุณาใช้ชื่ออื่น')
 }
 
-// จำนวนโครงการ (ไม่นับที่ถูกลบ) แยกตามตัวเลือกของข้อมูลพื้นฐานแต่ละชนิด
+// จำนวนโครงการที่ใช้งานอยู่ (ไม่นับที่ถูกลบ) แยกตามตัวเลือกของข้อมูลพื้นฐานแต่ละชนิด
 async function fetchActiveProjectIds() {
   const { data, error } = await supabase
     .from('project')
@@ -54,13 +54,10 @@ async function fetchActiveProjectIds() {
 }
 
 async function fetchProjectCountMap(kind) {
-  if (kind === 'village') {
-    return new Map()
-  }
-
-  // infra / strategy: นับจากคอลัมน์ตรงในตาราง project (ไม่นับโครงการที่ถูกลบ)
-  if (kind === 'infra' || kind === 'strategy') {
-    const column = kind === 'infra' ? 'infra_type_id' : 'strategy_id'
+  // village / infra / strategy: นับจากคอลัมน์ตรงในตาราง project (ไม่นับโครงการที่ถูกลบ)
+  if (kind === 'village' || kind === 'infra' || kind === 'strategy') {
+    const column =
+      kind === 'village' ? 'village_id' : kind === 'infra' ? 'infra_type_id' : 'strategy_id'
     const { data, error } = await supabase
       .from('project')
       .select(column)
@@ -78,7 +75,6 @@ async function fetchProjectCountMap(kind) {
   }
 
   if (kind !== 'agency' && kind !== 'funding') {
-    // kind ที่ไม่รู้จัก → ไม่มีตัวเลขให้แสดง (กันการนับผิดตาราง)
     return new Map()
   }
 
@@ -171,27 +167,114 @@ const REFERENCES = {
   funding: { table: 'project_location_budget', column: 'funding_source_id' },
 }
 
-// นับการอ้างอิงทั้งหมด "รวมโครงการที่ถูกลบ" เพราะ FK ในฐานข้อมูลยังอยู่
+// นับการอ้างอิง แยกโครงการที่ใช้งานอยู่กับที่ถูกลบแล้ว
 export async function countMasterOptionUsage(kind, id) {
   const ref = REFERENCES[kind]
-  if (!ref) return 0
+  if (!ref) return { active: 0, deleted: 0 }
 
-  const { count, error } = await supabase
+  if (ref.table === 'project') {
+    const { data, error } = await supabase
+      .from('project')
+      .select('is_deleted')
+      .eq(ref.column, id)
+
+    if (error) throw error
+    const rows = data ?? []
+    const deleted = rows.filter((row) => row.is_deleted).length
+    return { active: rows.length - deleted, deleted }
+  }
+
+  const { data, error } = await supabase
     .from(ref.table)
-    .select(ref.column, { count: 'exact', head: true })
+    .select('project_id')
     .eq(ref.column, id)
 
   if (error) throw error
-  return count ?? 0
+  const projectIds = [...new Set((data ?? []).map((row) => row.project_id))]
+  if (!projectIds.length) return { active: 0, deleted: 0 }
+
+  const { data: projects, error: projectError } = await supabase
+    .from('project')
+    .select('project_id, is_deleted')
+    .in('project_id', projectIds)
+
+  if (projectError) throw projectError
+
+  const deletedIds = new Set((projects ?? []).filter((row) => row.is_deleted).map((row) => row.project_id))
+  let active = 0
+  let deleted = 0
+  for (const projectId of projectIds) {
+    if (deletedIds.has(projectId)) deleted += 1
+    else active += 1
+  }
+  return { active, deleted }
+}
+
+// ตัดการอ้างอิงจากโครงการที่ถูกลบแล้ว เพื่อให้ลบ master ได้โดยไม่กระทบโครงการที่ใช้งานอยู่
+async function detachDeletedReferences(kind, id) {
+  const ref = REFERENCES[kind]
+  if (!ref) return
+
+  if (ref.table === 'project') {
+    const { error } = await supabase
+      .from('project')
+      .update({ [ref.column]: null })
+      .eq(ref.column, id)
+      .eq('is_deleted', true)
+    if (error) throw error
+    return
+  }
+
+  const { data, error } = await supabase
+    .from(ref.table)
+    .select('project_id')
+    .eq(ref.column, id)
+
+  if (error) throw error
+  const projectIds = [...new Set((data ?? []).map((row) => row.project_id))]
+  if (!projectIds.length) return
+
+  const { data: projects, error: projectError } = await supabase
+    .from('project')
+    .select('project_id')
+    .in('project_id', projectIds)
+    .eq('is_deleted', true)
+
+  if (projectError) throw projectError
+  const deletedIds = (projects ?? []).map((row) => row.project_id)
+  if (!deletedIds.length) return
+
+  if (kind === 'agency') {
+    const { error: deleteError } = await supabase
+      .from('project_agency')
+      .delete()
+      .eq('agency_id', id)
+      .in('project_id', deletedIds)
+    if (deleteError) throw deleteError
+    return
+  }
+
+  if (kind === 'funding') {
+    const { error: updateError } = await supabase
+      .from('project_location_budget')
+      .update({ funding_source_id: null })
+      .eq('funding_source_id', id)
+      .in('project_id', deletedIds)
+    if (updateError) throw updateError
+  }
 }
 
 // ลบจริงจากฐานข้อมูล — ถ้าถูกใช้งานอยู่จะไม่ลบและแจ้งเตือน
 export async function deleteMasterOption(kind, id) {
   const config = configOf(kind)
-  const used = await countMasterOptionUsage(kind, id)
+  const { active, deleted } = await countMasterOptionUsage(kind, id)
 
-  if (used > 0) {
-    throw new Error(`ไม่สามารถลบได้ เนื่องจากมีโครงการใช้งานอยู่ ${used} รายการ`)
+  if (active > 0) {
+    throw new Error(`ไม่สามารถลบได้ เนื่องจากมีโครงการใช้งานอยู่ ${active} รายการ`)
+  }
+
+  if (deleted > 0) {
+    await detachDeletedReferences(kind, id)
   }
 
   const { error } = await supabase.from(config.table).delete().eq(config.id, id)
