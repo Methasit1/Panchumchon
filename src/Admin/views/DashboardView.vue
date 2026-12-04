@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { fetchDashboardData, summarize } from '@/services/dashboard'
 import { ALL_PLANS, fetchPlanPeriods, planPeriodLabel } from '@/services/planPeriods'
 import { FISCAL_YEAR_FILTER } from '@/shared/constants/project'
@@ -32,6 +32,18 @@ const search = ref('')
 const page = ref(1)
 
 const stats = computed(() => summarize(projects.value, villages.value))
+
+const filterBarEl = ref(null)
+
+function selectVillage(id) {
+  villageId.value = id
+  page.value = 1
+
+  // เลื่อนขึ้นไปดูผลลัพธ์ที่ตัวกรอง/ตารางด้านบนทันที
+  nextTick(() => {
+    filterBarEl.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  })
+}
 
 const activePlan = computed(
   () => planPeriods.value.find((period) => period.id === selectedPlanId.value) ?? null,
@@ -220,18 +232,20 @@ watch([villageId, status, search], () => {
       </template>
     </div>
 
-    <FilterBar
-      v-model:village-id="villageId"
-      v-model:status="status"
-      v-model:search="search"
-      v-model:plan-period-id="selectedPlanId"
-      v-model:fiscal-year="selectedFiscalYear"
-      :villages="villages"
-      :counts="stats.counts"
-      :plan-periods="planPeriods"
-      :fiscal-years="fiscalYearOptions"
-      class="mt-4"
-    />
+    <div ref="filterBarEl" class="scroll-mt-6">
+      <FilterBar
+        v-model:village-id="villageId"
+        v-model:status="status"
+        v-model:search="search"
+        v-model:plan-period-id="selectedPlanId"
+        v-model:fiscal-year="selectedFiscalYear"
+        :villages="villages"
+        :counts="stats.counts"
+        :plan-periods="planPeriods"
+        :fiscal-years="fiscalYearOptions"
+        class="mt-4"
+      />
+    </div>
 
     <section class="mt-4 rounded-[14px] border border-[#BFC9C3]/70 bg-white">
       <header class="flex items-center gap-2 px-4 py-3">
@@ -261,6 +275,7 @@ watch([villageId, status, search], () => {
           v-for="village in stats.byVillage"
           :key="village.id"
           :village="village"
+          @select="selectVillage"
         />
       </div>
       <p
