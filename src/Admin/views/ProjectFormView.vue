@@ -843,19 +843,26 @@ function goBack() {
 <template>
   <section class="text-[#181C1B]">
     <div class="flex flex-wrap items-start justify-between gap-3">
-      <div class="flex items-center gap-3">
+      <div class="flex min-w-0 items-start gap-3">
         <button
           type="button"
-          class="flex h-9 w-9 items-center justify-center rounded-[8px] border border-[#BFC9C3] bg-white text-[#505F76] transition hover:bg-[#F1F4F2]"
-          aria-label="กลับ"
+          class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-[#BFC9C3] bg-white text-[#505F76] transition hover:bg-[#F1F4F2]"
+          aria-label="กลับไปหน้าจัดการโครงการ"
+          title="กลับไปหน้าจัดการโครงการ"
           @click="goBack"
         >
           <AdminIcon name="chevron-left" class="h-4 w-4" />
         </button>
-        <div>
-          <h1 class="text-[20px] font-semibold leading-[28px]">{{ pageTitle }}</h1>
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-2">
+            <h1 class="text-[20px] font-semibold leading-[28px]">{{ pageTitle }}</h1>
+            <StatusBadge v-if="isCompleted && project" :status="project.status" />
+          </div>
           <p class="mt-[2px] text-[11px] leading-[17px] text-[#505F76]">
-            <template v-if="!isCreateMode && project">
+            <template v-if="isCompleted && project">
+              {{ villageLabel(project.villageName) }} หมู่ {{ project.mooNo }}
+            </template>
+            <template v-else-if="!isCreateMode && project">
               {{ project.code ?? '' }} · {{ villageLabel(project.villageName) }} หมู่ {{ project.mooNo
               }}{{ project.typeName ? ' · ประเภท: ' + project.typeName : ''
               }}{{ project.strategyName ? ' · ยุทธศาสตร์: ' + project.strategyName : '' }}
@@ -864,9 +871,10 @@ function goBack() {
           </p>
         </div>
       </div>
-      <div class="flex items-center gap-2">
+      <div v-if="!isCompleted" class="flex items-center gap-2">
         <StatusBadge v-if="!isCreateMode && project" :status="project.status" />
       </div>
+      <div v-else class="hidden h-9 w-[132px] shrink-0 sm:block" aria-hidden="true"></div>
     </div>
 
     <!-- แถบสถานะสำหรับโหมดเริ่มดำเนินการ -->
@@ -920,7 +928,7 @@ function goBack() {
 
     <template v-else-if="project || isCreateMode">
       <!-- โครงการที่เสร็จสิ้นแล้ว → แสดงเป็นเอกสารสรุป (ไม่ใช่ฟอร์ม) -->
-      <ProjectDocumentView v-if="isCompleted" :project="project" class="mt-4" @back="goBack" />
+      <ProjectDocumentView v-if="isCompleted" :project="project" class="mt-4" />
 
       <template v-else>
         <!-- Tabs -->
