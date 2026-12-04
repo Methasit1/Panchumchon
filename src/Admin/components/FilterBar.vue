@@ -95,7 +95,7 @@ const statusChips = computed(() => [
         <input
           v-model="search"
           type="search"
-          placeholder="ค้นหาชื่อโครงการ ชื่อหมู่บ้าน หมู่ที่ หรือสถานะ"
+          placeholder="ค้นหาชื่อโครงการ หรือหมู่บ้าน..."
           class="h-8 w-full rounded-[7px] border border-[#BFC9C3] bg-white pl-[30px] pr-3 text-[13px] text-[#181C1B] outline-none placeholder:text-[#707974] focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 sm:w-[260px]"
         />
       </div>

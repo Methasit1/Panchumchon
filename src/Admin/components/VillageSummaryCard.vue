@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { PROJECT_STATUS, STATUS_SHORT_LABEL } from '@/shared/constants/status'
+import { formatNumber } from '@/shared/utils/format'
 import { villageLabel } from '@/shared/utils/village'
 import AdminIcon from './icons/AdminIcon.vue'
 
@@ -30,10 +31,7 @@ const statusSummary = computed(() => {
     .filter((item) => item.count > 0)
 })
 
-
-
 function openProjects() {
-  // ตามที่ตกลงกัน: การ์ดหมู่บ้านกรองเฉพาะหมู่บ้าน (ไม่ส่งปีงบประมาณไปด้วย)
   router.push({
     name: 'admin-projects',
     query: { village: String(props.village.id) },
@@ -72,7 +70,12 @@ function openProjects() {
         </span>
       </div>
 
-      <!-- ความคืบหน้าเฉลี่ยถูกตัดออก (ไม่ใช้เปอร์เซ็นต์แล้ว) -->
+      <div class="mt-2 flex items-baseline justify-between gap-2 border-t border-[#E3E8E5] pt-2 text-[13px]">
+        <span class="text-[#505F76]">งบประมาณรวม:</span>
+        <span class="text-[14px] font-semibold text-[#181C1B]">
+          {{ formatNumber(village.budget) }} บาท
+        </span>
+      </div>
     </div>
 
     <div class="mt-auto pt-4">

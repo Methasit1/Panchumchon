@@ -14,6 +14,7 @@ const PROJECT_SELECT = `
   created_at,
   village:village_id ( village_id, village_name, moo_no ),
   infra_type:infra_type_id ( infra_type_id, type_name ),
+  strategy:strategy_id ( strategy_name ),
   project_location_budget ( budget_amount, fiscal_year, funding_source:funding_source_id ( source_name ) ),
   project_budget_year ( fiscal_year ),
   project_plan ( planned_start, planned_end )
@@ -40,6 +41,7 @@ function normalizeProject(row) {
     villageName: row.village?.village_name ?? '',
     mooNo: row.village?.moo_no ?? null,
     infraType: row.infra_type?.type_name ?? '',
+    strategyName: row.strategy?.strategy_name ?? '',
     budget: Number(budget?.budget_amount ?? 0),
     fundingSource: budget?.funding_source?.source_name ?? '',
     budgetYears: (row.project_budget_year ?? []).map((b) => b.fiscal_year),
@@ -122,11 +124,11 @@ export function summarize(projects, villages) {
     [PROJECT_STATUS.CANCELLED]: 0,
   }
 
-  // งบประมาณรวมนับทุกสถานะ (รวมโครงการที่ยกเลิก) ตามที่ตกลงกัน
+  // งบประมาณรวมตัดโครงการที่ยกเลิกออก (ทั้ง KPI และการ์ดรายหมู่บ้าน)
   let totalBudget = 0
   for (const project of projects) {
     if (counts[project.status] !== undefined) counts[project.status] += 1
-    totalBudget += project.budget
+    if (project.status !== PROJECT_STATUS.CANCELLED) totalBudget += project.budget
   }
 
   const byVillage = villages.map((village) => {
@@ -142,7 +144,7 @@ export function summarize(projects, villages) {
     let progressSum = 0
     for (const project of list) {
       if (statusCounts[project.status] !== undefined) statusCounts[project.status] += 1
-      budget += project.budget
+      if (project.status !== PROJECT_STATUS.CANCELLED) budget += project.budget
       progressSum += Number(project.progress) || 0
     }
 

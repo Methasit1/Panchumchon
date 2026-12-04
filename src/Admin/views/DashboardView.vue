@@ -14,6 +14,7 @@ import StatCard from '@/Admin/components/StatCard.vue'
 import VillageSummaryCard from '@/Admin/components/VillageSummaryCard.vue'
 
 const PAGE_SIZE = 10
+const INFRA_STRATEGY = 'พัฒนาโครงสร้างพื้นฐาน'
 
 const planPeriods = ref([])
 const selectedPlanId = ref(ALL_PLANS)
@@ -53,8 +54,6 @@ const noBudgetSelected = computed(
 )
 
 const scopeLabel = computed(() => {
-  if (noBudgetSelected.value) return '(ยังไม่ได้รับอนุมัติงบประมาณ)'
-  if (selectedFiscalYear.value) return `ประจำปีงบประมาณ ${selectedFiscalYear.value}`
   if (selectedPlanId.value === ALL_PLANS) return '(ทุกแผน)'
   return `(ช่วงปีแผน ${planPeriodLabel(activePlan.value)})`
 })
@@ -109,7 +108,7 @@ const filteredProjects = computed(() => {
   const keyword = search.value.trim().toLowerCase()
   const filterVillage = villageId.value === '' ? null : Number(villageId.value)
 
-  return projects.value.filter((project) => {
+  const list = projects.value.filter((project) => {
     if (filterVillage !== null && project.villageId !== filterVillage) return false
     if (status.value && project.status !== status.value) return false
 
@@ -118,6 +117,14 @@ const filteredProjects = computed(() => {
     }
 
     return true
+  })
+
+  // ให้โครงการกลุ่มยุทธศาสตร์ "พัฒนาโครงสร้างพื้นฐาน" ขึ้นก่อนเสมอ
+  // ภายในกลุ่มเดียวกันคงลำดับเดิมจาก query (created_at ascending)
+  return list.sort((a, b) => {
+    const aFirst = a.strategyName === INFRA_STRATEGY ? 0 : 1
+    const bFirst = b.strategyName === INFRA_STRATEGY ? 0 : 1
+    return aFirst - bFirst
   })
 })
 
@@ -180,7 +187,7 @@ watch([villageId, status, search], () => {
   <section class="text-[#181C1B]">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <h1 class="text-[24px] font-semibold leading-[28px]">
-        แดชบอร์ดภาพรวมการพัฒนาโครงสร้างพื้นฐาน
+        แดชบอร์ดภาพรวมโครงการแผนชุมชน
       </h1>
     </div>
 
@@ -230,7 +237,7 @@ watch([villageId, status, search], () => {
       <header class="flex items-center gap-2 px-4 py-3">
         <AdminIcon name="table" class="h-4 w-4 text-[#1D5C48]" />
         <h2 class="text-[15px] font-semibold leading-[20px]">
-          ทะเบียนโครงการโครงสร้างพื้นฐาน{{ scopeLabel }}
+          ทะเบียนโครงการแผนชุมชน {{ scopeLabel }}
         </h2>
       </header>
 
@@ -243,7 +250,7 @@ watch([villageId, status, search], () => {
 
     <section class="mt-6">
       <h2 class="text-[16px] font-semibold leading-[22px]">
-        สรุปสถานะการพัฒนาโครงสร้างพื้นฐาน รายหมู่บ้าน
+        สรุปสถานะโครงการแผนชุมชน รายหมู่บ้าน
       </h2>
       <p class="mt-[2px] text-[13px] leading-[16px] text-[#505F76]">
         ติดตามการกระจายงบประมาณและความคืบหน้าของโครงการในแต่ละหมู่บ้าน

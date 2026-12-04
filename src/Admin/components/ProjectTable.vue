@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue'
+import { PROJECT_STATUS } from '@/shared/constants/status'
 import { formatNumber } from '@/shared/utils/format'
 import { villageLabel } from '@/shared/utils/village'
 import PaginationBar from './PaginationBar.vue'
@@ -64,8 +65,19 @@ const rows = computed(() => {
               </span>
             </td>
 
-            <td class="px-4 py-[14px] text-right text-[15px] font-semibold leading-[18px]">
-              {{ Number(project.budget) > 0 ? formatNumber(project.budget) : '-' }}
+            <td
+              class="px-4 py-[14px] text-right text-[15px] font-semibold leading-[18px]"
+              :class="project.status === PROJECT_STATUS.CANCELLED ? 'text-[#9AA5A0]' : 'text-[#181C1B]'"
+            >
+              <span
+                :class="
+                  project.status === PROJECT_STATUS.CANCELLED && Number(project.budget) > 0
+                    ? 'line-through'
+                    : ''
+                "
+              >
+                {{ Number(project.budget) > 0 ? formatNumber(project.budget) : '-' }}
+              </span>
             </td>
 
             <td class="px-4 py-[14px]">
