@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import { displayName, isAdmin, logout } from '@/store/auth'
 import ThemeToggle from '@/Admin/components/ThemeToggle.vue'
+import AppUpdateBanner from '@/shared/components/AppUpdateBanner.vue'
 import logo from '@/assets/logo.png'
 
 const route = useRoute()
@@ -41,5 +42,7 @@ async function handleLogout() {
         <RouterView />
       </main>
     </template>
+
+    <AppUpdateBanner />
   </div>
 </template>

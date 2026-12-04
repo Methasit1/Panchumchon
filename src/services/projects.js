@@ -296,11 +296,28 @@ function buildStorageFileName(originalName) {
   return `${base}${ext ? `.${ext}` : ''}`
 }
 
+// key สำรองแบบ hex ล้วน — ใช้เมื่อ storage ปฏิเสธ key ปกติ (Invalid key)
+function buildFallbackStorageFileName(originalName) {
+  const name = String(originalName ?? '').trim()
+  const dot = name.lastIndexOf('.')
+  const rawExt = dot > 0 ? name.slice(dot + 1) : ''
+  const ext = rawExt.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 10)
+  const base = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`
+  return `${base}${ext ? `.${ext}` : ''}`
+}
+
 export async function uploadProjectAttachment(projectId, docTypeId, file) {
-  const filePath = `${projectId}/${buildStorageFileName(file.name)}`
-  const { error: uploadError } = await supabase.storage
+  let filePath = `${projectId}/${buildStorageFileName(file.name)}`
+  let { error: uploadError } = await supabase.storage
     .from('project-docs')
     .upload(filePath, file)
+
+  // กันกรณี server ยังปฏิเสธ key (เช่นมีอักขระแปลกหลุดมา) — ลองใหม่ด้วย key hex ล้วน 1 ครั้ง
+  if (uploadError && /invalid key/i.test(uploadError.message ?? '')) {
+    filePath = `${projectId}/${buildFallbackStorageFileName(file.name)}`
+    const retry = await supabase.storage.from('project-docs').upload(filePath, file)
+    uploadError = retry.error
+  }
 
   if (uploadError) {
     throw new Error(`อัปโหลดไฟล์ "${file.name}" ไม่สำเร็จ: ${uploadError.message}`)

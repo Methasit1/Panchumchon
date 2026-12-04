@@ -8,6 +8,8 @@ import logo from '@/assets/logo.png'
 const route = useRoute()
 const router = useRouter()
 
+const appVersion = __APP_VERSION__
+
 const email = ref('')
 const password = ref('')
 const remember = ref(false)
@@ -216,6 +218,9 @@ async function submitForgot() {
 
         <p class="mt-[29px] translate-x-[7px] text-center text-[11px] font-medium leading-[14px] text-[#505F76]/90">
           การเข้าสู่ระบบผ่านการเข้ารหัสความปลอดภัยตามมาตรฐานความปลอดภัยข้อมูลภาครัฐ
+        </p>
+        <p class="mt-2 text-center text-[10px] leading-[14px] text-[#505F76]/70 dark:text-[#9AA5A0]/80">
+          เวอร์ชัน {{ appVersion }}
         </p>
       </div>
     </main>
