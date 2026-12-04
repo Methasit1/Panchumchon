@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { formatNumber } from '@/shared/utils/format'
 import { formatThaiDateTime } from '@/shared/utils/thaiDate'
 import { villageLabel } from '@/shared/utils/village'
+import { getAttachmentSignedUrl } from '@/services/projects'
 
 const props = defineProps({
   project: { type: Object, required: true },
@@ -81,6 +82,23 @@ function openImage(photo, title) {
 
 function closeImage() {
   lightbox.value = null
+}
+
+// ขอ signed URL พร้อมชื่อไฟล์เดิม เพื่อให้ไฟล์ที่ดาวน์โหลดเป็นชื่อภาษาไทย
+async function downloadDocument(doc) {
+  if (!doc?.filePath) return
+  try {
+    const url = await getAttachmentSignedUrl(doc.filePath, 3600, doc.fileName || '')
+    const link = document.createElement('a')
+    link.href = url
+    link.download = doc.fileName || ''
+    link.rel = 'noopener'
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+  } catch (err) {
+    window.alert('ดาวน์โหลดไฟล์ไม่สำเร็จ: ' + (err?.message || err))
+  }
 }
 
 function handleKeydown(event) {
@@ -328,13 +346,13 @@ onUnmounted(() => {
               >
                 เปิดดู
               </a>
-              <a
-                :href="doc.previewUrl"
-                :download="doc.fileName || undefined"
+              <button
+                type="button"
                 class="inline-flex h-8 items-center rounded-[6px] bg-[#1D5C48] px-3 text-[12px] font-medium text-white transition hover:bg-[#174C3B]"
+                @click="downloadDocument(doc)"
               >
                 ดาวน์โหลด
-              </a>
+              </button>
             </template>
             <span v-else class="text-[12px] text-[#9AA5A0]">ไม่สามารถเปิดไฟล์ได้</span>
           </div>
