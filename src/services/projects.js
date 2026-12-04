@@ -278,13 +278,34 @@ export async function addProjectNote(projectId, content, noteType = 'UPDATE') {
   }
 }
 
+// Supabase Storage รับเฉพาะ key ที่เป็น ASCII — แปลงชื่อไฟล์เดิมเป็น key ที่ปลอดภัย
+// โดยยังเก็บชื่อไฟล์เดิม (รวมภาษาไทย) ไว้ใน DB เพื่อแสดงผล
+function buildStorageFileName(originalName) {
+  const name = String(originalName ?? '').trim()
+  const dot = name.lastIndexOf('.')
+  const rawExt = dot > 0 ? name.slice(dot + 1) : ''
+  const ext = rawExt.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 10)
+
+  const base = (dot > 0 ? name.slice(0, dot) : name)
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60)
+
+  const unique = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+  return `${unique}-${base || 'file'}${ext ? `.${ext}` : ''}`
+}
+
 export async function uploadProjectAttachment(projectId, docTypeId, file) {
-  const filePath = `${projectId}/${Date.now()}-${file.name}`
+  const filePath = `${projectId}/${buildStorageFileName(file.name)}`
   const { error: uploadError } = await supabase.storage
     .from('project-docs')
     .upload(filePath, file)
 
-  if (uploadError) throw uploadError
+  if (uploadError) {
+    throw new Error(`อัปโหลดไฟล์ "${file.name}" ไม่สำเร็จ: ${uploadError.message}`)
+  }
 
   const { data, error } = await supabase
     .from('project_attachment')
