@@ -58,7 +58,8 @@ async function handleLogout() {
 
 <template>
   <aside class="flex-col border-r border-[#BFC9C3]/60 bg-white">
-    <div class="flex h-[62px] shrink-0 items-center gap-2 bg-[#1D5C48] px-4 text-white">
+    <!-- แถบหัวสีเขียว + โลโก้/ชื่อ ใช้เฉพาะจอเล็ก (drawer) — จอคอมมีโลโก้และชื่ออยู่บน header แล้ว -->
+    <div class="flex h-[62px] shrink-0 items-center gap-2 bg-[#1D5C48] px-4 text-white lg:hidden">
       <span class="flex h-[22px] w-[22px] items-center justify-center overflow-hidden rounded-[5px] bg-white/15">
         <img :src="logo" alt="" class="h-[17px] w-[17px] object-contain" />
       </span>
