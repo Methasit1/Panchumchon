@@ -9,7 +9,10 @@ const route = useRoute()
 const router = useRouter()
 
 // โซน admin มี AdminLayout (header + sidebar) ของตัวเอง จึงไม่ต้องใช้ header สาธารณะซ้ำ
-const isAdminArea = computed(() => route.meta.area === 'admin')
+// ส่วนหน้า standalone (เช่น 404) ให้แสดงเฉพาะเนื้อหาของหน้า
+const isStandaloneLayout = computed(
+  () => route.meta.area === 'admin' || route.meta.standaloneLayout === true,
+)
 
 async function handleLogout() {
   await logout()
@@ -19,7 +22,7 @@ async function handleLogout() {
 
 <template>
   <div class="min-h-screen bg-[#F8FAFC] text-slate-800">
-    <RouterView v-if="isAdminArea" />
+    <RouterView v-if="isStandaloneLayout" />
 
     <template v-else>
       <header class="sticky top-0 z-20 border-b border-[#BFC9C3]/60 bg-white/80 backdrop-blur-[4px]">

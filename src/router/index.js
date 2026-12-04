@@ -6,6 +6,7 @@ import ResetPasswordView from '@/Admin/views/ResetPasswordView.vue'
 import VillageSelectView from '@/Public/views/VillageSelectView.vue'
 import VillageProjectsView from '@/Public/views/VillageProjectsView.vue'
 import ProjectDetailView from '@/Public/views/ProjectDetailView.vue'
+import NotFoundView from '@/shared/views/NotFoundView.vue'
 import AdminLayout from '@/Admin/layouts/AdminLayout.vue'
 import DashboardView from '@/Admin/views/DashboardView.vue'
 import ManageProjectsView from '@/Admin/views/ManageProjectsView.vue'
@@ -226,6 +227,17 @@ const routes = [
         },
       },
     ],
+  },
+
+  // URL/Path ที่ไม่มีในระบบ → หน้า 404 แบบเต็มจอ (ไม่ใช้ layout ของ admin/public)
+  {
+    path: '/:pathMatch(.*)*',
+    name: 'not-found',
+    component: NotFoundView,
+    meta: {
+      title: 'ไม่พบหน้า',
+      standaloneLayout: true,
+    },
   },
 ]
 
