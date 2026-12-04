@@ -17,7 +17,7 @@ const isEdit = Boolean(props.option)
 
 const form = reactive({
   name: props.option?.name ?? '',
-  agencyType: props.option?.agencyType ?? 'EXTERNAL',
+  agencyType: props.option?.agencyType ?? 'OPTH',
   isActive: props.option?.isActive ?? true,
 })
 
