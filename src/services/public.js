@@ -201,12 +201,13 @@ function isImagePath(path) {
 }
 
 // bucket `project-docs` เป็น private → ต้องสร้าง signed URL แทน getPublicUrl
-export async function getPublicAttachmentUrl(filePath, expiresIn = 3600) {
+// downloadName: ถ้าระบุ จะให้ Supabase ใส่ Content-Disposition ตามชื่อไฟล์เดิม (รวมภาษาไทย)
+export async function getPublicAttachmentUrl(filePath, expiresIn = 3600, downloadName = '') {
   const path = String(filePath ?? '').trim()
   if (!path) return ''
   const { data, error } = await supabase.storage
     .from(STORAGE_BUCKET)
-    .createSignedUrl(path, expiresIn)
+    .createSignedUrl(path, expiresIn, downloadName ? { download: downloadName } : undefined)
   if (error) {
     console.warn('Failed to create signed URL', error)
     return ''

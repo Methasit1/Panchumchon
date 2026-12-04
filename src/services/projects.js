@@ -278,7 +278,7 @@ export async function addProjectNote(projectId, content, noteType = 'UPDATE') {
   }
 }
 
-// Supabase Storage รับเฉพาะ key ที่เป็น ASCII — แปลงชื่อไฟล์เดิมเป็น key ที่ปลอดภัย
+// Supabase Storage รับเฉพาะ key ที่เป็น ASCII — ใช้ UUID ล้วนเป็นชื่อไฟล์ใน storage
 // โดยยังเก็บชื่อไฟล์เดิม (รวมภาษาไทย) ไว้ใน DB เพื่อแสดงผล
 function buildStorageFileName(originalName) {
   const name = String(originalName ?? '').trim()
@@ -286,15 +286,14 @@ function buildStorageFileName(originalName) {
   const rawExt = dot > 0 ? name.slice(dot + 1) : ''
   const ext = rawExt.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 10)
 
-  const base = (dot > 0 ? name.slice(0, dot) : name)
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-zA-Z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 60)
+  let base
+  try {
+    base = crypto.randomUUID()
+  } catch {
+    base = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+  }
 
-  const unique = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-  return `${unique}-${base || 'file'}${ext ? `.${ext}` : ''}`
+  return `${base}${ext ? `.${ext}` : ''}`
 }
 
 export async function uploadProjectAttachment(projectId, docTypeId, file) {
@@ -370,10 +369,12 @@ async function isStorageObjectGone(filePath) {
   return !(data ?? []).some((file) => file.name === name)
 }
 
-export async function getAttachmentSignedUrl(filePath, expiresIn = 3600) {
+// downloadName: ถ้าระบุ จะให้ Supabase ใส่ Content-Disposition เพื่อให้ไฟล์ที่ดาวน์โหลด
+// ใช้ชื่อเดิม (รวมภาษาไทย) แม้ storage key จะเป็น UUID
+export async function getAttachmentSignedUrl(filePath, expiresIn = 3600, downloadName = '') {
   const { data, error } = await supabase.storage
     .from('project-docs')
-    .createSignedUrl(filePath, expiresIn)
+    .createSignedUrl(filePath, expiresIn, downloadName ? { download: downloadName } : undefined)
 
   if (error) throw error
   return data?.signedUrl ?? ''
