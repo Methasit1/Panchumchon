@@ -16,6 +16,10 @@ const error = ref('')
 const loading = ref(false)
 const notice = ref(route.query.reset === '1' ? 'เปลี่ยนรหัสผ่านเรียบร้อยแล้ว กรุณาเข้าสู่ระบบด้วยรหัสผ่านใหม่' : '')
 
+// ปุ่ม "ลืมรหัสผ่าน?" ปิดไว้ชั่วคราว — ผู้ใช้ต้องใช้อีเมล/รหัสผ่านที่ผู้ดูแลระบบสร้างให้
+// เปิดคืนได้โดยเปลี่ยนเป็น true (modal และฟังก์ชันยังอยู่ครบ)
+const showForgotPassword = false
+
 const forgotOpen = ref(false)
 const forgotEmail = ref('')
 const forgotLoading = ref(false)
@@ -118,6 +122,7 @@ async function submitForgot() {
                 รหัสผ่าน
               </label>
               <button
+                v-if="showForgotPassword"
                 type="button"
                 class="translate-y-[1px] text-[11px] font-normal leading-[16px] text-[#505F76] hover:underline"
                 @click="openForgot"
