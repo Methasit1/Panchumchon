@@ -130,6 +130,12 @@ const createdProjectId = ref(null)
 const gpsInput = ref('')
 const gpsApplying = ref(false)
 
+// มีพิกัดแล้วแต่ยังไม่มีชื่อสถานที่ → เตือนให้กรอกที่ตั้งเอง (ไม่บล็อกการบันทึก)
+const gpsNeedsAddress = computed(() => {
+  const { latitude, longitude } = parseMapInput(gpsInput.value)
+  return latitude !== null && longitude !== null && !locationForm.locationText.trim()
+})
+
 const stagedFiles = ref([])
 const showInput = reactive({ doc: true, before: true, after: true })
 const attachmentSaving = ref(false)
@@ -182,8 +188,10 @@ const planFieldErrors = reactive({ plannedEnd: '' })
 // Error รายช่องของแท็บ 2 — บังคับทั้งโหมดสร้างใหม่และแก้ไข
 const locationFieldErrors = reactive({
   budgetAmount: '',
+  budgetYearAmounts: '',
   budgetYears: '',
   fundingSourceId: '',
+  gps: '',
 })
 
 // แท็บ 2 เปิดได้เมื่อแท็บ 1 ครบ; แท็บ 3–4 ต้องรอทั้งแท็บ 1 และ 2
@@ -229,18 +237,44 @@ function clearCoreError(field) {
   coreFieldErrors[field] = ''
 }
 
-// กฎของแท็บ 2 — งบประมาณรวม, ปีที่อนุมัติงบประมาณ, แหล่งเงิน
+// ตรวจรูปแบบ/ช่วงค่าพิกัด GPS — ใช้ทั้งตอนกด "ถัดไป", ตอนบันทึก และตอนกด "แปลงพิกัด"
+function gpsInputMessage() {
+  const text = gpsInput.value.trim()
+  if (!text) return ''
+
+  const { latitude, longitude, isShort } = parseMapInput(text)
+  if (isShort) {
+    return 'ลิงก์ย่อของ Google Maps อ่านไม่ได้ กรุณาคัดลอก URL เต็มที่มี @lat,lng มาแทน'
+  }
+  if (latitude === null || longitude === null) {
+    return 'พิกัดไม่ถูกต้อง กรุณากรอก "ละติจูด, ลองจิจูด" เช่น 18.7883, 98.9853 (ละติจูด -90 ถึง 90, ลองจิจูด -180 ถึง 180)'
+  }
+  return ''
+}
+
+// กฎของแท็บ 2 — งบประมาณรวม, จำนวนเงินรายปี, ปีที่อนุมัติ, แหล่งเงิน และพิกัด GPS
 function locationFieldMessages() {
-  const amount = locationForm.budgetAmount
-  const amountFilled =
-    amount !== '' && amount !== null && amount !== undefined && Number.isFinite(Number(amount))
+  const amountText = String(locationForm.budgetAmount ?? '').trim()
+  const amountFilled = amountText !== '' && Number.isFinite(Number(amountText))
+  const amountNegative = amountFilled && Number(amountText) < 0
+
+  const hasNegativeYearAmount = locationForm.budgetYears.some((year) => {
+    const yearText = String(locationForm.budgetYearAmounts[year] ?? '').trim()
+    return yearText !== '' && Number.isFinite(Number(yearText)) && Number(yearText) < 0
+  })
 
   return {
-    budgetAmount: amountFilled ? '' : 'กรุณากรอกงบประมาณรวม',
+    budgetAmount: !amountFilled
+      ? 'กรุณากรอกงบประมาณรวม'
+      : amountNegative
+        ? 'งบประมาณรวมต้องไม่ติดลบ'
+        : '',
+    budgetYearAmounts: hasNegativeYearAmount ? 'จำนวนเงินของปีที่เลือกต้องไม่ติดลบ' : '',
     budgetYears: locationForm.budgetYears.length
       ? ''
       : 'กรุณาเลือกปีที่อนุมัติงบประมาณอย่างน้อย 1 ปี',
     fundingSourceId: locationForm.fundingSourceId ? '' : 'กรุณาเลือกแหล่งเงิน',
+    gps: gpsInputMessage(),
   }
 }
 
@@ -360,13 +394,12 @@ async function loadProject() {
     planForm.plannedEnd = data.plan?.plannedEnd ?? ''
     planForm.actualStart = data.plan?.actualStart ?? ''
     planForm.actualEnd = data.plan?.actualEnd ?? ''
-    planForm.agencyIds = (data.agencies ?? []).map((a) => a.id)
+    // หน่วยงานหลักเก็บแยกจากรายการรอง — ถ้าไม่มีแถว MAIN ให้คงเป็น "ไม่เลือก"
     const main = (data.agencies ?? []).find((a) => a.role === 'MAIN')
-    planForm.mainAgencyId = main
-      ? String(main.id)
-      : planForm.agencyIds[0]
-        ? String(planForm.agencyIds[0])
-        : ''
+    planForm.mainAgencyId = main ? String(main.id) : ''
+    planForm.agencyIds = (data.agencies ?? [])
+      .filter((a) => a.role !== 'MAIN' && a.type === 'EXTERNAL')
+      .map((a) => a.id)
 
     // ล้าง error ค้างจากฟอร์มก่อนหน้า
     Object.keys(coreFieldErrors).forEach((key) => {
@@ -461,23 +494,22 @@ function onPlanYearInput(event) {
 async function applyGps() {
   if (gpsApplying.value) return
 
-  const { latitude, longitude, placeName, isShort } = parseMapInput(gpsInput.value)
-
-  if (isShort) {
-    showSaveMessage(
-      'ลิงก์ย่อของ Google Maps อ่านไม่ได้ กรุณาเปิดลิงก์แล้วคัดลอก URL เต็มที่มี @lat,lng มาแทน',
-      true,
-    )
+  if (!gpsInput.value.trim()) {
+    const message = 'กรุณาวางลิงก์ Google Maps หรือพิกัดก่อนกดแปลงพิกัด'
+    locationFieldErrors.gps = message
+    showSaveMessage(message, true)
     return
   }
 
-  if (latitude === null || longitude === null) {
-    showSaveMessage(
-      'ไม่สามารถอ่านพิกัดได้ กรุณาวางลิงก์ Google Maps หรือ "ละติจูด, ลองจิจูด"',
-      true,
-    )
+  const message = gpsInputMessage()
+  if (message) {
+    locationFieldErrors.gps = message
+    showSaveMessage(message, true)
     return
   }
+
+  locationFieldErrors.gps = ''
+  const { latitude, longitude, placeName } = parseMapInput(gpsInput.value)
 
   locationForm.latitude = latitude
   locationForm.longitude = longitude
@@ -506,15 +538,24 @@ async function applyGps() {
   }
 }
 
-// ถ้าผู้ใช้วางพิกัดแล้วไม่ได้กด "แปลงพิกัด" ให้แปลงตอนบันทึกให้เลย
+// ซิงก์ค่าพิกัดจากช่องข้อความ (ถ้าล้างช่อง ให้ล้างพิกัดเดิมด้วย)
 function syncGpsFromInput() {
   const text = gpsInput.value.trim()
-  if (!text) return
+  if (!text) {
+    locationForm.latitude = ''
+    locationForm.longitude = ''
+    return
+  }
   const { latitude, longitude } = parseGpsInput(text)
   if (latitude !== null && longitude !== null) {
     locationForm.latitude = latitude
     locationForm.longitude = longitude
   }
+}
+
+function onGpsInput() {
+  clearLocationError('gps')
+  syncGpsFromInput()
 }
 
 function toggleAgency(id) {
@@ -525,7 +566,10 @@ function toggleAgency(id) {
 
 function goNext() {
   if (activeTab.value === 'core' && !validateCoreFields()) return
-  if (activeTab.value === 'location' && !validateLocationFields()) return
+  if (activeTab.value === 'location') {
+    if (!validateLocationFields()) return
+    syncGpsFromInput()
+  }
   if (!isLastTab.value) activeTab.value = tabItems[activeTabIndex.value + 1].key
 }
 
@@ -595,17 +639,16 @@ async function persistAll() {
       actualEnd: planForm.actualEnd,
     })
 
-    const ids = planForm.agencyIds.map((value) => Number(value))
-    if (planForm.mainAgencyId && !ids.includes(Number(planForm.mainAgencyId))) {
-      ids.unshift(Number(planForm.mainAgencyId))
+    // หน่วยงานหลักเก็บแยกจากรายการรอง — ถ้าไม่ได้เลือก ให้บันทึกเฉพาะรายการรอง
+    const secondaryIds = planForm.agencyIds
+      .map((value) => Number(value))
+      .filter((agencyId) => String(agencyId) !== String(planForm.mainAgencyId))
+
+    const agencyRows = secondaryIds.map((agencyId) => ({ id: agencyId, role: 'SECONDARY' }))
+    if (planForm.mainAgencyId) {
+      agencyRows.unshift({ id: Number(planForm.mainAgencyId), role: 'MAIN' })
     }
-    await setProjectAgencies(
-      id,
-      ids.map((agencyId) => ({
-        id: agencyId,
-        role: String(agencyId) === String(planForm.mainAgencyId) ? 'MAIN' : 'SECONDARY',
-      })),
-    )
+    await setProjectAgencies(id, agencyRows)
 
     // ไฟล์ที่รออัปโหลด (ต้องมี project_id แล้วเท่านั้น)
     if (stagedFiles.value.length) {
@@ -1156,6 +1199,9 @@ function goBack() {
                 placeholder="เช่น ซอย 2 บ้านหลวง หมู่ 1"
                 class="mt-1 h-11 w-full rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none placeholder:text-[#707974] focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
               />
+              <p v-if="gpsNeedsAddress" class="mt-1 text-[11px] text-red-700">
+                มีพิกัดแล้วแต่ยังไม่มีที่ตั้งโครงการ กรุณากรอกที่ตั้งเอง
+              </p>
             </div>
 
             <div class="sm:col-span-2">
@@ -1169,6 +1215,7 @@ function goBack() {
                   :disabled="isReadOnly || gpsApplying"
                   placeholder="วางลิงก์ Google Maps หรือ 18.7883, 98.9853"
                   class="h-11 flex-1 rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none placeholder:text-[#707974] focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
+                  @input="onGpsInput"
                 />
                 <button
                   type="button"
@@ -1182,6 +1229,9 @@ function goBack() {
               <p class="mt-1 text-[10px] leading-[15px] text-[#707974]">
                 วางลิงก์แล้วกด "แปลงพิกัด" → ได้ทั้งพิกัด GPS และที่ตั้งโครงการอัตโนมัติ
                 (ถ้าลิงก์ย่ออ่านไม่ได้ ให้คัดลอก URL เต็มที่มี @lat,lng)
+              </p>
+              <p v-if="locationFieldErrors.gps" class="mt-1 text-[11px] text-red-700">
+                {{ locationFieldErrors.gps }}
               </p>
               <p
                 v-if="locationForm.latitude && locationForm.longitude"
@@ -1238,6 +1288,7 @@ function goBack() {
                     :disabled="isReadOnly"
                     class="h-7 w-[120px] rounded-[6px] border border-[#BFC9C3] bg-white px-2 text-[11px] text-[#181C1B] outline-none focus:border-[#1D5C48]"
                     @click.stop
+                    @input="clearLocationError('budgetYearAmounts')"
                   />
                 </div>
               </div>
@@ -1246,6 +1297,12 @@ function goBack() {
               </p>
               <p v-if="locationFieldErrors.budgetYears" class="mt-1 text-[11px] text-red-700">
                 {{ locationFieldErrors.budgetYears }}
+              </p>
+              <p
+                v-if="locationFieldErrors.budgetYearAmounts"
+                class="mt-1 text-[11px] text-red-700"
+              >
+                {{ locationFieldErrors.budgetYearAmounts }}
               </p>
             </div>
 
@@ -1659,7 +1716,7 @@ function goBack() {
 
             <div class="mt-4">
               <label class="block text-[13px] font-medium text-[#181C1B]">
-                หน่วยงานผู้รับผิดชอบหลัก (MAIN)
+                หน่วยงานองค์กรปกครองส่วนท้องถิ่น
               </label>
               <div class="relative mt-1">
                 <select
@@ -1667,7 +1724,7 @@ function goBack() {
                   :disabled="isReadOnly"
                   class="h-11 w-full appearance-none rounded-[8px] border border-[#BFC9C3] bg-white pl-3 pr-8 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
                 >
-                  <option value="">เลือกหน่วยงานหลัก</option>
+                  <option value="">เลือกหน่วยงานองค์กรปกครองส่วนท้องถิ่น</option>
                   <option
                     v-for="agency in agencies.filter((a) => a.agency_type === 'OPTH')"
                     :key="agency.agency_id"
@@ -1685,7 +1742,7 @@ function goBack() {
 
             <div class="mt-4">
               <label class="block text-[13px] font-medium text-[#181C1B]">
-                หน่วยงานผู้รับผิดชอบรอง (SECONDARY)
+                หน่วยงานภายนอก
               </label>
               <div class="mt-1 flex flex-wrap gap-3">
                 <label
@@ -1704,9 +1761,6 @@ function goBack() {
                   <span>{{ agency.agency_name }}</span>
                 </label>
               </div>
-              <p class="mt-1 text-[10px] leading-[15px] text-[#707974]">
-                หน่วยงานหลักจะถูกแยกจากรายการรองอัตโนมัติ
-              </p>
             </div>
           </div>
         </div>
