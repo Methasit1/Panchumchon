@@ -63,7 +63,7 @@ function selectVillage() {
     :aria-label="
       isEmpty
         ? undefined
-        : `กรองเฉพาะ${villageLabel(village.name)} หมู่ ${village.mooNo}`
+        : `เปิดหน้าจัดการโครงการของ${villageLabel(village.name)} หมู่ ${village.mooNo}`
     "
     @click="selectVillage"
     @keydown.enter="selectVillage"
@@ -134,7 +134,7 @@ function selectVillage() {
           class="flex w-full items-center justify-center gap-2 rounded-[8px] bg-[#EAF2EE] px-3 py-[9px] text-[12px] font-medium leading-none text-[#1D5C48] transition group-hover:bg-[#DCEBE3]"
         >
           <AdminIcon name="eye" class="h-4 w-4" />
-          ดู {{ activeCount }} โครงการในแดชบอร์ด
+          ดู {{ activeCount }} โครงการ
         </div>
       </template>
 

@@ -9,8 +9,6 @@ import AdminIcon from './icons/AdminIcon.vue'
 const route = useRoute()
 const router = useRouter()
 
-const appVersion = __APP_VERSION__
-
 // เพิ่มหน้าใหม่ในอนาคต = เพิ่มหนึ่งรายการตรงนี้ + child route ใน router
 const items = [
   { to: '/admin/dashboard', label: 'แดชบอร์ดภาพรวม', icon: 'dashboard' },
@@ -132,7 +130,6 @@ async function handleLogout() {
         <AdminIcon name="logout" class="h-4 w-4 shrink-0" />
         <span>ออกจากระบบ</span>
       </button>
-      <p class="px-3 pt-1 text-[10px] leading-[14px] text-[#9AA5A0]">เวอร์ชัน {{ appVersion }}</p>
     </div>
   </aside>
 </template>
