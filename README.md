@@ -20,7 +20,7 @@ src/
 │                 EmptyState, icons/
 ├─ Public/    ไม่ได้แตะในสายนี้ (เส้นทางยังเป็น placeholder)
 ├─ shared/    constants/ (สถานะ, สีสถานะ, ตัวเลือกสถานะสิ่งก่อสร้าง, ข้อมูลพื้นฐาน)
-│             composables/ (useTheme — โหมดมืด/สว่าง)
+│             composables/ (useTheme — สว่าง/มืด/ตามระบบ)
 │             utils/ (ตัวเลข, ปี พ.ศ., วันที่ไทย, ชื่อหมู่บ้าน, GPS)
 ├─ store/     auth store
 ├─ services/  Supabase client, auth, dashboard (query + สรุปยอด),
@@ -110,8 +110,8 @@ npm run preview
   - จอคอม (≥1024px): sidebar เปิดไว้ก่อน กดปุ่มสามขีดบน header เพื่อพับ/กางได้ (จำค่าใน `localStorage` key `panchumchon-sidebar-open`)
   - จอเล็ก/ไอแพด (<1024px): sidebar เป็น drawer เปิดด้วยปุ่มสามขีด มีฉากหลังกดปิดได้
   - แถบหัวสีเขียวพร้อมโลโก้/ชื่อ "แผนชุมชน" แสดงเฉพาะจอเล็ก เพราะบนจอคอมมีโลโก้และชื่ออยู่บน header แล้ว
-- รองรับ **โหมดมืด/สว่าง** ทั้งฝั่งเจ้าหน้าที่และประชาชน — ปุ่มสลับอยู่ที่ header
-  ค่าที่เลือกเก็บใน `localStorage` (`panchumchon-theme`)
+- รองรับ **โหมดสว่าง / โหมดมืด / ตามระบบ** ทั้งฝั่งเจ้าหน้าที่และประชาชน — ปุ่มเลือกธีมอยู่ที่ header
+  ค่าที่เลือกเก็บใน `localStorage` (`panchumchon-theme`) และค่าเริ่มต้นคือโหมดสว่าง
 - ฟอร์มโครงการ (`src/Admin/views/ProjectFormView.vue`) แบ่งเป็น 4 แท็บ:
   ข้อมูลโครงการ / พื้นที่และงบประมาณ / แผนการดำเนินงาน / หมายเหตุ
   - บันทึกทุกแท็บในครั้งเดียวด้วยปุ่มใน **แถบ sticky ด้านล่าง** (ไม่ต้องบันทึกทีละแท็บ)
@@ -138,6 +138,16 @@ npm run preview
 
 ## ประวัติการเปลี่ยนแปลง
 
+- **2026-12-06**
+  - **โหมดมืดสมบูรณ์**: ปรับพาเลตต์ให้ผ่าน WCAG AA, เพิ่ม override ครบทุกสีที่ใช้ในคอมโพเนนต์
+    (พื้นหลัง/ตัวอักษร/ขอบ/focus ring/badge/toast/ตาราง/modal/empty state) และทำให้ native controls
+    (scrollbar, date picker, dropdown, checkbox/radio) เป็นโหมดมืดด้วย `color-scheme` + `accent-color`
+  - เพิ่มตัวเลือกธีม **3 โหมด: สว่าง / มืด / ตามระบบ** (ตามการตั้งค่าอุปกรณ์แบบ real-time)
+    พร้อมเมนูเลือกที่ header ทั้งฝั่งเจ้าหน้าที่และประชาชน; ค่าเริ่มต้นยังเป็นโหมดสว่าง
+  - ใส่ inline script ใน `index.html` ตั้งธีมก่อน paint ครั้งแรก กันจอแวบขาวตอนเปิดโหมดมืด
+  - ตรวจ contrast อัตโนมัติทุกหน้า (public 3 หน้า, admin login/dashboard/projects/form/villages/master-data,
+    reset-password, 404, modal, dialog) — ไม่พบข้อความที่ต่ำกว่า 4.5:1
+  - ปุ่มแบรนด์ในโหมดมืดใช้พื้น `#25795F` และปรับสี hover/ไฟล์อัปโหลดให้อ่านชัด
 - **2026-12-05**
   - ไฟล์แนบ: **รองรับชื่อไฟล์ภาษาไทย** — เดิมสร้าง storage key จากชื่อไฟล์ตรง ๆ
     ทำให้ Supabase Storage ตอบ `Invalid key` และอัปโหลดไม่สำเร็จ
@@ -357,14 +367,20 @@ npm run dev
 - ปุ่มดินสออยู่หัวการ์ด "ข้อมูลโครงการ" เท่านั้น; กดแล้วแก้ได้ตามแท็บที่เปิดอยู่
 - กดบันทึกจะมี toast แจ้งผลสำเร็จ; error จากระบบ (DB/เครือข่าย) แสดงเป็น banner ด้านบน
 
-## โหมดมืด/สว่าง
+## โหมดสว่าง / โหมดมืด / ตามระบบ
 
-- ปุ่มสลับอยู่ที่ header ทั้งฝั่ง `/admin` และ `/public`
-- ค่าที่เลือกเก็บใน `localStorage` key `panchumchon-theme` (`light`/`dark`)
-- ค่าเริ่มต้น = โหมดสว่าง (ไม่อ่าน `prefers-color-scheme`)
+- ปุ่มเลือกธีมอยู่ที่ header ทั้งฝั่ง `/admin` และ `/public` — เลือกได้ 3 โหมด:
+  **โหมดสว่าง**, **โหมดมืด**, **ตามระบบ** (ตามการตั้งค่าของอุปกรณ์ และเปลี่ยนตามแบบ real-time)
+- ค่าที่เลือกเก็บใน `localStorage` key `panchumchon-theme` (`light`/`dark`/`system`)
+- ค่าเริ่มต้น = โหมดสว่าง (ไม่เปลี่ยนพฤติกรรมเดิมของผู้ใช้)
+- มี inline script ใน `index.html` ตั้ง `.dark` ก่อน paint ครั้งแรก กันจอแวบขาว (FOUC)
 - Tailwind v4 ใช้ `@custom-variant dark` ใน `src/assets/main.css` + CSS variables
-- สีที่ใช้ซ้ำทั่วแอปถูก override ผ่าน CSS selectors ภายใต้ `.dark`
-- จุดที่ยังเป็น light เท่านั้น: โลโก้/รูปภาพ, badge สีสถานะ (ตั้งใจให้สีคงที่)
+  - พาเลตต์โหมดมืดปรับให้ผ่าน WCAG AA: ตัวอักษรรอง `#B4C0BA`, ตัวอักษรจาง `#95A3AD`,
+    แบรนด์ `#7FD1B4`, อันตราย `#FCA5A5`, เตือน `#FCD34D`, สำเร็จ `#86EFAC`, ข้อมูล `#93C5FD`
+  - สีที่ใช้ซ้ำทั่วแอป (พื้นหลัง/ตัวอักษร/ขอบ/focus ring/badge/toast/ตาราง/modal) ถูก override ผ่าน `.dark`
+  - `color-scheme` และ `accent-color` ทำให้ scrollbar, date picker, dropdown, checkbox/radio เป็นโหมดมืด
+  - ปุ่มแบรนด์ในโหมดมืดใช้พื้น `#25795F` เพื่อให้ตัวอักษรขาวอ่านชัด (contrast 5.28:1)
+  - จุดที่คงสีเดิม: โลโก้/รูปภาพ, badge สีสถานะ, แผนที่
 
 ## งานที่ต้องทำต่อ
 

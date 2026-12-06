@@ -4,6 +4,22 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>แผนชุมชน</title>
+    <script>
+      // ตั้งธีมก่อน paint ครั้งแรก กันจอแวบขาว (FOUC) ตอนเปิดโหมดมืด
+      (function () {
+        try {
+          var saved = localStorage.getItem('panchumchon-theme')
+          var dark = saved === 'dark'
+          if (saved === 'system') {
+            dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+          }
+          if (dark) document.documentElement.classList.add('dark')
+          document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
+        } catch (e) {
+          /* localStorage ถูกบล็อก — ใช้โหมดสว่าง */
+        }
+      })()
+    </script>
   </head>
   <body>
     <div id="app"></div>
