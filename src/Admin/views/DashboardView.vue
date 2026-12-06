@@ -1,5 +1,6 @@
 <script setup>
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { fetchDashboardData, summarize } from '@/services/dashboard'
 import { ALL_PLANS, fetchPlanPeriods, planPeriodLabel } from '@/services/planPeriods'
 import { FISCAL_YEAR_FILTER } from '@/shared/constants/project'
@@ -33,16 +34,11 @@ const page = ref(1)
 
 const stats = computed(() => summarize(projects.value, villages.value))
 
-const filterBarEl = ref(null)
+const router = useRouter()
 
 function selectVillage(id) {
-  villageId.value = id
-  page.value = 1
-
-  // เลื่อนขึ้นไปดูผลลัพธ์ที่ตัวกรอง/ตารางด้านบนทันที
-  nextTick(() => {
-    filterBarEl.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  })
+  // เปิดหน้าจัดการโครงการพร้อมกรองเฉพาะหมู่บ้านที่เลือก
+  router.push({ name: 'admin-projects', query: { village: String(id) } })
 }
 
 const activePlan = computed(
@@ -232,7 +228,7 @@ watch([villageId, status, search], () => {
       </template>
     </div>
 
-    <div ref="filterBarEl" class="scroll-mt-6">
+    <div>
       <FilterBar
         v-model:village-id="villageId"
         v-model:status="status"
