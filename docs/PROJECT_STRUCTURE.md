@@ -1,0 +1,582 @@
+# เอกสารอธิบายโครงสร้างโปรเจกต์ — ระบบแผนชุมชน
+
+> เอกสารนี้พาทำความเข้าใจทั้งโปรเจกต์ตั้งแต่ "เว็บนี้คืออะไร ใครใช้" ไปจนถึง
+> "ไฟล์แต่ละไฟล์ทำหน้าที่อะไร" และ "ข้อมูลไหลจากหน้าจอลงฐานข้อมูลอย่างไร"
+> เหมาะสำหรับคนที่เพิ่งเข้ามาดูแลโค้ด หรือต้องส่งมอบงานต่อ
+
+---
+
+## สารบัญ
+
+1. [โปรเจกต์นี้คืออะไร](#1-โปรเจกต์นี้คืออะไร)
+2. [ฟีเจอร์ที่มีในระบบ](#2-ฟีเจอร์ที่มีในระบบ)
+3. [เทคโนโลยีที่ใช้](#3-เทคโนโลยีที่ใช้)
+4. [วิธีติดตั้งและรัน](#4-วิธีติดตั้งและรัน)
+5. [โครงสร้างโฟลเดอร์โดยรวม](#5-โครงสร้างโฟลเดอร์โดยรวม)
+6. [อธิบายไฟล์ทั้งหมด](#6-อธิบายไฟล์ทั้งหมด)
+7. [เส้นทาง (Routes) และสิทธิ์การเข้า](#7-เส้นทาง-routes-และสิทธิ์การเข้า)
+8. [ลำดับการทำงานของข้อมูล (Data Flow)](#8-ลำดับการทำงานของข้อมูล-data-flow)
+9. [ระบบธีม 3 โหมด](#9-ระบบธีม-3-โหมด)
+10. [ระบบตรวจเวอร์ชัน / แบนเนอร์โหลดใหม่](#10-ระบบตรวจเวอร์ชัน--แบนเนอร์โหลดใหม่)
+11. [ธรรมเนียมการเขียนโค้ด และวิธีเพิ่มฟีเจอร์](#11-ธรรมเนียมการเขียนโค้ด-และวิธีเพิ่มฟีเจอร์)
+12. [ข้อจำกัดที่ยังมีอยู่](#12-ข้อจำกัดที่ยังมีอยู่)
+13. [Checklist ก่อน deploy](#13-checklist-ก่อน-deploy)
+14. [เอกสารที่เกี่ยวข้อง](#14-เอกสารที่เกี่ยวข้อง)
+
+---
+
+## 1. โปรเจกต์นี้คืออะไร
+
+**ระบบแผนชุมชนเทศบาลตำบลเชียงม่วน** เป็นเว็บแอปพลิเคชัน 2 ฝั่งในโปรเจกต์เดียว
+
+| ฝั่ง | ใครใช้ | ต้องล็อกอิน? | ทำอะไรได้ |
+|---|---|---|---|
+| **ประชาชน (Public)** | ประชาชนทั่วไป | ไม่ต้อง | ดูรายชื่อหมู่บ้าน, ดูโครงการทั้งหมด, ดูรายละเอียด/ความคืบหน้า/ไฟล์แนบ |
+| **เจ้าหน้าที่ (Admin)** | เจ้าหน้าที่เทศบาล | ต้อง (role `ADMIN`) | จัดการหมู่บ้าน, โครงการ, งบประมาณ, ไฟล์แนบ, ข้อมูลพื้นฐาน |
+
+**เป้าหมาย:** ทำให้ข้อมูลแผนงาน/โครงสร้างพื้นฐานรายหมู่บ้านโปร่งใส ประชาชนตรวจสอบได้
+และเจ้าหน้าที่มีเครื่องมือบันทึก/ติดตามสถานะโครงการอย่างเป็นระบบ
+
+---
+
+## 2. ฟีเจอร์ที่มีในระบบ
+
+### ฝั่งประชาชน
+- หน้าเลือกหมู่บ้าน (แสดงทุกหมู่บ้านที่เปิดใช้งาน + จำนวนโครงการ)
+- หน้าโครงการทั้งหมด (ทุกหมู่บ้านในหน้าเดียว กรองปี/สถานะ/ค้นหาได้)
+- หน้าโครงการรายหมู่บ้าน (กรองตามปีงบประมาณ)
+- หน้ารายละเอียดโครงการ: ข้อมูล, สถานะ, งบประมาณ, กำหนดการ, หน่วยงาน, ไฟล์แนบ (ดูรูป/ดาวน์โหลด)
+- ธีมสว่าง/มืด/ตามระบบ
+- Responsive รองรับมือถือ
+
+### ฝั่งเจ้าหน้าที่
+- Login ด้วยอีเมล/รหัสผ่าน (Supabase Auth) + ตรวจ role `ADMIN`
+- ตั้งรหัสผ่านใหม่จากลิงก์อีเมล (`/reset-password`)
+- แดชบอร์ด: KPI, ตัวกรองแผน/ปี/หมู่บ้าน/สถานะ/ค้นหา, ตารางโครงการ, การ์ดสรุปรายหมู่บ้าน
+- กดการ์ดหมู่บ้าน → เปิดหน้าจัดการโครงการพร้อมกรองหมู่บ้านนั้น
+- จัดการโครงการ: การ์ด, สร้าง, แก้ไข, เปลี่ยนสถานะ (เริ่ม/เสร็จ/ยกเลิก), soft delete
+- ฟอร์มโครงการ 4 ส่วน: ข้อมูลหลัก / พื้นที่+งบ / แผนดำเนินงาน / เอกสารแนบ + หมายเหตุ
+- อัปโหลดไฟล์ชื่อภาษาไทย, ดูตัวอย่าง, ดาวน์โหลดด้วยชื่อเดิม
+- จัดการหมู่บ้าน (เพิ่ม/แก้ไข/เปิด-ปิด/ลบเมื่อไม่มีโครงการ)
+- ข้อมูลพื้นฐาน 5 ชนิด: หมู่บ้าน, ประเภทโครงสร้างพื้นฐาน, หน่วยงาน, แหล่งเงิน, ยุทธศาสตร์
+- Sidebar พับได้ + จำสถานะ, ธีม 3 โหมด, แบนเนอร์แจ้งเมื่อมี deploy ใหม่
+
+---
+
+## 3. เทคโนโลยีที่ใช้
+
+| ส่วน | เทคโนโลยี | เวอร์ชัน |
+|---|---|---|
+| Frontend framework | Vue 3 (Composition API, `<script setup>`) | ^3.5.46 |
+| Router | Vue Router | ^5.5.1 |
+| Build tool | Vite | ^8.3.8 |
+| CSS | Tailwind CSS + `@tailwindcss/vite` | ^4.3.5 |
+| Backend / DB / Auth / Storage | Supabase (`@supabase/supabase-js`) | ^2.119.2 |
+| Runtime | Node.js | 22.x |
+| Hosting | Vercel (static + rewrite) | — |
+| ภาษา | JavaScript (ไม่มี TypeScript) | — |
+
+**ไม่มี** ระบบ state management ภายนอก (ใช้ ref/computed + store อย่างง่าย)
+**ไม่มี** ชุดทดสอบอัตโนมัติ (unit/e2e) ในโปรเจกต์
+
+---
+
+## 4. วิธีติดตั้งและรัน
+
+### 4.1 สิ่งที่ต้องมี
+- Node.js 22 (ดู `.nvmrc`)
+- บัญชี Supabase + project ที่รัน schema แล้ว
+
+### 4.2 ตั้งค่า environment
+
+สร้าง `.env.local` ที่ root (ไฟล์นี้ไม่ถูก commit)
+
+```env
+VITE_SUPABASE_URL=https://<project-ref>.supabase.co
+VITE_SUPABASE_ANON_KEY=<anon-key>
+```
+
+ตัวอย่างอยู่ใน `.env.example`
+
+### 4.3 คำสั่ง
+
+```bash
+npm install
+npm run dev       # dev server (Vite)
+npm run build     # build ลง dist/
+npm run preview   # เปิด preview ของ build
+```
+
+### 4.4 Deploy
+
+- Vercel ตั้ง framework = Vite, build = `npm run build`, output = `dist`
+- `vercel.json` rewrite ทุก path ไป `index.html` เพื่อให้ Vue Router (history mode) ทำงาน
+- Vercel ตั้ง env 2 ตัวเดียวกับ `.env.local`
+- **deploy จาก branch `main`**
+
+### 4.5 ฐานข้อมูล
+
+ดูรายละเอียดทั้งหมดที่ [`docs/DATABASE.md`](./DATABASE.md)
+ไฟล์ SQL migration บางส่วนอยู่ใน repo (`supabase_migration_*.sql`)
+แต่ไฟล์ schema หลัก/ไฟล์รวม **ไม่เก็บใน repo** ตามข้อตกลงของทีม
+
+---
+
+## 5. โครงสร้างโฟลเดอร์โดยรวม
+
+```
+Panchumchon/
+├─ docs/                      เอกสาร (ไฟล์นี้ + DATABASE.md)
+├─ src/
+│  ├─ main.js                 จุดเริ่มแอป
+│  ├─ App.vue                 layout กลาง + header ฝั่งประชาชน
+│  ├─ router/index.js         เส้นทางทั้งหมด + guard สิทธิ์
+│  ├─ store/auth.js           สถานะ login (session/profile/isAdmin)
+│  ├─ services/               คุยกับ Supabase (แยกตามโดเมน)
+│  ├─ Admin/
+│  │  ├─ layouts/             AdminLayout (header + sidebar)
+│  │  ├─ views/               หน้าจอฝั่งเจ้าหน้าที่
+│  │  └─ components/          คอมโพเนนต์เฉพาะ admin
+│  ├─ Public/
+│  │  ├─ views/               หน้าจอฝั่งประชาชน
+│  │  └─ components/          navbar ฝั่งประชาชน
+│  ├─ shared/                 ของที่ใช้ร่วมกัน
+│  │  ├─ components/          แบนเนอร์อัปเดต, placeholder
+│  │  ├─ composables/         useTheme, useAppUpdate
+│  │  ├─ constants/           สถานะ/สี/ตัวเลือก
+│  │  ├─ utils/               ฟังก์ชันช่วย (วันที่, เลข, GPS, ค้นหา)
+│  │  └─ views/               NotFound, RoutePlaceholder
+│  └─ assets/                 ฟอนต์, โลโก้, CSS หลัก
+├─ index.html                 HTML entry + inline script ตั้งธีม
+├─ vite.config.js             alias @, inject เวอร์ชัน, Tailwind
+├─ vercel.json                rewrite สำหรับ SPA
+├─ package.json               scripts + dependencies
+└─ README.md                  สรุปสถานะ/วิธีรัน/ประวัติการเปลี่ยนแปลง
+```
+
+---
+
+## 6. อธิบายไฟล์ทั้งหมด
+
+### 6.1 ไฟล์ระดับ root
+
+| ไฟล์ | หน้าที่ | จุดสำคัญ |
+|---|---|---|
+| `index.html` | HTML entry point | มี inline script ตั้งธีมก่อน paint (กันจอแวบขาว), มี `<div id="app">` และโหลด `/src/main.js` |
+| `package.json` | metadata + scripts + dependencies | กำหนด Node 22, scripts `dev/build/preview` |
+| `package-lock.json` | ล็อกเวอร์ชัน dependency | อย่าแก้มือ |
+| `vite.config.js` | ตั้งค่า Vite | alias `@` → `src/`, ใช้ Vue + Tailwind, inject `<meta name="app-version">` จาก commit/timestamp |
+| `vercel.json` | ตั้งค่า Vercel | rewrite ทุก path → `index.html` (จำเป็นสำหรับ Vue Router history mode) |
+| `.env.example` | ตัวอย่าง env | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` |
+| `.env.local` | env จริง (ไม่ commit) | ใช้ตอน dev |
+| `.gitignore` | ไฟล์ที่ไม่ commit | `node_modules`, `dist`, `.env*` (ยกเว้น `.env.example`) |
+| `.nvmrc` | ระบุ Node version | `22` |
+| `README.md` | เอกสารหลักของโปรเจกต์ | สถานะ, วิธีรัน, ทดสอบ, changelog |
+| `docs/DATABASE.md` | เอกสารฐานข้อมูล | ตาราง/ความสัมพันธ์/RLS/ตัวอย่าง query |
+| `docs/PROJECT_STRUCTURE.md` | เอกสารนี้ | อธิบายทุกไฟล์/เส้นทาง/data flow |
+| `supabase_migration_v2.sql` | migration ปรับโครงสร้างรอบ v2 | ใช้กับ DB ที่เคยรัน schema เดิม |
+| `supabase_migration_strategy_delete.sql` | คืนสิทธิ์ลบยุทธศาสตร์ | กัน error `permission denied` |
+| `supabase_migration_master_data_delete.sql` | คืนสิทธิ์ลบข้อมูลพื้นฐาน | เช่นเดียวกับข้างบน |
+| `supabase_migration_storage_policy.sql` | policy ให้ลบไฟล์ใน bucket ได้ | ต้องรันถ้า recreate DB |
+| `supabase_migration_village_moo_unique.sql` | unique ชื่อหมู่บ้าน + หมู่ | กันข้อมูลซ้ำ |
+
+> ไฟล์ schema หลัก (`supabase_tables.sql`, `supabase_policies.sql`) และไฟล์รวม
+> **ไม่ได้อยู่ใน repo** — เก็บไว้ที่เครื่องผู้ดูแล
+
+---
+
+### 6.2 จุดเริ่มแอป
+
+| ไฟล์ | หน้าที่ | จุดสำคัญ |
+|---|---|---|
+| `src/main.js` | สร้าง Vue app, ติด router, เริ่ม auth listener, prefetch หมู่บ้าน, init ธีม | รอ `router.isReady()` ก่อน mount เพื่อกันเห็น header ผิดแวบ |
+| `src/App.vue` | Layout กลาง | ถ้าเป็นโซน admin หรือหน้า standalone จะไม่แสดง header ประชาชน; ฝั่งประชาชนมี header โลโก้ + `ThemeToggle`; แสดง `AppUpdateBanner` ทุกหน้า |
+| `src/router/index.js` | นิยาม route ทั้งหมด + guard | guard ตรวจ `area === 'admin'` แล้วเรียก `refreshAuth()`; ถ้าไม่ผ่าน → ไป `/admin/login?redirect=...` |
+| `src/store/auth.js` | สถานะ auth ระดับแอป | เก็บ `session`, `profile`, `isAdmin`, `authReady`; ฟังก์ชัน `login`, `logout`, `refreshAuth`, `startAuthListener` |
+
+---
+
+### 6.3 `src/services/` — ชั้นคุยกับ Supabase
+
+แนวคิด: **component ไม่เรียก Supabase ตรง ๆ** แต่เรียกผ่าน service
+ทำให้แก้ query/แปลงข้อมูลได้ที่เดียว
+
+| ไฟล์ | หน้าที่ | ตารางที่เกี่ยวข้อง | ฟังก์ชันหลัก |
+|---|---|---|---|
+| `supabase.js` | สร้าง Supabase client | — | อ่าน env, ตั้ง auth storage ตาม "จดจำการล็อกอิน", export `supabase`, `REMEMBER_LOGIN_KEY` |
+| `auth.js` | ล็อกอิน/ออก/รีเซ็ตรหัสผ่าน/โปรไฟล์ | `user_account` (+ `auth.users`) | `signIn`, `signOut`, `getSession`, `fetchAdminProfile`, `hasAdminRole`, `requestPasswordReset`, `updatePassword`, `setRememberLogin` |
+| `projects.js` | หัวใจฝั่งเจ้าหน้าที่ | `project`, `project_location_budget`, `project_plan`, `project_budget_year`, `project_agency`, `project_attachment`, `project_note`, `project_code_counter` | `fetchManageProjects`, `fetchProject`, `createProject`, `updateProjectCore`, `upsertProjectLocationBudget`, `upsertProjectPlan`, `setProjectAgencies`, `upsertProjectBudgetYears`, `uploadProjectAttachment`, `deleteProjectAttachment`, `getAttachmentSignedUrl`, `addProjectNote`, `startProject`, `completeProject`, `cancelProject`, `softDeleteProject`, `getStartBlockers`, `fetchPlanYears` |
+| `public.js` | อ่านข้อมูลฝั่งประชาชน + cache | `village`, `project`, `project_attachment`, `project_budget_year`, `project_note` | `listVillages`, `prefetchVillages`, `listProjectsByVillage`, `listAllProjects`, `getPublicProjectById`, `getVillage`, `listBudgetYears`, `getPublicAttachmentUrl` |
+| `dashboard.js` | ดึงข้อมูลแดชบอร์ด + สรุปยอด | `project`, `village`, `project_budget_year` | `fetchDashboardData`, `fetchPlanYears`, `summarize` |
+| `villages.js` | CRUD หมู่บ้าน | `village`, `project` | `fetchVillagesWithCounts`, `createVillage`, `updateVillage`, `countVillageUsage`, `deleteVillage` |
+| `masterData.js` | CRUD ข้อมูลพื้นฐาน 5 ชนิด + นับการใช้ | `village`, `infra_type`, `agency`, `funding_source`, `strategy`, `project`, `project_agency`, `project_location_budget` | `fetchMasterOptions`, `fetchMasterCounts`, `createMasterOption`, `updateMasterOption`, `deleteMasterOption`, `countMasterOptionUsage` |
+| `lookups.js` | ดึงตัวเลือกสำหรับ dropdown (อ่านอย่างเดียว) | `village`, `infra_type`, `agency`, `strategy`, `funding_source`, `doc_type` | `fetchVillageOptions`, `fetchInfraTypeOptions`, `fetchAgencyOptions`, `fetchStrategyOptions`, `fetchFundingSourceOptions`, `fetchDocTypeOptions` |
+| `planPeriods.js` | สร้างรายการ "ช่วงปีแผน" จากข้อมูลจริง | `project` | `fetchPlanPeriods` (จัดกลุ่ม `plan_year`–`plan_end_year`), `planPeriodLabel`, `ALL_PLANS` |
+| `geocoding.js` | แปลงพิกัดเป็นชื่อสถานที่ | — (เรียก API ภายนอก Photon) | `reverseGeocode(lat, lng)` พร้อม timeout 6 วินาที |
+
+**จุดสำคัญของ `projects.js`**
+
+- `normalizeProject()` แปลงชื่อคอลัมน์ DB → camelCase ที่ UI ใช้
+- ไฟล์แนบ: storage key เป็น UUID ล้วน, ชื่อเดิมเก็บใน `file_name`
+- `getAttachmentSignedUrl()` ขอ signed URL พร้อม `download` เป็นชื่อไทย
+- `getStartBlockers()` รวมเงื่อนไขก่อนกด "เริ่มดำเนินการ"
+- `nextProjectCode()` มีอยู่แต่ยังไม่ถูกเรียกใช้ (ดูข้อ 12)
+
+**จุดสำคัญของ `public.js`**
+
+- มี cache 2 ชั้น: `Map` ในหน่วยความจำ + `localStorage` (TTL 60 วินาที)
+- มี inflight promise กันยิง request ซ้ำพร้อมกัน
+- กรอง `is_deleted = false` / `is_active = true` เองที่ฝั่ง client
+- ถ้าเน็ตหลุดสามารถใช้ cache เดิมแสดงต่อได้
+
+---
+
+### 6.4 `src/Admin/layouts/`
+
+| ไฟล์ | หน้าที่ | จุดสำคัญ |
+|---|---|---|
+| `AdminLayout.vue` | layout ของทุกหน้า `/admin/*` | header สูง 58px + ปุ่มเปิด/ปิด sidebar (จอคอม) + drawer (จอเล็ก); จำสถานะ sidebar ใน `localStorage` คีย์ `panchumchon-sidebar-open`; แสดง `ThemeToggle` |
+
+---
+
+### 6.5 `src/Admin/views/` — หน้าจอเจ้าหน้าที่
+
+| ไฟล์ | เส้นทาง | หน้าที่ | จุดสำคัญ |
+|---|---|---|---|
+| `LoginView.vue` | `/admin/login` | หน้าเข้าสู่ระบบ | ตรวจอีเมล/รหัสผ่าน, จดจำการล็อกอิน, แปลง error เป็นภาษาไทย, ปุ่มลืมรหัสผ่านถูกซ่อนด้วย `showForgotPassword = false`, ไม่แสดงเลขเวอร์ชัน |
+| `ResetPasswordView.vue` | `/reset-password` | ตั้งรหัสผ่านใหม่จากลิงก์อีเมล | ตรวจว่ามี session จากลิงก์ก่อน; อัปเดตผ่าน `updatePassword`; เมื่อสำเร็จแล้วพาไป login พร้อมข้อความ |
+| `DashboardView.vue` | `/admin/dashboard` | ภาพรวมโครงการ/งบประมาณ | KPI 6 การ์ด, ตัวกรองแผน/ปี/หมู่บ้าน/สถานะ/ค้นหา, ตารางโครงการ (แบ่งหน้า 10), การ์ดสรุปรายหมู่บ้าน; กดการ์ดหมู่บ้าน → `/admin/projects?village=<id>`; ค่าเริ่มต้น "ทุกแผน" |
+| `ManageProjectsView.vue` | `/admin/projects` | จัดการโครงการ | การ์ดโครงการ, สร้างผ่าน `CreateProjectModal`, เปลี่ยนสถานะ (เริ่ม/เสร็จ/ยกเลิก), soft delete, ตัวกรอง + ค้นหา + แบ่งหน้า 5; อ่าน `?village=` เพื่อกรองเฉพาะหมู่บ้าน |
+| `ProjectFormView.vue` | `/admin/projects/new`, `/admin/projects/:projectId` | ฟอร์มโครงการ (ไฟล์ใหญ่สุด ~89 KB) | 4 ส่วน: ข้อมูลหลัก / พื้นที่+งบ / แผนดำเนินงาน / เอกสาร+หมายเหตุ; จัดการพิกัด GPS/แผนที่, งบรายปี, หน่วยงาน, ไฟล์แนบ, หมายเหตุ; ตรวจเงื่อนไขก่อนเริ่ม; ใช้ `ProjectDocumentView` แสดงเอกสาร |
+| `ManageVillagesView.vue` | `/admin/villages` | จัดการหมู่บ้าน | เพิ่ม/แก้ไขผ่าน `VillageFormModal`, เปิด-ปิด, ลบเมื่อไม่มีโครงการ, แสดงจำนวนโครงการ, มีแท็บข้อมูลพื้นฐาน |
+| `MasterDataView.vue` | `/admin/master-data/*` | จัดการข้อมูลพื้นฐาน | ใช้ component เดียวกัน 5 โหมดตาม `route.meta.masterKind`: infra/agency/funding/strategy (+ village ผ่านหน้าหมู่บ้าน); เพิ่ม/แก้ไข/ลบ/เปิด-ปิด; แสดงจำนวนโครงการที่อ้างถึง |
+
+---
+
+### 6.6 `src/Admin/components/` — คอมโพเนนต์เฉพาะ admin
+
+| ไฟล์ | หน้าที่ | ใช้ที่ |
+|---|---|---|
+| `AdminSidebar.vue` | เมนูด้านข้าง | ทุกหน้า admin ผ่าน `AdminLayout` |
+| `AdminIcon.vue` (`icons/`) | ชุดไอคอน SVG (dashboard, clipboard, database, logout, menu, chevron ฯลฯ) | ทั่วฝั่ง admin |
+| `ThemeToggle.vue` | dropdown เลือกธีม 3 โหมด | header ทั้ง public/admin |
+| `StatCard.vue` | การ์ด KPI | แดชบอร์ด |
+| `FilterBar.vue` | แถบตัวกรอง (แผน/ปี/หมู่บ้าน/สถานะ/ค้นหา) | แดชบอร์ด, จัดการโครงการ |
+| `ProjectTable.vue` | ตารางโครงการ + แบ่งหน้า | แดชบอร์ด |
+| `PaginationBar.vue` | ปุ่มแบ่งหน้า | ตาราง/การ์ด |
+| `VillageSummaryCard.vue` | การ์ดสรุปสถานะรายหมู่บ้าน | แดชบอร์ด |
+| `ProjectManageCard.vue` | การ์ดโครงการพร้อมเมนูจัดการ | หน้าจัดการโครงการ |
+| `CreateProjectModal.vue` | modal สร้างโครงการด่วน (ชื่อ/ประเภท/หมู่บ้าน/วัตถุประสงค์/ปีแผน) | หน้าจัดการโครงการ |
+| `StatusBadge.vue` | ป้ายสถานะสีตามสถานะจริง | หลายหน้า |
+| `EmptyState.vue` | หน้าว่างเมื่อไม่มีข้อมูล | หลายหน้า |
+| `ConfirmDialog.vue` | dialog ยืนยันทั่วไป | ลบ/ยืนยัน |
+| `CancelProjectDialog.vue` | dialog ยกเลิกโครงการ (บังคับกรอกเหตุผล) | หน้าจัดการโครงการ |
+| `StartBlockersDialog.vue` | dialog แจ้งเงื่อนไขที่ขาดก่อนเริ่มโครงการ | หน้าจัดการโครงการ |
+| `VillageFormModal.vue` | modal เพิ่ม/แก้ไขหมู่บ้าน | หน้าหมู่บ้าน |
+| `MasterOptionModal.vue` | modal เพิ่ม/แก้ไขข้อมูลพื้นฐาน | หน้าข้อมูลพื้นฐาน |
+| `MasterDataTabs.vue` | แท็บสลับชนิดข้อมูลพื้นฐาน | หน้าหมู่บ้าน/ข้อมูลพื้นฐาน |
+| `ProjectDocumentView.vue` | แสดงรายละเอียดโครงการแบบเอกสาร + ไฟล์แนบ/ตัวอย่างรูป/ดาวน์โหลด | ฟอร์มโครงการ |
+
+---
+
+### 6.7 `src/Public/components/` และ `src/Public/views/`
+
+| ไฟล์ | เส้นทาง | หน้าที่ | จุดสำคัญ |
+|---|---|---|---|
+| `PublicNavbar.vue` | — | navbar ฝั่งประชาชน | โลโก้ + ชื่อระบบ + ลิงก์หน้าแรก/โครงการทั้งหมด |
+| `VillageSelectView.vue` | `/public/villages` | เลือกหมู่บ้าน | แสดงจำนวนโครงการต่อหมู่บ้าน, ใช้ cache จาก `public.js`, มี error state |
+| `AllProjectsView.vue` | `/public/projects` | โครงการทั้งหมด | กรองปี/สถานะ/ค้นหา, เลือกหมู่บ้าน, แบ่งหน้า/โหลดเพิ่ม |
+| `VillageProjectsView.vue` | `/public/villages/:villageId/projects` | โครงการรายหมู่บ้าน | กรองปีจาก URL + ปีที่มีข้อมูลจริง, แสดงการ์ดสรุป |
+| `ProjectDetailView.vue` | `/public/projects/:projectId` | รายละเอียดโครงการ | แสดงเฉพาะข้อมูลที่เปิดเผย, ไฟล์แนบ/รูปภาพ + lightbox, ไม่มีปุ่มแก้ไข |
+
+**หลักการฝั่งประชาชน:** อ่านอย่างเดียว, ไม่มีฟอร์มแก้ไข, ไม่แสดงข้อมูลที่ถูกลบ/ปิดใช้งาน
+
+---
+
+### 6.8 `src/shared/` — ของใช้ร่วม
+
+#### components
+
+| ไฟล์ | หน้าที่ |
+|---|---|
+| `AppUpdateBanner.vue` | แบนเนอร์ล่างจอ "มีเวอร์ชันใหม่ — โหลดใหม่" เมื่อตรวจพบ deploy ใหม่ |
+| `PlaceholderPage.vue` | หน้า placeholder แบบมีหัวข้อ/คำอธิบาย (ใช้โดย `RoutePlaceholder`) |
+
+#### composables
+
+| ไฟล์ | หน้าที่ | จุดสำคัญ |
+|---|---|---|
+| `useTheme.js` | จัดการธีม 3 โหมด | `THEME_MODES = ['light','dark','system']`, คีย์ `panchumchon-theme`, ติดตาม `prefers-color-scheme` แบบ real-time, ใส่ class `dark` ที่ `<html>` |
+| `useAppUpdate.js` | ตรวจว่ามี deploy ใหม่ | ตรวจทุก 5 นาที + ตอนกลับมาโฟกัส/แท็บ visible, ใช้ `<meta name="app-version">`, ข้ามใน dev |
+
+#### constants
+
+| ไฟล์ | หน้าที่ |
+|---|---|
+| `status.js` | `PROJECT_STATUS` (ค่าคงที่), `STATUS_LABEL` (ชื่อไทย), `STATUS_SHORT_LABEL`, `STATUS_ORDER`, `PROGRESS_RANGE` |
+| `colors.js` | `STATUS_COLOR`, `STATUS_BADGE`, `STATUS_DOT` — สีของแต่ละสถานะ |
+| `project.js` | `STRUCTURE_STATUS_OPTIONS`, `PROJECT_STATUS_GUIDE`, `STATUS_SORT_ORDER`, `MANAGE_PAGE_SIZE`, `FISCAL_YEAR_FILTER` |
+| `masterData.js` | `MASTER_KINDS` (path/ชื่อ/ตารางของข้อมูลพื้นฐานแต่ละชนิด), `MASTER_ORDER`, `MASTER_SUBTITLE` |
+
+#### utils
+
+| ไฟล์ | หน้าที่ | ตัวอย่าง |
+|---|---|---|
+| `buddhistYear.js` | ปี พ.ศ. ปัจจุบัน | `currentBuddhistYear()` |
+| `format.js` | จัดรูปแบบตัวเลข/เปอร์เซ็นต์ | `formatNumber(4782200)` → `4,782,200` |
+| `thaiDate.js` | วันที่ไทย | `formatThaiDate`, `formatThaiDateTime` |
+| `village.js` | ชื่อหมู่บ้าน | `villageLabel('ปงสนุก')` → `บ้านปงสนุก`; `normalizeVillageName` ตัดคำซ้ำ |
+| `gps.js` | แปลง/ตรวจพิกัดและลิงก์แผนที่ | `parseGpsInput`, `parseMapInput`, `isShortMapLink`, `extractPlaceName` |
+| `projectSearch.js` | ค้นหาโครงการแบบฉลาด | รองรับชื่อโครงการ, ชื่อหมู่บ้าน, `หมู่ 3`/`ม.3`, ชื่อสถานะ |
+
+#### views
+
+| ไฟล์ | หน้าที่ |
+|---|---|
+| `NotFoundView.vue` | หน้า 404 เต็มจอ (ปุ่มกลับหน้าหรือย้อนกลับ) |
+| `RoutePlaceholder.vue` | ห่อ `PlaceholderPage` สำหรับ route ที่ยังไม่ทำ (ปัจจุบันใช้กับ `/admin/history`) |
+
+---
+
+### 6.9 `src/assets/`
+
+| ไฟล์ | หน้าที่ |
+|---|---|
+| `main.css` | Tailwind + ฟอนต์ Noto Sans Thai + ตัวแปรสี/override โหมดมืด + สไตล์พื้นฐาน |
+| `logo.png` | โลโก้เทศบาล ใช้ใน header/sidebar/login |
+| `fonts/NotoSansThai-*.ttf` | ฟอนต์ 3 น้ำหนัก (Regular/Medium/SemiBold) |
+
+---
+
+## 7. เส้นทาง (Routes) และสิทธิ์การเข้า
+
+### 7.1 ตารางเส้นทาง
+
+| Path | Name | Component | ต้องล็อกอิน | Layout |
+|---|---|---|---|---|
+| `/` | — | redirect → `/public/villages` | ไม่ | — |
+| `/public/villages` | `public-villages` | `VillageSelectView` | ไม่ | public header |
+| `/public/projects` | `public-all-projects` | `AllProjectsView` | ไม่ | public header |
+| `/public/villages/:villageId/projects` | `public-projects` | `VillageProjectsView` | ไม่ | public header |
+| `/public/projects/:projectId` | `public-project-detail` | `ProjectDetailView` | ไม่ | public header |
+| `/admin/login` | `admin-login` | `LoginView` | ไม่ | standalone |
+| `/reset-password` | `reset-password` | `ResetPasswordView` | ไม่ | standalone |
+| `/admin` | — | redirect → `/admin/dashboard` | ใช่ | admin |
+| `/admin/dashboard` | `admin-dashboard` | `DashboardView` | ใช่ | admin |
+| `/admin/projects` | `admin-projects` | `ManageProjectsView` | ใช่ | admin |
+| `/admin/projects/create` | — | redirect → `/admin/projects?create=1` | ใช่ | admin |
+| `/admin/projects/new` | `admin-project-create` | `ProjectFormView` | ใช่ | admin |
+| `/admin/projects/:projectId` | `admin-project-form` | `ProjectFormView` | ใช่ | admin |
+| `/admin/villages` | `admin-villages` | `ManageVillagesView` | ใช่ | admin |
+| `/admin/villages/create` | — | redirect → `/admin/villages?create=1` | ใช่ | admin |
+| `/admin/master-data` | — | redirect → `/admin/master-data/infra-types` | ใช่ | admin |
+| `/admin/master-data/infra-types` | `admin-master-infra-types` | `MasterDataView` | ใช่ | admin |
+| `/admin/master-data/agencies` | `admin-master-agencies` | `MasterDataView` | ใช่ | admin |
+| `/admin/master-data/funding-sources` | `admin-master-funding-sources` | `MasterDataView` | ใช่ | admin |
+| `/admin/master-data/strategies` | `admin-master-strategies` | `MasterDataView` | ใช่ | admin |
+| `/admin/master-data/create` | — | redirect → `infra-types?create=1` | ใช่ | admin |
+| `/admin/history` | `admin-history` | `RoutePlaceholder` | ใช่ | admin |
+| `/:pathMatch(.*)*` | `not-found` | `NotFoundView` | ไม่ | standalone |
+
+> `/admin/history` เป็น **หน้า placeholder** (ยังไม่ทำจริง) และไม่อยู่ในเมนู sidebar
+> — ถ้าต้องการ "ไม่แสดง log" ควรลบ route นี้หรือ redirect ไปแดชบอร์ด
+
+### 7.2 Guard การตรวจสิทธิ์
+
+```
+beforeEach(to)
+  ├─ ถ้าไม่ใช่โซน admin → ผ่าน
+  ├─ ถ้าเป็น login/reset-password → ผ่าน
+  └─ เรียก refreshAuth()
+       ├─ true  → ผ่าน
+       └─ false → ไป /admin/login?redirect=<path เดิม>
+```
+
+`refreshAuth()` จะ:
+1. ดึง session จาก Supabase
+2. อ่าน `user_account` + `role`
+3. ตรวจ `is_active`, `role.is_active`, `role_name === 'ADMIN'`
+
+---
+
+## 8. ลำดับการทำงานของข้อมูล (Data Flow)
+
+### 8.1 Login → แดชบอร์ด
+
+```
+LoginView
+  → store/auth.login(email, password)
+      → services/auth.signIn()  [Supabase Auth]
+      → refreshAuth()
+          → fetchAdminProfile()  [user_account + role]
+          → hasAdminRole()
+  → ถ้าผ่าน → router.push(redirect || /admin/dashboard)
+```
+
+### 8.2 แดชบอร์ด
+
+```
+DashboardView
+  → fetchDashboardData({ planStartYear, planEndYear, fiscalYear })
+      → query project (ไม่ถูกลบ) + village + project_budget_year
+      → normalizeProject()
+  → fetchPlanPeriods()  [จัดกลุ่มปีจาก project]
+  → summarize(projects, villages)  [คำนวณ KPI ฝั่ง client]
+  → กรอง/ค้นหา/แบ่งหน้าในหน่วยความจำ
+```
+
+### 8.3 สร้างโครงการใหม่
+
+```
+ManageProjectsView
+  → CreateProjectModal (ชื่อ/ประเภท/หมู่บ้าน/วัตถุประสงค์/ปีแผน)
+  → services/projects.createProject()
+      → INSERT project (progress_status = PENDING_APPROVAL)
+  → พาไป ProjectFormView (/admin/projects/:id)
+      แท็บ 1: updateProjectCore()          → project
+      แท็บ 2: upsertProjectLocationBudget()→ project_location_budget
+               upsertProjectBudgetYears()  → project_budget_year
+               setProjectAgencies()        → project_agency
+      แท็บ 3: upsertProjectPlan()          → project_plan
+      แท็บ 4: uploadProjectAttachment()    → Storage + project_attachment
+               addProjectNote()            → project_note
+  → กด "เริ่มดำเนินการ"
+      → getStartBlockers() ตรวจเงื่อนไข
+      → startProject() → project.progress_status = IN_PROGRESS
+                        + project_plan.actual_start = วันนี้
+```
+
+### 8.4 ประชาชนดูข้อมูล
+
+```
+VillageSelectView
+  → listVillages()  [cache 60 วิ + localStorage]
+  → เลือกหมู่บ้าน → /public/villages/:id/projects
+      → listProjectsByVillage(villageId, { year })
+  → เลือกโครงการ → /public/projects/:id
+      → getPublicProjectById(id)
+          → project + งบ + แผน + หน่วยงาน + ไฟล์แนบ + หมายเหตุ
+      → getPublicAttachmentUrl(path)  [signed URL]
+```
+
+### 8.5 การเปลี่ยนสถานะโครงการ
+
+| จาก | ไป | ฟังก์ชัน | ผลข้างเคียง |
+|---|---|---|---|
+| `PENDING_APPROVAL` | `IN_PROGRESS` | `startProject` | บันทึก `actual_start`; ต้องผ่าน `getStartBlockers` ก่อน |
+| `IN_PROGRESS` | `COMPLETED` | `completeProject` | บันทึก `actual_end` |
+| `PENDING_APPROVAL`/`IN_PROGRESS` | `CANCELLED` | `cancelProject` | บังคับกรอก `cancel_reason` |
+| `PENDING_APPROVAL` | ถูกลบ | `softDeleteProject` | ตั้ง `is_deleted = true` (ยังอยู่ใน DB) |
+
+> การเปลี่ยนสถานะทำผ่าน UI เท่านั้น ไม่มี DB trigger บังคับลำดับ
+
+---
+
+## 9. ระบบธีม 3 โหมด
+
+**ไฟล์ที่เกี่ยวข้อง:** `index.html`, `shared/composables/useTheme.js`, `Admin/components/ThemeToggle.vue`, `assets/main.css`
+
+- โหมด: `light` / `dark` / `system`
+- เก็บค่าใน `localStorage` คีย์ `panchumchon-theme`
+- ค่าเริ่มต้น = `light`
+- `system` จะฟัง `prefers-color-scheme` และเปลี่ยนตามทันที
+- `index.html` มี inline script ตั้ง class `dark` และ `color-scheme` **ก่อน paint**
+  เพื่อไม่ให้จอแวบขาวตอนเปิดโหมดมืด
+- สีในโหมดมืดถูก override ผ่าน `.dark` ใน `main.css` และปรับให้ผ่าน WCAG AA
+- `ThemeToggle` แสดงที่ header ทั้งฝั่ง public และ admin
+
+---
+
+## 10. ระบบตรวจเวอร์ชัน / แบนเนอร์โหลดใหม่
+
+**ปัญหา:** ผู้ใช้ที่เปิดเว็บค้างไว้อาจยังรัน JS เวอร์ชันเก่าหลัง deploy ใหม่
+
+**วิธีแก้:**
+
+1. `vite.config.js` ใส่ `<meta name="app-version" content="0.0.0+<commit>">` ตอน build
+2. `useAppUpdate()` ตรวจทุก **5 นาที** และเมื่อกลับมาโฟกัส/แท็บ visible
+3. เปรียบเทียบ version ในหน้า กับ version จาก `index.html` ที่ fetch ใหม่
+4. ถ้าต่าง → แสดง `AppUpdateBanner` ("มีเวอร์ชันใหม่ — โหลดใหม่")
+5. ผู้ใช้กดโหลดใหม่ → `window.location.reload()`
+
+> เลขเวอร์ชัน **ไม่แสดงบนหน้าจอ** (ซ่อนจาก sidebar และ login ตามคำขอ)
+> แต่ยังอยู่ใน meta เพื่อใช้ตรวจสอบ
+
+---
+
+## 11. ธรรมเนียมการเขียนโค้ด และวิธีเพิ่มฟีเจอร์
+
+### 11.1 รูปแบบที่ใช้
+
+- Vue 3 `<script setup>` + Composition API
+- ชื่อไฟล์ component เป็น PascalCase (`ManageProjectsView.vue`)
+- ฟังก์ชัน/ตัวแปรเป็น camelCase
+- ค่าคงที่ระดับโมดูลเป็น UPPER_SNAKE_CASE
+- ใช้ alias `@/` แทน path ยาว
+- คอมเมนต์ภาษาไทยอธิบาย "ทำไม" ไม่ใช่ "ทำอะไร"
+- Service คืนข้อมูลที่ normalize แล้ว (camelCase) ให้ UI ใช้ตรง ๆ
+
+### 11.2 ขั้นตอนเพิ่มหน้า admin ใหม่
+
+1. สร้าง view ใน `src/Admin/views/`
+2. เพิ่ม route ลูกใน `src/router/index.js` ใต้ `/admin`
+3. เพิ่มเมนูใน `src/Admin/components/AdminSidebar.vue` (`items`)
+4. ถ้าต้องใช้ข้อมูล → เพิ่มฟังก์ชันใน `src/services/`
+5. ถ้ามีค่าคงที่/สี → เพิ่มใน `src/shared/constants/`
+6. อัปเดต `README.md` + เอกสารนี้
+
+### 11.3 ขั้นตอนเพิ่มตัวเลือกข้อมูลพื้นฐาน
+
+1. เพิ่มตาราง/คอลัมน์ใน DB (ถ้าเป็นชนิดใหม่)
+2. เพิ่มใน `TABLES` ของ `services/masterData.js`
+3. เพิ่มใน `MASTER_KINDS`/`MASTER_ORDER` ของ `shared/constants/masterData.js`
+4. เพิ่ม route `master-data/<ชื่อ>` ใน router
+5. เมนูจะขึ้นเองเพราะ sidebar สร้างจาก `MASTER_ORDER`
+
+### 11.4 ข้อควรระวัง
+
+- อย่าเรียก `supabase.from()` จาก component โดยตรง — ใช้ service
+- ฝั่งประชาชนต้องกรอง `is_deleted`/`is_active` เสมอ (ถึงแม้ DB จะมี policy)
+- ชื่อไฟล์อัปโหลดต้องแยก **storage key** (ASCII) ออกจาก **ชื่อที่แสดง** (ไทย)
+- เปลี่ยนสถานะต้องตรวจเงื่อนไขก่อน (ดู `getStartBlockers`)
+- อย่าแสดง error ดิบจาก Supabase ให้ผู้ใช้เห็น — แปลงเป็นข้อความไทย
+- หลีกเลี่ยง `console.log` ในโค้ดที่ deploy (ปัจจุบันไม่มี)
+
+---
+
+## 12. ข้อจำกัดที่ยังมีอยู่
+
+| # | เรื่อง | สถานะ |
+|---|---|---|
+| 1 | `/admin/history` | เป็น placeholder, ไม่ได้อยู่ในเมนู, ไม่ควรให้ผู้ใช้เข้าถึง |
+| 2 | แหล่งเงินหลายรายการ | UI เลือกได้หลายรายการ แต่ DB/โค้ดบันทึกจริงแค่รายการแรก |
+| 3 | ป้าย "เสร็จสิ้นล่าช้า" | คำนวณแล้ว (`delayed`) แต่ยังไม่แสดงบนการ์ด/รายละเอียด |
+| 4 | ข้อความใต้ชื่อโครงการ | ใช้ข้อความคงที่ ยังไม่ผูก `project_note` ล่าสุด |
+| 5 | แก้ไขโครงการหลังเริ่มดำเนินการ | ยังไม่เปิดให้แก้บางส่วน |
+| 6 | รหัสโครงการ (`INF-...`) | มีฟังก์ชันแต่ไม่ถูกเรียก และไม่มีคอลัมน์เก็บ |
+| 7 | ช่วงปีแผน | ใช้ช่วงปีจากแผนงานที่เลือก; ยังไม่มีตัวเลือกปีอิสระนอกแผน |
+| 8 | Audit log | เขียนลง DB แล้ว แต่ไม่มีหน้าเว็บให้ดู (ตั้งใจ) |
+| 9 | ชุดทดสอบ | ไม่มี unit/e2e test |
+| 10 | ข้อมูลตัวอย่าง | อาจมีโครงการชื่อ "test" และหมู่บ้านที่ยังไม่มีโครงการ |
+
+---
+
+## 13. Checklist ก่อน deploy
+
+- [ ] `npm run build` ผ่าน ไม่มี error
+- [ ] ตั้ง env บน Vercel ครบ (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`)
+- [ ] ทดสอบ public 3–4 หน้า (เลือกหมู่บ้าน, โครงการทั้งหมด, รายหมู่บ้าน, รายละเอียด)
+- [ ] ทดสอบ login → dashboard → จัดการโครงการ → ฟอร์ม → อัปโหลดไฟล์ชื่อไทย
+- [ ] ทดสอบเปลี่ยนสถานะ (เริ่ม/เสร็จ/ยกเลิก) และ soft delete
+- [ ] ทดสอบโหมดมืด/สว่าง/ตามระบบ ทุกหน้าหลัก
+- [ ] ทดสอบ responsive (มือถือ/แท็บเล็ต)
+- [ ] ตรวจว่าไม่มี `console.log`/error แดงใน console
+- [ ] อัปเดต `README.md` changelog
+- [ ] merge ขึ้น `main` (Vercel deploy จาก `main`)
+
+---
+
+## 14. เอกสารที่เกี่ยวข้อง
+
+- [`README.md`](../README.md) — สถานะโปรเจกต์, วิธีรัน, ประวัติการเปลี่ยนแปลง
+- [`docs/DATABASE.md`](./DATABASE.md) — โครงสร้างฐานข้อมูลทุกตาราง, RLS, Storage, ตัวอย่าง query

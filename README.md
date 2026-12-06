@@ -18,10 +18,11 @@ src/
 │                 VillageFormModal, MasterOptionModal, ThemeToggle, ConfirmDialog,
 │                 CancelProjectDialog, StartBlockersDialog, PaginationBar,
 │                 EmptyState, icons/
-├─ Public/    ไม่ได้แตะในสายนี้ (เส้นทางยังเป็น placeholder)
+├─ Public/    หน้าฝั่งประชาชน (เลือกหมู่บ้าน / โครงการทั้งหมด / รายหมู่บ้าน / รายละเอียด)
 ├─ shared/    constants/ (สถานะ, สีสถานะ, ตัวเลือกสถานะสิ่งก่อสร้าง, ข้อมูลพื้นฐาน)
-│             composables/ (useTheme — สว่าง/มืด/ตามระบบ)
-│             utils/ (ตัวเลข, ปี พ.ศ., วันที่ไทย, ชื่อหมู่บ้าน, GPS)
+│             composables/ (useTheme — สว่าง/มืด/ตามระบบ, useAppUpdate — ตรวจ deploy ใหม่)
+│             utils/ (ตัวเลข, ปี พ.ศ., วันที่ไทย, ชื่อหมู่บ้าน, GPS, ค้นหาโครงการ)
+│             components/ (แบนเนอร์แจ้งอัปเดต)
 ├─ store/     auth store
 ├─ services/  Supabase client, auth, dashboard (query + สรุปยอด),
 │             projects (CRUD/เปลี่ยนสถานะ/งบ/หน่วยงาน/ไฟล์แนบ), villages (หมู่บ้าน),
@@ -131,13 +132,29 @@ npm run preview
     และใช้ชื่อเดิมตอนดาวน์โหลด
   - หมายเหตุเป็น append-only (เพิ่มได้ในโหมดดูรายละเอียด แก้/ลบไม่ได้)
 - หน้าที่เหลือของ admin (`history`) ยังเป็น placeholder ร่วม
-- ฐานข้อมูลมีแค่ตาราง + RLS ตามที่ตกลงกัน **ไม่มี trigger/function** → กฎทางธุรกิจต่างๆ ตรวจฝั่งหน้าเว็บ
-  (ยกเว้น `is_admin()`)
+- ฐานข้อมูลมีตาราง + RLS + ฟังก์ชัน `is_admin()` และชุด **audit trigger** 6 ตัว
+  (บันทึก CREATE / DELETE / soft delete / restore ลง `audit_log` ซึ่งไม่เปิดให้เว็บอ่าน)
+  กฎทางธุรกิจอื่นๆ ยังตรวจฝั่งหน้าเว็บ
 - **ไม่ใช้คอลัมน์ `project_code` / `progress_percent` ในโค้ดแล้ว** (DB ของผู้ใช้ไม่มีคอลัมน์ทั้งสองตัว)
 - ไม่มีตาราง `fiscal_year` แยก — `project_budget_year` เก็บ `fiscal_year` เป็นตัวเลข + `amount` ไม่บังคับ
 
+## เอกสารประกอบ
+
+- [`docs/DATABASE.md`](docs/DATABASE.md) — อธิบายฐานข้อมูลทุกตาราง ความสัมพันธ์ RLS,
+  Storage, ตัวอย่าง query และข้อควรระวัง (อ้างอิง backup 3 ธ.ค. 2569)
+- [`docs/PROJECT_STRUCTURE.md`](docs/PROJECT_STRUCTURE.md) — อธิบายว่าโปรเจกต์คืออะไร
+  ไฟล์แต่ละไฟล์ทำหน้าที่อะไร เส้นทางทั้งหมด ลำดับการทำงานของข้อมูล และข้อจำกัดที่ยังมีอยู่
+
 ## ประวัติการเปลี่ยนแปลง
 
+- **2026-12-07**
+  - เพิ่มเอกสาร `docs/DATABASE.md` (ฐานข้อมูล 18 ตาราง + ERD + RLS + Storage + query ตัวอย่าง)
+    และ `docs/PROJECT_STRUCTURE.md` (อธิบายทุกไฟล์ในโปรเจกต์ + routes + data flow)
+  - เอกสารฐานข้อมูลบันทึกข้อควรระวังที่พบจาก backup: policy `USING (true)` บางตารางทำให้
+    ตัวกรอง `is_deleted`/`is_active` ไม่มีผลกับ API ตรง, storage เปิดอ่านไฟล์สาธารณะ,
+    `plan_period` ไม่ถูกใช้แล้ว และ `project_code_counter` ยังไม่ถูกเรียกใช้จริง
+  - แก้ข้อความใน README ที่เคยระบุว่าฐานข้อมูล "ไม่มี trigger/function" ให้ตรงกับ backup
+    (มี `is_admin()` + audit trigger 6 ตัว)
 - **2026-12-06**
   - **โหมดมืดสมบูรณ์**: ปรับพาเลตต์ให้ผ่าน WCAG AA, เพิ่ม override ครบทุกสีที่ใช้ในคอมโพเนนต์
     (พื้นหลัง/ตัวอักษร/ขอบ/focus ring/badge/toast/ตาราง/modal/empty state) และทำให้ native controls
