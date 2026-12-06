@@ -5,6 +5,7 @@ import LoginView from '@/Admin/views/LoginView.vue'
 import ResetPasswordView from '@/Admin/views/ResetPasswordView.vue'
 import VillageSelectView from '@/Public/views/VillageSelectView.vue'
 import VillageProjectsView from '@/Public/views/VillageProjectsView.vue'
+import AllProjectsView from '@/Public/views/AllProjectsView.vue'
 import ProjectDetailView from '@/Public/views/ProjectDetailView.vue'
 import NotFoundView from '@/shared/views/NotFoundView.vue'
 import AdminLayout from '@/Admin/layouts/AdminLayout.vue'
@@ -30,6 +31,19 @@ const routes = [
       feature: 'F08 · หน้าเลือกหมู่บ้าน',
       description: 'แสดงรายการหมู่บ้านให้ประชาชนเลือก โดยไม่ต้อง Login',
       notes: ['โครงการที่ถูกลบไม่แสดงต่อประชาชน'],
+      bareLayout: true,
+    },
+  },
+  {
+    path: '/public/projects',
+    name: 'public-all-projects',
+    component: AllProjectsView,
+    meta: {
+      area: 'public',
+      title: 'โครงการทั้งหมด',
+      feature: 'F08 · รายการโครงการทั้งหมด',
+      description: 'ดูรายการโครงการของทุกหมู่บ้านในที่เดียว',
+      notes: ['ไม่ต้องเลือกหมู่บ้านก่อน', 'กรองตามสถานะ/ปี/คำค้นได้'],
       bareLayout: true,
     },
   },

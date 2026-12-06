@@ -1,6 +1,6 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import PublicNavbar from '@/Public/components/PublicNavbar.vue'
 import { PROJECT_STATUS, STATUS_LABEL } from '@/shared/constants/status'
 import {
@@ -10,6 +10,7 @@ import {
 } from '@/services/public'
 
 const route = useRoute()
+const router = useRouter()
 const projectId = computed(() => String(route.params.projectId ?? ''))
 
 const STATUS_STYLE = {
@@ -43,6 +44,15 @@ const villageBackTo = computed(() => {
   if (villageId) return { name: 'public-projects', params: { villageId } }
   return { name: 'public-villages' }
 })
+
+function goBack() {
+  const hasBack = window.history.length > 1 && !!router.options?.history?.state?.back
+  if (hasBack) {
+    router.back()
+    return
+  }
+  router.push(villageBackTo.value)
+}
 
 // plan_end_year จะมีก็ต่อเมื่อรัน migration ฝั่ง DB แล้ว
 // ถ้ายังไม่มีให้ใช้ปีเริ่มแผนเป็นปีสิ้นสุดไปก่อน → แสดงเป็น "ช่วงปีแผน <ปี>" เสมอ
@@ -207,15 +217,16 @@ onUnmounted(() => {
     <!-- <PublicNavbar /> -->
 
     <main class="mx-auto w-full max-w-3xl px-4 py-5 sm:py-6">
-      <RouterLink
-        :to="villageBackTo"
+      <button
+        type="button"
         class="inline-flex items-center gap-2 rounded-md text-[15px] font-medium text-[#004432] transition hover:text-[#1D5C48] focus:outline-none focus:ring-2 focus:ring-[#1D5C48]/20"
+        @click="goBack"
       >
         <svg viewBox="0 0 24 24" class="h-5 w-5 shrink-0" fill="none" aria-hidden="true">
           <path d="M19 12H5m0 0l6 6m-6-6l6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
-        <span>กลับไปหน้ารายการโครงการ</span>
-      </RouterLink>
+        <span>ย้อนกลับ</span>
+      </button>
 
       <div
         v-if="errorMessage"
