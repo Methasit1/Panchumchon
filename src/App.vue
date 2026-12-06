@@ -35,6 +35,7 @@ async function handleLogout() {
             </span>
           </RouterLink>
 
+          <ThemeToggle />
         </div>
       </header>
 

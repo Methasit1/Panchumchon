@@ -36,6 +36,11 @@ defineProps({
       <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" />
     </template>
 
+    <template v-else-if="name === 'monitor'">
+      <rect x="3" y="4" width="18" height="12.5" rx="2" />
+      <path d="M9 20.5h6M12 16.5v4" />
+    </template>
+
     <template v-else-if="name === 'home'">
       <path d="M4 10.5 12 3.5l8 7" />
       <path d="M6 9.5V20h12V9.5" />

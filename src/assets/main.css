@@ -14,28 +14,79 @@
   --bg-card: #FFFFFF;
   --bg-hover: #F1F4F2;
   --bg-active: #EAF2EE;
+  --bg-subtle: #F8FAF9;
+  --bg-input: #FFFFFF;
+  --bg-disabled: #F8FAFC;
+
   --text-primary: #181C1B;
   --text-secondary: #505F76;
   --text-muted: #707974;
+  --text-brand: #1D5C48;
+  --text-brand-strong: #004432;
+  --text-danger: #B91C1C;
+  --text-warning: #8A6A00;
+  --text-success: #166534;
+  --text-info: #1D4ED8;
+
   --border: #BFC9C3;
   --border-soft: #E3E8E5;
+
+  --bg-warning: #FDF6D8;
+  --bg-warning-strong: #FEF3C7;
+  --bg-success: #DCFCE7;
+  --bg-info: #DBEAFE;
+  --bg-danger: #FEF2F2;
+  --bg-danger-strong: #FEE2E2;
+
+  --brand-accent: #1D5C48;
+  --brand-ring: rgba(29, 92, 72, 0.2);
+  --toggle-off: #BFC9C3;
+  --text-disabled: #9AA5A0;
 }
 
 .dark {
   --bg-page: #0F1419;
   --bg-card: #1A2027;
-  --bg-hover: #222A33;
+  --bg-hover: #222E38;
   --bg-active: #1A3A2F;
+  --bg-subtle: #151B21;
+  --bg-input: #151B21;
+  --bg-disabled: #232B33;
+
   --text-primary: #E6E8E6;
-  --text-secondary: #9AA5A0;
-  --text-muted: #6B7280;
-  --border: #2D3748;
-  --border-soft: #262E38;
+  --text-secondary: #B4C0BA;
+  --text-muted: #95A3AD;
+  --text-brand: #7FD1B4;
+  --text-brand-strong: #A7F3D0;
+  --text-danger: #FCA5A5;
+  --text-warning: #FCD34D;
+  --text-success: #86EFAC;
+  --text-info: #93C5FD;
+
+  --border: #3A4757;
+  --border-soft: #2A3441;
+
+  --bg-warning: #2A2416;
+  --bg-warning-strong: #3A2F14;
+  --bg-success: #12321F;
+  --bg-info: #172A45;
+  --bg-danger: #2A1A1A;
+  --bg-danger-strong: #3A1A1A;
+
+  --brand-accent: #7FD1B4;
+  --brand-ring: rgba(127, 209, 180, 0.35);
+  --toggle-off: #4A5A6B;
+  --text-disabled: #7D8A84;
 }
 
 html {
   font-family: 'Noto Sans Thai', 'Sarabun', system-ui, sans-serif;
   background-color: var(--bg-page);
+  color-scheme: light;
+}
+
+.dark {
+  color-scheme: dark;
 }
 
 body {
@@ -43,38 +94,145 @@ body {
   color: var(--text-primary);
 }
 
+/* ให้ checkbox/radio และ scrollbar ใช้โทนเดียวกับธีม */
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--brand-accent);
+}
+
+.dark {
+  scrollbar-color: var(--border) var(--bg-page);
+}
+
 /* Dark mode: ปรับสีพื้นหลัง/ตัวอักษร/เส้นขอบที่ใช้ซ้ำทั้งแอป */
 .dark .bg-white { background-color: var(--bg-card) !important; }
+.dark .bg-white\/80 {
+  background-color: color-mix(in srgb, var(--bg-card) 80%, transparent) !important;
+}
+.dark .bg-white\/95 {
+  background-color: color-mix(in srgb, var(--bg-card) 95%, transparent) !important;
+}
 .dark .bg-\[\#F8FAFC\] { background-color: var(--bg-page) !important; }
+.dark .bg-\[\#F8FAF9\] { background-color: var(--bg-subtle) !important; }
 .dark .bg-\[\#F1F4F2\] { background-color: var(--bg-hover) !important; }
+.dark .bg-\[\#F1F4F2\]\/40 {
+  background-color: color-mix(in srgb, var(--bg-hover) 40%, transparent) !important;
+}
 .dark .bg-\[\#EAF2EE\] { background-color: var(--bg-active) !important; }
-.dark .bg-\[\#FDF6D8\] { background-color: #2A2416 !important; }
-.dark .bg-\[\#FEF2F2\] { background-color: #2A1A1A !important; }
-.dark .bg-red-50 { background-color: #2A1A1A !important; }
-.dark .bg-\[\#FEE2E2\] { background-color: #3A1A1A !important; }
+.dark .bg-\[\#E8F0EA\] { background-color: var(--bg-active) !important; }
+.dark .bg-\[\#FDF6D8\] { background-color: var(--bg-warning) !important; }
+.dark .bg-\[\#FDF6D8\]\/60 {
+  background-color: color-mix(in srgb, var(--bg-warning) 60%, transparent) !important;
+}
+.dark .bg-\[\#FEF3C7\] { background-color: var(--bg-warning-strong) !important; }
+.dark .bg-\[\#DCFCE7\] { background-color: var(--bg-success) !important; }
+.dark .bg-\[\#DBEAFE\] { background-color: var(--bg-info) !important; }
+.dark .bg-\[\#FEF2F2\] { background-color: var(--bg-danger) !important; }
+.dark .bg-\[\#FEE2E2\] { background-color: var(--bg-danger-strong) !important; }
+.dark .bg-red-50 { background-color: var(--bg-danger) !important; }
+.dark .bg-slate-50 { background-color: var(--bg-subtle) !important; }
+.dark .bg-\[\#BFC9C3\] { background-color: var(--toggle-off) !important; }
+
+/* ปุ่มแบรนด์ในโหมดมืด: พื้นสว่างขึ้นเล็กน้อยให้ตัดกับพื้นหลัง แต่ตัวอักษรขาวยังอ่านชัด */
+.dark .bg-\[\#1D5C48\] { background-color: #25795F !important; }
+.dark .hover\:bg-\[\#174C3B\]:hover { background-color: #1E6B52 !important; }
+.dark .file\:bg-\[\#1D5C48\]::file-selector-button { background-color: #25795F !important; }
+.dark .hover\:file\:bg-\[\#174C3B\]:hover::file-selector-button {
+  background-color: #1E6B52 !important;
+}
+
+.dark .hover\:bg-white:hover { background-color: var(--bg-hover) !important; }
+.dark .hover\:bg-\[\#F8FAF9\]:hover { background-color: var(--bg-hover) !important; }
+.dark .hover\:bg-\[\#F8FAFC\]:hover { background-color: var(--bg-hover) !important; }
+.dark .hover\:bg-\[\#F1F4F2\]:hover { background-color: var(--bg-hover) !important; }
+.dark .hover\:bg-\[\#DCEBE3\]:hover { background-color: var(--bg-hover) !important; }
+.dark .hover\:bg-slate-100:hover { background-color: var(--bg-hover) !important; }
+.dark .hover\:bg-red-100:hover,
+.dark .hover\:bg-red-50:hover { background-color: var(--bg-danger-strong) !important; }
+.dark .hover\:bg-\[\#FEF2F2\]:hover { background-color: var(--bg-danger) !important; }
+.dark .disabled\:bg-\[\#F8FAFC\]:disabled { background-color: var(--bg-disabled) !important; }
+
+/* hover ทั้งการ์ด (group) */
+.dark .group:hover .group-hover\:bg-\[\#DCEBE3\] { background-color: var(--bg-hover) !important; }
+.dark .group:hover .group-hover\:text-\[\#1D5C48\] { color: var(--text-brand) !important; }
 
 .dark .text-\[\#181C1B\] { color: var(--text-primary) !important; }
 .dark .text-\[\#505F76\] { color: var(--text-secondary) !important; }
 .dark .text-\[\#707974\] { color: var(--text-muted) !important; }
+.dark .text-\[\#1D5C48\] { color: var(--text-brand) !important; }
+.dark .text-\[\#004432\] { color: var(--text-brand-strong) !important; }
+.dark .text-\[\#B91C1C\],
+.dark .text-red-700 { color: var(--text-danger) !important; }
+.dark .text-\[\#991B1B\] { color: var(--text-danger) !important; }
+.dark .text-\[\#8A6A00\],
+.dark .text-\[\#92400E\] { color: var(--text-warning) !important; }
+.dark .text-\[\#166534\] { color: var(--text-success) !important; }
+.dark .text-\[\#1D4ED8\] { color: var(--text-info) !important; }
+.dark .text-\[\#C2410C\] { color: #FDBA74 !important; }
+.dark .text-\[\#9AD9BF\] { color: #D1FAE5 !important; }
+.dark .text-\[\#6B7280\] { color: var(--text-muted) !important; }
+.dark .text-\[\#505F76\]\/70 {
+  color: color-mix(in srgb, var(--text-secondary) 80%, transparent) !important;
+}
+.dark .text-\[\#505F76\]\/90 {
+  color: color-mix(in srgb, var(--text-secondary) 92%, transparent) !important;
+}
 .dark .text-slate-800 { color: var(--text-primary) !important; }
 .dark .text-slate-600 { color: var(--text-secondary) !important; }
+.dark .text-slate-500 { color: var(--text-muted) !important; }
+.dark .disabled\:text-\[\#9AA5A0\]:disabled { color: var(--text-disabled) !important; }
+
+.dark .hover\:text-\[\#181C1B\]:hover { color: var(--text-primary) !important; }
+.dark .hover\:text-\[\#1D5C48\]:hover { color: var(--text-brand) !important; }
+.dark .hover\:text-\[\#174C3B\]:hover { color: var(--text-brand) !important; }
 
 .dark .border-\[\#BFC9C3\] { border-color: var(--border) !important; }
-.dark .border-\[\#E3E8E5\] { border-color: var(--border-soft) !important; }
+.dark .border-\[\#E5E7EB\],
+.dark .border-\[\#E3E8E5\],
+.dark .border-\[\#E2E8F0\],
+.dark .border-slate-100 { border-color: var(--border-soft) !important; }
+.dark .border-\[\#B91C1C\] {
+  border-color: color-mix(in srgb, var(--text-danger) 55%, transparent) !important;
+}
+.dark .border-\[\#1D5C48\] { border-color: var(--text-brand) !important; }
+.dark .border-\[\#1D5C48\]\/20 {
+  border-color: color-mix(in srgb, var(--text-brand) 20%, transparent) !important;
+}
+.dark .border-\[\#1D5C48\]\/30 {
+  border-color: color-mix(in srgb, var(--text-brand) 30%, transparent) !important;
+}
+.dark .border-\[\#1D5C48\]\/35 {
+  border-color: color-mix(in srgb, var(--text-brand) 35%, transparent) !important;
+}
+.dark .hover\:border-\[\#1D5C48\]\/40:hover {
+  border-color: color-mix(in srgb, var(--text-brand) 40%, transparent) !important;
+}
 .dark .border-red-200 { border-color: #5A2A2A !important; }
 .dark .border-red-300 { border-color: #6A3A3A !important; }
-.dark .border-slate-200 { border-color: var(--border) !important; }
+.dark .border-slate-200,
 .dark .border-slate-300 { border-color: var(--border) !important; }
-.dark .border-\[\#1D5C48\]\/30 { border-color: color-mix(in srgb, #1D5C48 35%, transparent) !important; }
+.dark .border-\[\#BFC9C3\]\/50 {
+  border-color: color-mix(in srgb, var(--border) 50%, transparent) !important;
+}
+.dark .border-\[\#BFC9C3\]\/60 {
+  border-color: color-mix(in srgb, var(--border) 60%, transparent) !important;
+}
+.dark .border-\[\#BFC9C3\]\/70 {
+  border-color: color-mix(in srgb, var(--border) 70%, transparent) !important;
+}
 
-.dark .border-\[\#BFC9C3\]\/50 { border-color: color-mix(in srgb, var(--border) 50%, transparent) !important; }
-.dark .border-\[\#BFC9C3\]\/60 { border-color: color-mix(in srgb, var(--border) 60%, transparent) !important; }
-.dark .border-\[\#BFC9C3\]\/70 { border-color: color-mix(in srgb, var(--border) 70%, transparent) !important; }
+.dark .focus\:border-\[\#1D5C48\]:focus { border-color: var(--text-brand) !important; }
+.dark .peer:checked ~ .peer-checked\:bg-\[\#1D5C48\] { background-color: #25795F !important; }
+.dark .peer:checked ~ .peer-checked\:border-\[\#1D5C48\] { border-color: #25795F !important; }
+.dark .peer:focus-visible ~ .peer-focus-visible\:ring-\[\#1D5C48\]\/20 {
+  --tw-ring-color: var(--brand-ring) !important;
+}
+.dark .focus\:ring-\[\#1D5C48\]\/10:focus,
+.dark .focus\:ring-\[\#1D5C48\]\/20:focus,
+.dark .focus\:ring-\[\#1D5C48\]\/30:focus,
+.dark .focus-visible\:ring-\[\#1D5C48\]\/20:focus-visible,
+.dark .focus-visible\:ring-\[\#1D5C48\]\/30:focus-visible {
+  --tw-ring-color: var(--brand-ring) !important;
+}
 
 .dark .placeholder\:text-\[\#707974\]::placeholder { color: var(--text-muted) !important; }
-
-.dark .hover\:bg-\[\#F1F4F2\]:hover { background-color: var(--bg-hover) !important; }
-.dark .hover\:bg-\[\#F8FAFC\]:hover { background-color: var(--bg-hover) !important; }
-.dark .hover\:bg-slate-100:hover { background-color: var(--bg-hover) !important; }
-.dark .hover\:bg-red-100:hover { background-color: #3A1A1A !important; }
-.dark .hover\:bg-\[\#FEF2F2\]:hover { background-color: #2A1A1A !important; }
