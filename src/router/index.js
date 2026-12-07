@@ -14,6 +14,7 @@ import ManageProjectsView from '@/Admin/views/ManageProjectsView.vue'
 import ManageVillagesView from '@/Admin/views/ManageVillagesView.vue'
 import MasterDataView from '@/Admin/views/MasterDataView.vue'
 import ProjectFormView from '@/Admin/views/ProjectFormView.vue'
+import StatisticsView from '@/Admin/views/StatisticsView.vue'
 
 // เส้นทางจัดตามหน้าจอในข้อ 12 ของ Proposal
 // ฝั่ง admin ใช้ AdminLayout เป็นแม่ เพื่อให้ sidebar/header ใช้ร่วมทุกหน้า
@@ -122,6 +123,16 @@ const routes = [
           title: 'แดชบอร์ดภาพรวม',
           feature: 'ภาพรวมโครงการและงบประมาณรายหมู่บ้าน',
           description: 'สรุปจำนวนโครงการ งบประมาณ และความคืบหน้าของปีงบประมาณที่เลือก',
+        },
+      },
+      {
+        path: 'statistics',
+        name: 'admin-statistics',
+        component: StatisticsView,
+        meta: {
+          title: 'สถิติและภาพรวม',
+          feature: 'Executive Statistics',
+          description: 'สถิติและภาพรวมโครงการแผนชุมชนสำหรับผู้บริหาร',
         },
       },
       {

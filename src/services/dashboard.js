@@ -1,4 +1,4 @@
-import { FISCAL_YEAR_FILTER } from '@/shared/constants/project'
+﻿import { FISCAL_YEAR_FILTER } from '@/shared/constants/project'
 import { PROJECT_STATUS } from '@/shared/constants/status'
 import { supabase } from './supabase'
 
@@ -16,7 +16,7 @@ const PROJECT_SELECT = `
   infra_type:infra_type_id ( infra_type_id, type_name ),
   strategy:strategy_id ( strategy_name ),
   project_location_budget ( budget_amount, fiscal_year, funding_source:funding_source_id ( source_name ) ),
-  project_budget_year ( fiscal_year ),
+  project_budget_year ( fiscal_year, amount ),
   project_plan ( planned_start, planned_end )
 `
 
@@ -27,6 +27,7 @@ function firstOf(value) {
 function normalizeProject(row) {
   const budget = firstOf(row.project_location_budget)
   const plan = firstOf(row.project_plan)
+  const budgetYearRows = row.project_budget_year ?? []
 
   return {
     id: row.project_id,
@@ -44,7 +45,10 @@ function normalizeProject(row) {
     strategyName: row.strategy?.strategy_name ?? '',
     budget: Number(budget?.budget_amount ?? 0),
     fundingSource: budget?.funding_source?.source_name ?? '',
-    budgetYears: (row.project_budget_year ?? []).map((b) => b.fiscal_year),
+    budgetYears: budgetYearRows.map((b) => b.fiscal_year),
+    budgetYearAmounts: Object.fromEntries(
+      budgetYearRows.map((b) => [b.fiscal_year, Number(b.amount ?? 0)]),
+    ),
     plannedStart: plan?.planned_start ?? null,
     plannedEnd: plan?.planned_end ?? null,
     createdAt: row.created_at,

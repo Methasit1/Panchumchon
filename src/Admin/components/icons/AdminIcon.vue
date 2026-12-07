@@ -146,5 +146,12 @@ defineProps({
       <rect x="4" y="9" width="16" height="7" rx="1.6" />
       <path d="M7 14h10v6H7z" />
     </template>
+
+    <template v-else-if="name === 'chart-bar'">
+      <path d="M4 20h16" />
+      <rect x="6" y="10" width="3" height="7" rx="0.8" />
+      <rect x="11" y="6" width="3" height="11" rx="0.8" />
+      <rect x="16" y="13" width="2.5" height="4" rx="0.8" />
+    </template>
   </svg>
 </template>

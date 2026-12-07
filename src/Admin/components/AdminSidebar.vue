@@ -12,6 +12,7 @@ const router = useRouter()
 // เพิ่มหน้าใหม่ในอนาคต = เพิ่มหนึ่งรายการตรงนี้ + child route ใน router
 const items = [
   { to: '/admin/dashboard', label: 'แดชบอร์ดภาพรวม', icon: 'dashboard' },
+  { to: '/admin/statistics', label: 'สถิติและภาพรวม', icon: 'chart-bar' },
   { to: '/admin/projects', label: 'จัดการโครงการ', icon: 'clipboard' },
   {
     label: 'ข้อมูลพื้นฐาน',
