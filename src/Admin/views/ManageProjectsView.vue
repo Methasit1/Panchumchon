@@ -1,13 +1,13 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { currentBuddhistYear } from '@/shared/utils/buddhistYear'
 import { matchesProjectSearch } from '@/shared/utils/projectSearch'
 import { MANAGE_PAGE_SIZE, STATUS_SORT_ORDER } from '@/shared/constants/project'
 import { PROJECT_STATUS } from '@/shared/constants/status'
 import {
   cancelProject,
   completeProject,
+  confirmDraftProject,
   createProject,
   fetchManageProjects,
   getStartBlockers,
@@ -28,8 +28,6 @@ import StartBlockersDialog from '@/Admin/components/StartBlockersDialog.vue'
 
 const route = useRoute()
 const router = useRouter()
-
-const year = currentBuddhistYear()
 
 const planPeriods = ref([])
 const selectedPlanId = ref(ALL_PLANS)
@@ -77,6 +75,7 @@ const fiscalYearOptions = computed(() => {
 
 const counts = computed(() => {
   const result = {
+    [PROJECT_STATUS.DRAFT]: 0,
     [PROJECT_STATUS.PENDING_APPROVAL]: 0,
     [PROJECT_STATUS.IN_PROGRESS]: 0,
     [PROJECT_STATUS.COMPLETED]: 0,
@@ -195,6 +194,12 @@ onMounted(async () => {
     delete query.started
     router.replace({ query })
   }
+  if (route.query.confirmed === '1') {
+    showNotice('ยืนยันโครงการแล้ว — เปลี่ยนสถานะเป็น "รอดำเนินการ"')
+    const query = { ...route.query }
+    delete query.confirmed
+    router.replace({ query })
+  }
 
   try {
     const [villageList, infraTypeList, strategyList, periods] = await Promise.all([
@@ -283,6 +288,10 @@ function handleDelete(project) {
   confirmAction.value = { type: 'delete', project }
 }
 
+function handleConfirmDraft(project) {
+  confirmAction.value = { type: 'confirm', project }
+}
+
 const confirmText = computed(() => {
   const action = confirmAction.value
   if (!action) return null
@@ -300,6 +309,14 @@ const confirmText = computed(() => {
       title: 'เสร็จสิ้นโครงการ',
       message: `${action.project.name}\nระบบจะเปลี่ยนสถานะเป็น "เสร็จสิ้นโครงการ" และล็อกข้อมูลแท็บ 1–3`,
       confirmLabel: 'ยืนยันเสร็จสิ้น',
+      tone: 'primary',
+    }
+  }
+  if (action.type === 'confirm') {
+    return {
+      title: 'ยืนยันโครงการ',
+      message: `${action.project.name}\nระบบจะเปลี่ยนสถานะจาก "ฉบับร่าง" เป็น "รอดำเนินการ" และเผยแพร่ให้ประชาชนเห็น`,
+      confirmLabel: 'ยืนยันโครงการ',
       tone: 'primary',
     }
   }
@@ -321,6 +338,9 @@ async function confirmActionRun() {
     if (action.type === 'complete') {
       await completeProject(action.project.id)
       showNotice(`ปิดโครงการ "${action.project.name}" เป็นเสร็จสิ้นแล้ว`)
+    } else if (action.type === 'confirm') {
+      await confirmDraftProject(action.project.id)
+      showNotice(`ยืนยันโครงการ "${action.project.name}" แล้ว — อยู่ในสถานะรอดำเนินการ`)
     } else {
       await softDeleteProject(action.project.id)
       showNotice(`ลบโครงการ "${action.project.name}" แล้ว`)
@@ -412,6 +432,7 @@ function goToForm(project) {
       :counts="counts"
       :plan-periods="planPeriods"
       :fiscal-years="fiscalYearOptions"
+      include-draft
       class="mt-3"
     />
 
@@ -433,6 +454,7 @@ function goToForm(project) {
           @view="openView"
           @start="handleStart"
           @complete="handleComplete"
+          @confirm="handleConfirmDraft"
           @cancel="handleCancel"
           @delete="handleDelete"
         />
@@ -475,7 +497,7 @@ function goToForm(project) {
       :villages="villages"
       :infra-types="infraTypes"
       :strategies="strategies"
-      :default-year="year"
+      :plan-periods="planPeriods"
       :submitting="creating"
       :error="createError"
       @close="closeCreate"

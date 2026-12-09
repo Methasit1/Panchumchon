@@ -153,6 +153,7 @@ async function fetchVillageStatsMap() {
     .from('project')
     .select('village_id, progress_status, project_location_budget(budget_amount)')
     .eq('is_deleted', false)
+    .neq('progress_status', 'DRAFT')
 
   if (error) throw error
 
@@ -534,6 +535,7 @@ export async function listProjectsByVillage(villageId, { force = false, year = n
         .select(select)
         .eq('village_id', id)
         .eq('is_deleted', false)
+        .neq('progress_status', 'DRAFT')
         .order('created_at', { ascending: false })
 
       if (projectIds) query = query.in('project_id', projectIds)
@@ -699,6 +701,7 @@ export async function listAllProjects({ force = false, year = null } = {}) {
         .from('project')
         .select(select)
         .eq('is_deleted', false)
+        .neq('progress_status', 'DRAFT')
         .order('created_at', { ascending: false })
       if (projectIds) query = query.in('project_id', projectIds)
       const { data: rows, error } = await query
@@ -796,6 +799,7 @@ export async function getPublicProjectById(projectId, { force = false } = {}) {
         .select(select)
         .eq('project_id', id)
         .eq('is_deleted', false)
+        .neq('progress_status', 'DRAFT')
         .maybeSingle()
       if (!error) {
         data = row

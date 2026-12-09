@@ -1,5 +1,14 @@
 // ข้อมูลพื้นฐาน (Dropdown) ที่ใช้ในฟอร์มโครงการ — F10
 export const MASTER_KINDS = Object.freeze({
+  planPeriod: {
+    key: 'planPeriod',
+    path: '/admin/master-data/plan-periods',
+    pageTitle: 'ช่วงปีแผน',
+    summaryLabel: 'ช่วงปีแผน',
+    fieldLabel: 'ช่วงปีแผน (พ.ศ.)',
+    placeholder: 'เช่น 2566–2570',
+    emptyLabel: 'ยังไม่มีช่วงปีแผน',
+  },
   village: {
     key: 'village',
     path: '/admin/villages',
@@ -48,8 +57,15 @@ export const MASTER_KINDS = Object.freeze({
 })
 
 // ลำดับการแสดงผลบนหน้า (ตรงกับเมนู sidebar)
-// ช่วงปีแผนไม่มีหน้าจัดการ — สรุปจากข้อมูลตอนสร้างการ์ดโครงการโดยตรง
-export const MASTER_ORDER = Object.freeze(['village', 'infra', 'agency', 'funding', 'strategy'])
+// ช่วงปีแผนอยู่บนสุด เพราะเป็นค่าตั้งต้นที่กำหนดตัวเลือกปีของทุกโครงการ
+export const MASTER_ORDER = Object.freeze([
+  'planPeriod',
+  'village',
+  'infra',
+  'agency',
+  'funding',
+  'strategy',
+])
 
 export const MASTER_SUBTITLE =
   'ตัวเลือกที่ใช้ในรายการเลือกตอนกรอกโครงการ สำหรับเจ้าหน้าที่ท้องถิ่นและผู้นำชุมชน'

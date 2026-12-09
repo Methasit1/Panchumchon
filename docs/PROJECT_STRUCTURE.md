@@ -54,11 +54,12 @@
 - ตั้งรหัสผ่านใหม่จากลิงก์อีเมล (`/reset-password`)
 - แดชบอร์ด: KPI, ตัวกรองแผน/ปี/หมู่บ้าน/สถานะ/ค้นหา, ตารางโครงการ, การ์ดสรุปรายหมู่บ้าน
 - กดการ์ดหมู่บ้าน → เปิดหน้าจัดการโครงการพร้อมกรองหมู่บ้านนั้น
-- จัดการโครงการ: การ์ด, สร้าง, แก้ไข, เปลี่ยนสถานะ (เริ่ม/เสร็จ/ยกเลิก), soft delete
+- จัดการโครงการ: การ์ด, สร้าง (เริ่มเป็นฉบับร่าง), แก้ไข, ยืนยันฉบับร่าง, เปลี่ยนสถานะ (เริ่ม/เสร็จ/ยกเลิก), soft delete เฉพาะฉบับร่าง
 - ฟอร์มโครงการ 4 ส่วน: ข้อมูลหลัก / พื้นที่+งบ / แผนดำเนินงาน / เอกสารแนบ + หมายเหตุ
 - อัปโหลดไฟล์ชื่อภาษาไทย, ดูตัวอย่าง, ดาวน์โหลดด้วยชื่อเดิม
 - จัดการหมู่บ้าน (เพิ่ม/แก้ไข/เปิด-ปิด/ลบเมื่อไม่มีโครงการ)
-- ข้อมูลพื้นฐาน 5 ชนิด: หมู่บ้าน, ประเภทโครงสร้างพื้นฐาน, หน่วยงาน, แหล่งเงิน, ยุทธศาสตร์
+- ข้อมูลพื้นฐาน 6 ชนิด: ช่วงปีแผน, หมู่บ้าน, ประเภทโครงสร้างพื้นฐาน, หน่วยงาน, แหล่งเงิน, ยุทธศาสตร์
+- ซ่อนฉบับร่างจากฝั่งประชาชน และไม่นับในแดชบอร์ด/สถิติ
 - Sidebar พับได้ + จำสถานะ, ธีม 3 โหมด, แบนเนอร์แจ้งเมื่อมี deploy ใหม่
 
 ---
@@ -209,9 +210,9 @@ Panchumchon/
 | `public.js` | อ่านข้อมูลฝั่งประชาชน + cache | `village`, `project`, `project_attachment`, `project_budget_year`, `project_note` | `listVillages`, `prefetchVillages`, `listProjectsByVillage`, `listAllProjects`, `getPublicProjectById`, `getVillage`, `listBudgetYears`, `getPublicAttachmentUrl` |
 | `dashboard.js` | ดึงข้อมูลแดชบอร์ด + สรุปยอด | `project`, `village`, `project_budget_year` | `fetchDashboardData`, `fetchPlanYears`, `summarize` |
 | `villages.js` | CRUD หมู่บ้าน | `village`, `project` | `fetchVillagesWithCounts`, `createVillage`, `updateVillage`, `countVillageUsage`, `deleteVillage` |
-| `masterData.js` | CRUD ข้อมูลพื้นฐาน 5 ชนิด + นับการใช้ | `village`, `infra_type`, `agency`, `funding_source`, `strategy`, `project`, `project_agency`, `project_location_budget` | `fetchMasterOptions`, `fetchMasterCounts`, `createMasterOption`, `updateMasterOption`, `deleteMasterOption`, `countMasterOptionUsage` |
+| `masterData.js` | CRUD ข้อมูลพื้นฐาน 5 ชนิด + นับการใช้ (ช่วงปีแผนใช้ `planPeriods.js`) | `infra_type`, `agency`, `funding_source`, `strategy`, `project`, `project_agency`, `project_location_budget`, `plan_period` | `fetchMasterOptions`, `fetchMasterCounts`, `createMasterOption`, `updateMasterOption`, `deleteMasterOption`, `countMasterOptionUsage` |
 | `lookups.js` | ดึงตัวเลือกสำหรับ dropdown (อ่านอย่างเดียว) | `village`, `infra_type`, `agency`, `strategy`, `funding_source`, `doc_type` | `fetchVillageOptions`, `fetchInfraTypeOptions`, `fetchAgencyOptions`, `fetchStrategyOptions`, `fetchFundingSourceOptions`, `fetchDocTypeOptions` |
-| `planPeriods.js` | สร้างรายการ "ช่วงปีแผน" จากข้อมูลจริง | `project` | `fetchPlanPeriods` (จัดกลุ่ม `plan_year`–`plan_end_year`), `planPeriodLabel`, `ALL_PLANS` |
+| `planPeriods.js` | CRUD ช่วงปีแผน + ตัวกรอง | `plan_period`, `project` | `fetchPlanPeriods`, `fetchPlanPeriodsWithCounts`, `createPlanPeriod`, `updatePlanPeriod`, `deletePlanPeriod`, `countPlanPeriodProjects`, `planPeriodLabel`, `ALL_PLANS`, `LEGACY_PLAN_ID` |
 | `geocoding.js` | แปลงพิกัดเป็นชื่อสถานที่ | — (เรียก API ภายนอก Photon) | `reverseGeocode(lat, lng)` พร้อม timeout 6 วินาที |
 
 **จุดสำคัญของ `projects.js`**
@@ -246,10 +247,10 @@ Panchumchon/
 | `LoginView.vue` | `/admin/login` | หน้าเข้าสู่ระบบ | ตรวจอีเมล/รหัสผ่าน, จดจำการล็อกอิน, แปลง error เป็นภาษาไทย, ปุ่มลืมรหัสผ่านถูกซ่อนด้วย `showForgotPassword = false`, ไม่แสดงเลขเวอร์ชัน |
 | `ResetPasswordView.vue` | `/reset-password` | ตั้งรหัสผ่านใหม่จากลิงก์อีเมล | ตรวจว่ามี session จากลิงก์ก่อน; อัปเดตผ่าน `updatePassword`; เมื่อสำเร็จแล้วพาไป login พร้อมข้อความ |
 | `DashboardView.vue` | `/admin/dashboard` | ภาพรวมโครงการ/งบประมาณ | KPI 6 การ์ด, ตัวกรองแผน/ปี/หมู่บ้าน/สถานะ/ค้นหา, ตารางโครงการ (แบ่งหน้า 10), การ์ดสรุปรายหมู่บ้าน; กดการ์ดหมู่บ้าน → `/admin/projects?village=<id>`; ค่าเริ่มต้น "ทุกแผน" |
-| `ManageProjectsView.vue` | `/admin/projects` | จัดการโครงการ | การ์ดโครงการ, สร้างผ่าน `CreateProjectModal`, เปลี่ยนสถานะ (เริ่ม/เสร็จ/ยกเลิก), soft delete, ตัวกรอง + ค้นหา + แบ่งหน้า 5; อ่าน `?village=` เพื่อกรองเฉพาะหมู่บ้าน |
-| `ProjectFormView.vue` | `/admin/projects/new`, `/admin/projects/:projectId` | ฟอร์มโครงการ (ไฟล์ใหญ่สุด ~89 KB) | 4 ส่วน: ข้อมูลหลัก / พื้นที่+งบ / แผนดำเนินงาน / เอกสาร+หมายเหตุ; จัดการพิกัด GPS/แผนที่, งบรายปี, หน่วยงาน, ไฟล์แนบ, หมายเหตุ; ตรวจเงื่อนไขก่อนเริ่ม; ใช้ `ProjectDocumentView` แสดงเอกสาร |
+| `ManageProjectsView.vue` | `/admin/projects` | จัดการโครงการ | การ์ดโครงการ, สร้างผ่าน `CreateProjectModal`, ยืนยันฉบับร่าง, เปลี่ยนสถานะ (เริ่ม/เสร็จ/ยกเลิก), soft delete เฉพาะฉบับร่าง, ตัวกรอง + ค้นหา + แบ่งหน้า 5; อ่าน `?village=` เพื่อกรองเฉพาะหมู่บ้าน |
+| `ProjectFormView.vue` | `/admin/projects/new`, `/admin/projects/:projectId` | ฟอร์มโครงการ (ไฟล์ใหญ่สุด ~89 KB) | 4 ส่วน: ข้อมูลหลัก / พื้นที่+งบ / แผนดำเนินงาน / เอกสาร+หมายเหตุ; ช่วงปีแผนเป็น dropdown จาก `plan_period` พร้อมตัวเลือก "(ค่าเดิม)" และตัดปีงบประมาณนอกช่วง; จัดการพิกัด GPS/แผนที่, งบรายปี, หน่วยงาน, ไฟล์แนบ, หมายเหตุ; ปุ่มยืนยันฉบับร่าง; ตรวจเงื่อนไขก่อนเริ่ม; ใช้ `ProjectDocumentView` แสดงเอกสาร |
 | `ManageVillagesView.vue` | `/admin/villages` | จัดการหมู่บ้าน | เพิ่ม/แก้ไขผ่าน `VillageFormModal`, เปิด-ปิด, ลบเมื่อไม่มีโครงการ, แสดงจำนวนโครงการ, มีแท็บข้อมูลพื้นฐาน |
-| `MasterDataView.vue` | `/admin/master-data/*` | จัดการข้อมูลพื้นฐาน | ใช้ component เดียวกัน 5 โหมดตาม `route.meta.masterKind`: infra/agency/funding/strategy (+ village ผ่านหน้าหมู่บ้าน); เพิ่ม/แก้ไข/ลบ/เปิด-ปิด; แสดงจำนวนโครงการที่อ้างถึง |
+| `MasterDataView.vue` | `/admin/master-data/*` | จัดการข้อมูลพื้นฐาน | ใช้ component เดียวกัน 6 โหมดตาม `route.meta.masterKind`: planPeriod/infra/agency/funding/strategy (+ village ผ่านหน้าหมู่บ้าน); planPeriod ใช้ `PlanPeriodModal`; เพิ่ม/แก้ไข/ลบ/เปิด-ปิด; แสดงจำนวนโครงการที่อ้างถึง |
 
 ---
 
@@ -266,7 +267,8 @@ Panchumchon/
 | `PaginationBar.vue` | ปุ่มแบ่งหน้า | ตาราง/การ์ด |
 | `VillageSummaryCard.vue` | การ์ดสรุปสถานะรายหมู่บ้าน | แดชบอร์ด |
 | `ProjectManageCard.vue` | การ์ดโครงการพร้อมเมนูจัดการ | หน้าจัดการโครงการ |
-| `CreateProjectModal.vue` | modal สร้างโครงการด่วน (ชื่อ/ประเภท/หมู่บ้าน/วัตถุประสงค์/ปีแผน) | หน้าจัดการโครงการ |
+| `CreateProjectModal.vue` | modal สร้างโครงการด่วน (ชื่อ/ประเภท/หมู่บ้าน/วัตถุประสงค์/ช่วงปีแผน) | หน้าจัดการโครงการ |
+| `PlanPeriodModal.vue` | modal เพิ่ม/แก้ไขช่วงปีแผน (ปีเริ่ม–ปีสิ้นสุด) | หน้าข้อมูลพื้นฐาน |
 | `StatusBadge.vue` | ป้ายสถานะสีตามสถานะจริง | หลายหน้า |
 | `EmptyState.vue` | หน้าว่างเมื่อไม่มีข้อมูล | หลายหน้า |
 | `ConfirmDialog.vue` | dialog ยืนยันทั่วไป | ลบ/ยืนยัน |
@@ -370,6 +372,7 @@ Panchumchon/
 | `/admin/villages` | `admin-villages` | `ManageVillagesView` | ใช่ | admin |
 | `/admin/villages/create` | — | redirect → `/admin/villages?create=1` | ใช่ | admin |
 | `/admin/master-data` | — | redirect → `/admin/master-data/infra-types` | ใช่ | admin |
+| `/admin/master-data/plan-periods` | `admin-master-plan-periods` | `MasterDataView` | ใช่ | admin |
 | `/admin/master-data/infra-types` | `admin-master-infra-types` | `MasterDataView` | ใช่ | admin |
 | `/admin/master-data/agencies` | `admin-master-agencies` | `MasterDataView` | ใช่ | admin |
 | `/admin/master-data/funding-sources` | `admin-master-funding-sources` | `MasterDataView` | ใช่ | admin |
@@ -429,17 +432,18 @@ DashboardView
 
 ```
 ManageProjectsView
-  → CreateProjectModal (ชื่อ/ประเภท/หมู่บ้าน/วัตถุประสงค์/ปีแผน)
+  → CreateProjectModal (ชื่อ/ประเภท/หมู่บ้าน/วัตถุประสงค์/ช่วงปีแผน)
   → services/projects.createProject()
-      → INSERT project (progress_status = PENDING_APPROVAL)
+      → INSERT project (progress_status = DRAFT)
   → พาไป ProjectFormView (/admin/projects/:id)
-      แท็บ 1: updateProjectCore()          → project
+      แท็บ 1: updateProjectCore()          → project (ช่วงปีแผนเป็น dropdown จาก plan_period)
       แท็บ 2: upsertProjectLocationBudget()→ project_location_budget
                upsertProjectBudgetYears()  → project_budget_year
                setProjectAgencies()        → project_agency
       แท็บ 3: upsertProjectPlan()          → project_plan
       แท็บ 4: uploadProjectAttachment()    → Storage + project_attachment
                addProjectNote()            → project_note
+  → กด "ยืนยันโครงการ" (confirmDraftProject) → PENDING_APPROVAL
   → กด "เริ่มดำเนินการ"
       → getStartBlockers() ตรวจเงื่อนไข
       → startProject() → project.progress_status = IN_PROGRESS
@@ -463,10 +467,11 @@ VillageSelectView
 
 | จาก | ไป | ฟังก์ชัน | ผลข้างเคียง |
 |---|---|---|---|
+| `DRAFT` | `PENDING_APPROVAL` | `confirmDraftProject` | เผยแพร่ให้ประชาชนเห็น |
 | `PENDING_APPROVAL` | `IN_PROGRESS` | `startProject` | บันทึก `actual_start`; ต้องผ่าน `getStartBlockers` ก่อน |
 | `IN_PROGRESS` | `COMPLETED` | `completeProject` | บันทึก `actual_end` |
 | `PENDING_APPROVAL`/`IN_PROGRESS` | `CANCELLED` | `cancelProject` | บังคับกรอก `cancel_reason` |
-| `PENDING_APPROVAL` | ถูกลบ | `softDeleteProject` | ตั้ง `is_deleted = true` (ยังอยู่ใน DB) |
+| `DRAFT` | ถูกลบ | `softDeleteProject` | ตั้ง `is_deleted = true` (ลบได้เฉพาะฉบับร่าง) |
 
 > การเปลี่ยนสถานะทำผ่าน UI เท่านั้น ไม่มี DB trigger บังคับลำดับ
 

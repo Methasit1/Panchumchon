@@ -192,6 +192,17 @@ const routes = [
         redirect: '/admin/master-data/infra-types',
       },
       {
+        path: 'master-data/plan-periods',
+        name: 'admin-master-plan-periods',
+        component: MasterDataView,
+        meta: {
+          masterKind: 'planPeriod',
+          title: 'ช่วงปีแผน',
+          feature: 'F10 · ข้อมูลพื้นฐาน',
+          description: 'กำหนดช่วงปีแผนที่ใช้เป็นตัวเลือกในฟอร์มสร้างโครงการ',
+        },
+      },
+      {
         path: 'master-data/infra-types',
         name: 'admin-master-infra-types',
         component: MasterDataView,

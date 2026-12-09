@@ -124,7 +124,7 @@ export async function fetchMasterOptions(kind) {
     .sort((a, b) => Number(b.isActive) - Number(a.isActive) || a.name.localeCompare(b.name, 'th'))
 }
 
-// ตัวเลขบนการ์ดสรุปทั้ง 3 ชนิด (นับจำนวนตัวเลือกทั้งหมด)
+// ตัวเลขบนการ์ดสรุปทุกชนิด (นับจำนวนตัวเลือกทั้งหมด)
 export async function fetchMasterCounts() {
   const entries = await Promise.all(
     Object.entries(TABLES).map(async ([kind, config]) => {
@@ -137,7 +137,14 @@ export async function fetchMasterCounts() {
     }),
   )
 
-  return Object.fromEntries(entries)
+  // ช่วงปีแผนใช้ตาราง plan_period (คอลัมน์ต่างจากข้อมูลพื้นฐานอื่น)
+  const { count: planPeriodCount, error: planPeriodError } = await supabase
+    .from('plan_period')
+    .select('plan_period_id', { count: 'exact', head: true })
+
+  if (planPeriodError) throw planPeriodError
+
+  return { ...Object.fromEntries(entries), planPeriod: planPeriodCount ?? 0 }
 }
 
 export async function createMasterOption(kind, name, extra = {}) {

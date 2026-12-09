@@ -10,7 +10,7 @@ defineProps({
 
 <template>
   <!-- แท็บข้อมูลพื้นฐาน — ใช้ร่วมกันทุกหน้า (ต้นแบบจากหน้าหมู่บ้าน) -->
-  <div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+  <div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
     <RouterLink
       v-for="item in items"
       :key="item.key"

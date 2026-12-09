@@ -2,6 +2,7 @@ import { PROJECT_STATUS } from './status'
 
 // สีได้จากสถานะความคืบหน้าโดยตรง ไม่ใช่ข้อมูลที่กรอกเอง
 export const STATUS_COLOR = Object.freeze({
+  [PROJECT_STATUS.DRAFT]: 'bg-status-draft',
   [PROJECT_STATUS.PENDING_APPROVAL]: 'bg-status-pending',
   [PROJECT_STATUS.IN_PROGRESS]: 'bg-status-progress',
   [PROJECT_STATUS.COMPLETED]: 'bg-status-done',
@@ -10,6 +11,10 @@ export const STATUS_COLOR = Object.freeze({
 // สีป้ายสถานะ (pill) บนแดชบอร์ด — อ้างอิงจากดีไซน์ Figma
 // หมายเหตุ: เอกสารยังไม่ระบุสีของสถานะ "ยกเลิก" (ข้อ 18.2) — ดีไซน์ใช้สีเทา
 export const STATUS_BADGE = Object.freeze({
+  [PROJECT_STATUS.DRAFT]: {
+    pill: 'bg-[#EDF1EF] text-[#4B5A54]',
+    dot: 'bg-[#9AA5A0]',
+  },
   [PROJECT_STATUS.PENDING_APPROVAL]: {
     pill: 'bg-[#FEF3C7] text-[#92400E]',
     dot: 'bg-[#F59E0B]',
@@ -30,6 +35,7 @@ export const STATUS_BADGE = Object.freeze({
 
 // สีจุดบนการ์ด KPI ตามสถานะ
 export const STATUS_DOT = Object.freeze({
+  [PROJECT_STATUS.DRAFT]: 'bg-[#9AA5A0]',
   [PROJECT_STATUS.PENDING_APPROVAL]: 'bg-[#F59E0B]',
   [PROJECT_STATUS.IN_PROGRESS]: 'bg-[#3B82F6]',
   [PROJECT_STATUS.COMPLETED]: 'bg-[#22C55E]',

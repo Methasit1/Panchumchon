@@ -13,20 +13,28 @@ import {
   fetchMasterOptions,
   updateMasterOption,
 } from '@/services/masterData'
+import {
+  createPlanPeriod,
+  deletePlanPeriod,
+  fetchPlanPeriodsWithCounts,
+  updatePlanPeriod,
+} from '@/services/planPeriods'
 import AdminIcon from '@/Admin/components/icons/AdminIcon.vue'
 import ConfirmDialog from '@/Admin/components/ConfirmDialog.vue'
 import EmptyState from '@/Admin/components/EmptyState.vue'
 import MasterDataTabs from '@/Admin/components/MasterDataTabs.vue'
 import MasterOptionModal from '@/Admin/components/MasterOptionModal.vue'
+import PlanPeriodModal from '@/Admin/components/PlanPeriodModal.vue'
 
 const route = useRoute()
 const router = useRouter()
 
 const kind = computed(() => MASTER_KINDS[route.meta.masterKind] ?? MASTER_KINDS.infra)
+const isPlanPeriod = computed(() => kind.value.key === 'planPeriod')
 const summaryItems = computed(() => MASTER_ORDER.map((key) => MASTER_KINDS[key]))
 
 const options = ref([])
-const counts = ref({ village: 0, infra: 0, agency: 0, funding: 0, strategy: 0 })
+const counts = ref({ planPeriod: 0, village: 0, infra: 0, agency: 0, funding: 0, strategy: 0 })
 const loading = ref(true)
 const error = ref('')
 
@@ -70,7 +78,11 @@ async function load() {
   error.value = ''
   try {
     const [list, countMap] = await Promise.all([
-      fetchMasterOptions(kind.value.key),
+      isPlanPeriod.value
+        ? fetchPlanPeriodsWithCounts().then((periods) =>
+            periods.map((period) => ({ ...period, name: period.label })),
+          )
+        : fetchMasterOptions(kind.value.key),
       fetchMasterCounts(),
     ])
     options.value = list
@@ -135,7 +147,11 @@ async function confirmDelete() {
   deleting.value = true
   deleteError.value = ''
   try {
-    await deleteMasterOption(kind.value.key, target.id)
+    if (isPlanPeriod.value) {
+      await deletePlanPeriod(target)
+    } else {
+      await deleteMasterOption(kind.value.key, target.id)
+    }
     showNotice(`ลบ "${target.name}" ออกจากระบบแล้ว`)
     deleteTarget.value = null
     await load()
@@ -156,6 +172,11 @@ function cancelDelete() {
   if (deleting.value) return
   deleteTarget.value = null
   deleteError.value = ''
+}
+
+// plan_period ไม่ได้ใช้คอลัมน์ is_active ตัดสินการแสดงผล — ถือว่าใช้งานได้เสมอ
+function isOptionActive(option) {
+  return isPlanPeriod.value ? true : option.isActive
 }
 
 const deleteMessage = computed(() => {
@@ -189,6 +210,28 @@ async function handleSubmit(payload) {
   saving.value = true
   formError.value = ''
   try {
+    if (isPlanPeriod.value) {
+      if (editing.value) {
+        await updatePlanPeriod(editing.value.id, payload)
+        showNotice(`บันทึกช่วงปีแผน ${payload.startYear}–${payload.endYear} แล้ว`)
+      } else {
+        await createPlanPeriod(payload)
+        showNotice(`เพิ่มช่วงปีแผน ${payload.startYear}–${payload.endYear} เรียบร้อยแล้ว`)
+      }
+
+      formOpen.value = false
+      editing.value = null
+
+      if (route.query.create) {
+        const query = { ...route.query }
+        delete query.create
+        router.replace({ query })
+      }
+
+      await load()
+      return
+    }
+
     if (editing.value) {
       await updateMasterOption(kind.value.key, editing.value.id, {
         name: payload.name,
@@ -235,7 +278,7 @@ async function handleSubmit(payload) {
         @click="openCreate"
       >
         <AdminIcon name="plus" class="h-4 w-4" />
-        เพิ่มตัวเลือก
+        {{ isPlanPeriod ? 'เพิ่มช่วงปีแผน' : 'เพิ่มตัวเลือก' }}
       </button>
     </div>
 
@@ -280,7 +323,7 @@ async function handleSubmit(payload) {
           :key="option.id"
           :class="[
             'flex flex-wrap items-center justify-between gap-3 rounded-[14px] border px-5 py-[18px] transition',
-            option.isActive ? 'border-[#BFC9C3]/70 bg-white' : 'border-[#E3E8E5] bg-[#F8FAFC]',
+            isOptionActive(option) ? 'border-[#BFC9C3]/70 bg-white' : 'border-[#E3E8E5] bg-[#F8FAFC]',
           ]"
         >
           <div class="min-w-0">
@@ -288,13 +331,13 @@ async function handleSubmit(payload) {
               <h2
                 :class="[
                   'text-[17px] font-semibold leading-[24px]',
-                  option.isActive ? 'text-[#181C1B]' : 'text-[#9AA5A0]',
+                  isOptionActive(option) ? 'text-[#181C1B]' : 'text-[#9AA5A0]',
                 ]"
               >
                 {{ option.name }}
               </h2>
               <span
-                v-if="!option.isActive"
+                v-if="!isOptionActive(option)"
                 class="inline-flex items-center gap-[5px] rounded-full border border-[#BFC9C3]/70 bg-white px-2 py-[3px] text-[10px] leading-none text-[#707974]"
               >
                 <span class="h-[5px] w-[5px] rounded-full bg-[#9AA5A0]" />
@@ -305,7 +348,7 @@ async function handleSubmit(payload) {
             <p
               :class="[
                 'mt-[3px] text-[13px] leading-[19px]',
-                option.isActive ? 'text-[#505F76]' : 'text-[#9AA5A0]',
+                isOptionActive(option) ? 'text-[#505F76]' : 'text-[#9AA5A0]',
               ]"
             >
               {{ option.projectCount }} โครงการ
@@ -361,14 +404,23 @@ async function handleSubmit(payload) {
           @click="openCreate"
         >
           <AdminIcon name="plus" class="h-4 w-4" />
-          เพิ่มตัวเลือก
+          {{ isPlanPeriod ? 'เพิ่มช่วงปีแผน' : 'เพิ่มตัวเลือก' }}
         </button>
       </EmptyState>
     </div>
 
     <MasterOptionModal
-      v-if="formOpen"
+      v-if="formOpen && !isPlanPeriod"
       :kind="kind"
+      :option="editing"
+      :submitting="saving"
+      :error="formError"
+      @close="closeForm"
+      @submit="handleSubmit"
+    />
+
+    <PlanPeriodModal
+      v-if="formOpen && isPlanPeriod"
       :option="editing"
       :submitting="saving"
       :error="formError"
@@ -378,7 +430,7 @@ async function handleSubmit(payload) {
 
     <ConfirmDialog
       v-if="deleteTarget"
-      title="ลบข้อมูลพื้นฐาน"
+      :title="isPlanPeriod ? 'ลบช่วงปีแผน' : 'ลบข้อมูลพื้นฐาน'"
       :message="deleteMessage"
       confirm-label="ยืนยันลบ"
       tone="danger"

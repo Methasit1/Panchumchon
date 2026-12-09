@@ -80,6 +80,7 @@ export async function fetchDashboardData({ planStartYear = 0, planEndYear = 0, f
       .from('project')
       .select(PROJECT_SELECT)
       .eq('is_deleted', false) // โครงการที่ถูกลบไม่แสดง
+      .neq('progress_status', PROJECT_STATUS.DRAFT) // ฉบับร่างยังไม่นับในแดชบอร์ด/สถิติ
       .order('created_at', { ascending: true }),
     supabase
       .from('village')
