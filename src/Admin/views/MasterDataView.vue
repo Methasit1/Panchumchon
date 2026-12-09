@@ -174,9 +174,8 @@ function cancelDelete() {
   deleteError.value = ''
 }
 
-// plan_period ไม่ได้ใช้คอลัมน์ is_active ตัดสินการแสดงผล — ถือว่าใช้งานได้เสมอ
 function isOptionActive(option) {
-  return isPlanPeriod.value ? true : option.isActive
+  return option?.isActive !== false
 }
 
 const deleteMessage = computed(() => {

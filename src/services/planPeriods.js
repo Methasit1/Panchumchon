@@ -87,20 +87,16 @@ async function nextPlanPeriodId() {
   return (Number(data?.plan_period_id) || 0) + 1
 }
 
-export async function createPlanPeriod({ startYear, endYear }) {
+export async function createPlanPeriod({ startYear, endYear, isActive = true }) {
   const { start, end } = validateYears(startYear, endYear)
   await assertUniqueYears(start, end)
-
-  const planPeriodId = await nextPlanPeriodId()
 
   const { data, error } = await supabase
     .from('plan_period')
     .insert({
-      plan_period_id: planPeriodId,
       plan_start_year: start,
       plan_end_year: end,
-      // ไม่ใช้ is_active ตัดสินแผนปัจจุบัน และเลี่ยง unique index plan_period_one_active
-      is_active: false,
+      is_active: Boolean(isActive),
     })
     .select('plan_period_id, plan_start_year, plan_end_year, is_active')
     .single()
@@ -109,13 +105,16 @@ export async function createPlanPeriod({ startYear, endYear }) {
   return normalizePeriod(data)
 }
 
-export async function updatePlanPeriod(id, { startYear, endYear }) {
+export async function updatePlanPeriod(id, { startYear, endYear, isActive }) {
   const { start, end } = validateYears(startYear, endYear)
   await assertUniqueYears(start, end, id)
 
+  const payload = { plan_start_year: start, plan_end_year: end }
+  if (typeof isActive === 'boolean') payload.is_active = isActive
+
   const { data, error } = await supabase
     .from('plan_period')
-    .update({ plan_start_year: start, plan_end_year: end })
+    .update(payload)
     .eq('plan_period_id', id)
     .select('plan_period_id, plan_start_year, plan_end_year, is_active')
     .single()
@@ -135,6 +134,18 @@ export async function countPlanPeriodProjects({ startYear, endYear }) {
 
   if (error) throw error
   return count ?? 0
+}
+
+export async function setPlanPeriodActive(id, isActive) {
+  const { data, error } = await supabase
+    .from('plan_period')
+    .update({ is_active: Boolean(isActive) })
+    .eq('plan_period_id', id)
+    .select('plan_period_id, plan_start_year, plan_end_year, is_active')
+    .single()
+
+  if (error) throw error
+  return normalizePeriod(data)
 }
 
 export async function deletePlanPeriod(period) {

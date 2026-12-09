@@ -21,6 +21,11 @@ const PROJECT_SELECT_BASE = `
 `
 
 const PROJECT_SELECT = `${PROJECT_SELECT_BASE},
+  project_funding_source ( funding_source:funding_source_id ( source_name ) ),
+  project_external_funding_source ( source_name )
+`
+
+const PROJECT_SELECT_NO_EXTERNAL_FUNDING = `${PROJECT_SELECT_BASE},
   project_funding_source ( funding_source:funding_source_id ( source_name ) )
 `
 
@@ -32,9 +37,16 @@ function normalizeProject(row) {
   const budget = firstOf(row.project_location_budget)
   const plan = firstOf(row.project_plan)
   const budgetYearRows = row.project_budget_year ?? []
-  const fundingSources = (Array.isArray(row.project_funding_source) ? row.project_funding_source : [])
+  const internalFundingSources = (Array.isArray(row.project_funding_source) ? row.project_funding_source : [])
     .map((item) => String(firstOf(item?.funding_source)?.source_name ?? '').trim())
     .filter(Boolean)
+  const externalFundingSources = (Array.isArray(row.project_external_funding_source)
+    ? row.project_external_funding_source
+    : []
+  )
+    .map((item) => String(item?.source_name ?? '').trim())
+    .filter(Boolean)
+  const fundingSources = [...new Set([...internalFundingSources, ...externalFundingSources])]
 
   return {
     id: row.project_id,
@@ -92,8 +104,13 @@ export async function fetchDashboardData({ planStartYear = 0, planEndYear = 0, f
       .order('created_at', { ascending: true })
 
   let projectResult = await runProjects(PROJECT_SELECT)
-  // fallback เมื่อยังไม่มีตาราง project_funding_source
-  if (projectResult.error) projectResult = await runProjects(PROJECT_SELECT_BASE)
+  // fallback เมื่อยังไม่มีตารางเชื่อมใหม่ — ถอยทีละขั้น
+  if (projectResult.error) {
+    const withoutExternalFunding = await runProjects(PROJECT_SELECT_NO_EXTERNAL_FUNDING)
+    projectResult = withoutExternalFunding.error
+      ? await runProjects(PROJECT_SELECT_BASE)
+      : withoutExternalFunding
+  }
 
   const villageResult = await supabase
     .from('village')

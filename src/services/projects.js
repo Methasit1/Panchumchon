@@ -26,6 +26,13 @@ const MANAGE_SELECT_BASE = `
 // ตารางเชื่อมใหม่อาจยังไม่มีใน environment ที่ยังไม่รัน SQL → ถ้า select พังให้ถอยไปใช้ชุดเดิม
 const MANAGE_SELECT = `${MANAGE_SELECT_BASE},
   project_funding_source ( funding_source_id, funding_source:funding_source_id ( funding_source_id, source_name ) ),
+  project_external_agency ( agency_name ),
+  project_external_funding_source ( source_name )
+`
+
+// ใช้เมื่อมีตารางแหล่งเงิน/หน่วยงานแล้ว แต่ยังไม่มีตารางแหล่งเงินอื่น ๆ
+const MANAGE_SELECT_NO_EXTERNAL_FUNDING = `${MANAGE_SELECT_BASE},
+  project_funding_source ( funding_source_id, funding_source:funding_source_id ( funding_source_id, source_name ) ),
   project_external_agency ( agency_name )
 `
 
@@ -38,7 +45,7 @@ function normalizeProject(row) {
   const plan = firstOf(row.project_plan)
 
   const fundingRows = Array.isArray(row.project_funding_source) ? row.project_funding_source : []
-  const fundingSources = fundingRows
+  const internalFundingSources = fundingRows
     .map((item) =>
       String(firstOf(item?.funding_source)?.source_name ?? item?.source_name ?? '').trim(),
     )
@@ -46,6 +53,13 @@ function normalizeProject(row) {
   const fundingSourceIds = fundingRows
     .map((item) => Number(item?.funding_source_id))
     .filter((id) => Number.isFinite(id))
+  // แหล่งเงินอื่น ๆ ที่พิมพ์เองรายโครงการ (ไม่ผูกกับ master funding_source)
+  const externalFundingSources = Array.isArray(row.project_external_funding_source)
+    ? row.project_external_funding_source
+        .map((item) => String(item?.source_name ?? '').trim())
+        .filter(Boolean)
+    : []
+  const fundingSources = [...new Set([...internalFundingSources, ...externalFundingSources])]
   const externalAgencies = Array.isArray(row.project_external_agency)
     ? row.project_external_agency
         .map((item) => String(item?.agency_name ?? '').trim())
@@ -82,6 +96,7 @@ function normalizeProject(row) {
     },
     fundingSourceIds,
     fundingSources,
+    externalFundingSources,
     externalAgencies,
     budgetYears: (row.project_budget_year ?? []).map((b) => b.fiscal_year),
     budgetYearAmounts: Object.fromEntries((row.project_budget_year ?? []).map((b) => [b.fiscal_year, b.amount])),
@@ -136,6 +151,12 @@ const PROJECT_DETAIL_SELECT_BASE = `
 
 const PROJECT_DETAIL_SELECT = `${PROJECT_DETAIL_SELECT_BASE},
   project_funding_source ( funding_source_id, funding_source:funding_source_id ( funding_source_id, source_name ) ),
+  project_external_agency ( agency_name ),
+  project_external_funding_source ( source_name )
+`
+
+const PROJECT_DETAIL_SELECT_NO_EXTERNAL_FUNDING = `${PROJECT_DETAIL_SELECT_BASE},
+  project_funding_source ( funding_source_id, funding_source:funding_source_id ( funding_source_id, source_name ) ),
   project_external_agency ( agency_name )
 `
 
@@ -146,15 +167,26 @@ export async function fetchProject(projectId) {
     .eq('project_id', projectId)
     .maybeSingle()
 
-  // fallback สำหรับ environment ที่ยังไม่ได้สร้างตารางเชื่อมใหม่
+  // fallback สำหรับ environment ที่ยังไม่ได้สร้างตารางเชื่อมใหม่ (ถอยทีละขั้น)
   if (error) {
     const retry = await supabase
       .from('project')
-      .select(PROJECT_DETAIL_SELECT_BASE)
+      .select(PROJECT_DETAIL_SELECT_NO_EXTERNAL_FUNDING)
       .eq('project_id', projectId)
       .maybeSingle()
-    data = retry.data
-    error = retry.error
+
+    if (!retry.error) {
+      data = retry.data
+      error = null
+    } else {
+      const base = await supabase
+        .from('project')
+        .select(PROJECT_DETAIL_SELECT_BASE)
+        .eq('project_id', projectId)
+        .maybeSingle()
+      data = base.data
+      error = base.error
+    }
   }
 
   if (error) throw error
@@ -306,6 +338,25 @@ export async function setProjectExternalAgencies(projectId, agencyNames) {
   const { error } = await supabase
     .from('project_external_agency')
     .insert(names.map((name) => ({ project_id: projectId, agency_name: name })))
+
+  if (error) throw error
+}
+
+// แหล่งเงินอื่น ๆ ที่พิมพ์เองรายโครงการ — เขียนใหม่ทั้งชุดทุกครั้ง
+export async function setProjectExternalFundingSources(projectId, sourceNames) {
+  const { error: deleteError } = await supabase
+    .from('project_external_funding_source')
+    .delete()
+    .eq('project_id', projectId)
+
+  if (deleteError) throw deleteError
+
+  const names = [...new Set((sourceNames ?? []).map((name) => String(name ?? '').trim()).filter(Boolean))]
+  if (!names.length) return
+
+  const { error } = await supabase
+    .from('project_external_funding_source')
+    .insert(names.map((name) => ({ project_id: projectId, source_name: name })))
 
   if (error) throw error
 }
@@ -503,11 +554,17 @@ export async function fetchManageProjects({ planStartYear = 0, planEndYear = 0, 
   }
 
   let { data, error } = await runQuery(MANAGE_SELECT)
-  // fallback เมื่อยังไม่มีตาราง project_funding_source / project_external_agency
+  // fallback เมื่อยังไม่มีตารางเชื่อมใหม่ — ถอยทีละขั้น
   if (error) {
-    const retry = await runQuery(MANAGE_SELECT_BASE)
-    data = retry.data
-    error = retry.error
+    const withoutExternalFunding = await runQuery(MANAGE_SELECT_NO_EXTERNAL_FUNDING)
+    if (!withoutExternalFunding.error) {
+      data = withoutExternalFunding.data
+      error = null
+    } else {
+      const base = await runQuery(MANAGE_SELECT_BASE)
+      data = base.data
+      error = base.error
+    }
   }
   if (error) throw error
 
@@ -673,7 +730,7 @@ export function getStartBlockers(project) {
   if (!budgetYears?.length && !location?.fiscalYear) {
     blockers.push('ต้องระบุปีที่อนุมัติงบประมาณ')
   }
-  if (!(project.fundingSourceIds ?? []).length) {
+  if (!(project.fundingSourceIds ?? []).length && !(project.externalFundingSources ?? []).length) {
     blockers.push('ต้องระบุแหล่งเงินงบประมาณ')
   }
   if (!project.strategyId) {

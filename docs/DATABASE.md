@@ -36,7 +36,7 @@
 
 | กลุ่ม | ตัวอย่างตาราง | ใครใช้ |
 |---|---|---|
-| **ข้อมูลโครงการ** | `project`, `project_location_budget`, `project_plan`, `project_budget_year`, `project_agency`, `project_funding_source`, `project_external_agency`, `project_attachment`, `project_note` | ทั้งฝั่งเจ้าหน้าที่และฝั่งประชาชน |
+| **ข้อมูลโครงการ** | `project`, `project_location_budget`, `project_plan`, `project_budget_year`, `project_agency`, `project_funding_source`, `project_external_funding_source`, `project_external_agency`, `project_attachment`, `project_note` | ทั้งฝั่งเจ้าหน้าที่และฝั่งประชาชน |
 | **ข้อมูลพื้นฐาน / ตัวเลือก** | `village`, `infra_type`, `agency`, `funding_source`, `strategy`, `doc_type`, `plan_period` | ใช้เติม dropdown ในฟอร์ม และหน้าจัดการข้อมูลพื้นฐาน |
 | **ผู้ใช้และระบบ** | `role`, `user_account`, `audit_log`, `project_code_counter` | ใช้ตรวจสิทธิ์, เก็บ log ระดับฐานข้อมูล, และบางส่วนยังไม่ถูกใช้งาน |
 

@@ -16,6 +16,7 @@ import {
   getAttachmentSignedUrl,
   setProjectAgencies,
   setProjectExternalAgencies,
+  setProjectExternalFundingSources,
   setProjectFundingSources,
   startProject,
   updateProjectCore,
@@ -74,6 +75,8 @@ const confirmStart = ref(false)
 const starting = ref(false)
 const confirmDraft = ref(false)
 const confirmingDraft = ref(false)
+const confirmSaveProject = ref(false)
+const confirmCreateProject = ref(false)
 let toastTimer = null
 let saveTimer = null
 
@@ -91,7 +94,9 @@ const planPeriods = ref([])
 const selectedPlanPeriodId = ref('')
 const legacyPlan = ref(null)
 
-const hasPlanPeriods = computed(() => planPeriods.value.length > 0)
+const activePlanPeriods = computed(() => planPeriods.value.filter((period) => period.isActive !== false))
+
+const hasPlanPeriods = computed(() => activePlanPeriods.value.length > 0)
 
 const activePlanPeriod = computed(() => {
   if (selectedPlanPeriodId.value === LEGACY_PLAN_ID) return legacyPlan.value
@@ -102,7 +107,7 @@ const activePlanPeriod = computed(() => {
 })
 
 const planPeriodOptions = computed(() => {
-  const list = [...planPeriods.value]
+  const list = [...activePlanPeriods.value]
   const legacy = legacyPlan.value
   if (
     legacy &&
@@ -146,6 +151,7 @@ const locationForm = reactive({
   budgetYears: [],
   budgetYearAmounts: {},
   fundingSourceIds: [],
+  externalFundingSources: [],
 })
 
 const planForm = reactive({
@@ -155,9 +161,12 @@ const planForm = reactive({
   actualEnd: '',
   mainAgencyId: '',
   internalAgencyIds: [],
+  externalAgencyIds: [],
   externalAgencies: [],
 })
 
+const externalFundingInput = ref('')
+const externalFundingError = ref('')
 const externalAgencyInput = ref('')
 const externalAgencyError = ref('')
 
@@ -321,7 +330,10 @@ function locationFieldMessages() {
     budgetYears: locationForm.budgetYears.length
       ? ''
       : 'กรุณาเลือกปีที่อนุมัติงบประมาณอย่างน้อย 1 ปี',
-    fundingSourceIds: locationForm.fundingSourceIds.length ? '' : 'กรุณาเลือกแหล่งเงินอย่างน้อย 1 แหล่ง',
+    fundingSourceIds:
+      locationForm.fundingSourceIds.length || locationForm.externalFundingSources.length
+        ? ''
+        : 'กรุณาเลือกแหล่งเงินภายในหรือระบุแหล่งเงินอื่น ๆ อย่างน้อย 1 รายการ',
     gps: gpsInputMessage(),
   }
 }
@@ -478,6 +490,7 @@ async function loadProject() {
     locationForm.budgetYears = (data.budgetYears ?? []).slice()
     locationForm.budgetYearAmounts = { ...(data.budgetYearAmounts ?? {}) }
     locationForm.fundingSourceIds = (data.fundingSourceIds ?? []).map(String)
+    locationForm.externalFundingSources = (data.externalFundingSources ?? []).filter(Boolean)
 
     // ซิงก์ช่องวางพิกัดกับค่าที่บันทึกไว้ เพื่อไม่ให้ค่าที่เห็นกับค่าที่บันทึกไม่ตรงกัน
     gpsInput.value =
@@ -497,11 +510,13 @@ async function loadProject() {
       .filter((a) => a.role !== 'MAIN' && a.type !== 'EXTERNAL')
       .map((a) => a.id)
 
-    // หน่วยงานภายนอกย้ายมาเก็บเป็นข้อความรายโครงการ — โครงการเก่ายัง fallback จาก project_agency ได้
-    const externalAgencies = (data.externalAgencies ?? []).filter(Boolean)
-    planForm.externalAgencies = externalAgencies.length
-      ? externalAgencies
-      : (data.agencies ?? []).filter((a) => a.type === 'EXTERNAL').map((a) => a.name).filter(Boolean)
+    // หน่วยงานภายนอกจากข้อมูลพื้นฐาน (master) — ใช้ checkbox เหมือนเดิม
+    planForm.externalAgencyIds = (data.agencies ?? [])
+      .filter((a) => a.role !== 'MAIN' && a.type === 'EXTERNAL')
+      .map((a) => a.id)
+
+    // หน่วยงานภายนอกที่พิมพ์เองรายโครงการ (ไม่ fallback จาก master แล้ว เพื่อไม่ให้ซ้ำ)
+    planForm.externalAgencies = (data.externalAgencies ?? []).filter(Boolean)
 
     // ล้าง error ค้างจากฟอร์มก่อนหน้า
     Object.keys(coreFieldErrors).forEach((key) => {
@@ -714,15 +729,51 @@ function toggleFundingSource(id) {
   clearLocationError('fundingSourceIds')
 }
 
+function addExternalFundingSource() {
+  const name = externalFundingInput.value.trim()
+  if (!name) {
+    externalFundingError.value = 'กรุณากรอกชื่อแหล่งเงินอื่น ๆ'
+    return
+  }
+  const masterNames = fundingSources.value.map((source) =>
+    String(source.source_name ?? '').trim().toLowerCase(),
+  )
+  const duplicated =
+    locationForm.externalFundingSources.some((item) => item.toLowerCase() === name.toLowerCase()) ||
+    masterNames.includes(name.toLowerCase())
+  if (duplicated) {
+    externalFundingError.value = 'มีชื่อแหล่งเงินนี้ในรายการแล้ว'
+    return
+  }
+  locationForm.externalFundingSources.push(name)
+  externalFundingInput.value = ''
+  externalFundingError.value = ''
+  clearLocationError('fundingSourceIds')
+}
+
+function removeExternalFundingSource(index) {
+  locationForm.externalFundingSources.splice(index, 1)
+}
+
+function toggleExternalAgency(id) {
+  const key = Number(id)
+  const idx = planForm.externalAgencyIds.indexOf(key)
+  if (idx === -1) planForm.externalAgencyIds.push(key)
+  else planForm.externalAgencyIds.splice(idx, 1)
+}
+
 function addExternalAgency() {
   const name = externalAgencyInput.value.trim()
   if (!name) {
     externalAgencyError.value = 'กรุณากรอกชื่อหน่วยงานภายนอก'
     return
   }
-  const duplicated = planForm.externalAgencies.some(
-    (item) => item.toLowerCase() === name.toLowerCase(),
-  )
+  const masterNames = agencies.value
+    .filter((agency) => agency.agency_type === 'EXTERNAL')
+    .map((agency) => String(agency.agency_name ?? '').trim().toLowerCase())
+  const duplicated =
+    planForm.externalAgencies.some((item) => item.toLowerCase() === name.toLowerCase()) ||
+    masterNames.includes(name.toLowerCase())
   if (duplicated) {
     externalAgencyError.value = 'มีชื่อหน่วยงานนี้ในรายการแล้ว'
     return
@@ -813,6 +864,7 @@ async function persistAll({ requireAll = true } = {}) {
     })
 
     await setProjectFundingSources(id, locationForm.fundingSourceIds)
+    await setProjectExternalFundingSources(id, locationForm.externalFundingSources)
     await setProjectExternalAgencies(id, planForm.externalAgencies)
 
     await upsertProjectBudgetYears(
@@ -835,7 +887,14 @@ async function persistAll({ requireAll = true } = {}) {
       .map((value) => Number(value))
       .filter((agencyId) => String(agencyId) !== String(planForm.mainAgencyId))
 
-    const agencyRows = internalIds.map((agencyId) => ({ id: agencyId, role: 'SECONDARY' }))
+    // หน่วยงานภายนอกจาก master ที่ติ๊กไว้ + หน่วยงานภายในเดิม
+    const secondaryIds = [...internalIds, ...planForm.externalAgencyIds.map((value) => Number(value))]
+      .filter((agencyId) => String(agencyId) !== String(planForm.mainAgencyId))
+
+    const agencyRows = [...new Set(secondaryIds)].map((agencyId) => ({
+      id: agencyId,
+      role: 'SECONDARY',
+    }))
     if (planForm.mainAgencyId) {
       agencyRows.unshift({ id: Number(planForm.mainAgencyId), role: 'MAIN' })
     }
@@ -891,14 +950,36 @@ async function persistAll({ requireAll = true } = {}) {
 async function handleSave() {
   const ok = await persistAll()
   if (!ok) return
+  confirmSaveProject.value = false
   await loadProject()
   showSaveMessage('บันทึกการเปลี่ยนแปลงเรียบร้อยแล้ว')
+}
+
+function requestSave() {
+  if (isReadOnly.value || saving.value) return
+  confirmSaveProject.value = true
+}
+
+async function confirmSaveRun() {
+  if (saving.value) return
+  await handleSave()
 }
 
 async function handleCreate() {
   const ok = await persistAll()
   if (!ok) return
+  confirmCreateProject.value = false
   router.push({ path: '/admin/projects', query: { created: '1' } })
+}
+
+function requestCreate() {
+  if (saving.value) return
+  confirmCreateProject.value = true
+}
+
+async function confirmCreateRun() {
+  if (saving.value) return
+  await handleCreate()
 }
 
 // ตรวจแท็บ 1 แล้วค่อยให้ยืนยัน จากนั้นจึงบันทึกและเปลี่ยนสถานะ
@@ -956,7 +1037,7 @@ async function confirmDraftRun() {
 
 function handlePrimary() {
   if (isCreateMode.value) {
-    if (isLastTab.value) handleCreate()
+    if (isLastTab.value) requestCreate()
     else goNext()
     return
   }
@@ -964,7 +1045,7 @@ function handlePrimary() {
     requestStart()
     return
   }
-  handleSave()
+  requestSave()
 }
 
 function goEdit() {
@@ -1563,50 +1644,121 @@ function goBack() {
               </p>
             </div>
 
-            <div class="sm:col-span-2">
-              <label class="block text-[13px] font-medium text-[#181C1B]">
+            <div class="sm:col-span-2 border-t border-[#E3E8E5] pt-4">
+              <h3 class="text-[14px] font-semibold text-[#181C1B]">
                 แหล่งเงิน <span class="text-[#B91C1C]">*</span>
-              </label>
-              <div
-                v-if="fundingSources.length"
-                class="mt-1 grid gap-2 rounded-[8px] border border-[#BFC9C3] bg-white px-3 py-3 sm:grid-cols-2"
-              >
-                <label
-                  v-for="source in fundingSources"
-                  :key="source.funding_source_id"
-                  class="inline-flex items-center gap-2 text-[12px] text-[#181C1B]"
+              </h3>
+              <p class="mt-0.5 text-[10px] leading-[15px] text-[#707974]">
+                แหล่งเงินแบ่งเป็น <span class="font-medium text-[#181C1B]">แหล่งเงินภายใน</span>
+                (เลือกจากข้อมูลพื้นฐาน) และ
+                <span class="font-medium text-[#181C1B]">แหล่งเงินอื่น ๆ</span> (พิมพ์ระบุเอง)
+              </p>
+
+              <div class="mt-3 rounded-[10px] border border-[#E3E8E5] bg-[#F8FAFC]/60 p-3">
+                <p class="text-[12px] font-medium text-[#181C1B]">แหล่งเงินภายใน</p>
+                <div
+                  v-if="fundingSources.length"
+                  class="mt-2 grid gap-2 sm:grid-cols-2"
                 >
-                  <input
-                    type="checkbox"
-                    :value="String(source.funding_source_id)"
-                    :checked="locationForm.fundingSourceIds.includes(String(source.funding_source_id))"
-                    :disabled="isReadOnly"
-                    class="h-4 w-4 rounded border-[#BFC9C3] text-[#1D5C48] focus:ring-[#1D5C48]/20"
-                    @change="toggleFundingSource(source.funding_source_id)"
-                  />
-                  <span>{{ source.source_name }}</span>
-                </label>
+                  <label
+                    v-for="source in fundingSources"
+                    :key="source.funding_source_id"
+                    class="inline-flex items-center gap-2 text-[12px] text-[#181C1B]"
+                  >
+                    <input
+                      type="checkbox"
+                      :value="String(source.funding_source_id)"
+                      :checked="locationForm.fundingSourceIds.includes(String(source.funding_source_id))"
+                      :disabled="isReadOnly"
+                      class="h-4 w-4 rounded border-[#BFC9C3] text-[#1D5C48] focus:ring-[#1D5C48]/20"
+                      @change="toggleFundingSource(source.funding_source_id)"
+                    />
+                    <span>{{ source.source_name }}</span>
+                  </label>
+                </div>
+                <p
+                  v-else
+                  class="mt-2 rounded-[8px] border border-[#E3E8E5] bg-white px-3 py-2 text-[12px] text-[#707974]"
+                >
+                  ยังไม่มีแหล่งเงินในข้อมูลพื้นฐาน —
+                  <RouterLink to="/admin/master-data/funding-sources" class="font-medium text-[#1D5C48] underline">
+                    ไปเพิ่มแหล่งเงิน
+                  </RouterLink>
+                </p>
+                <p class="mt-1 text-[10px] leading-[15px] text-[#707974]">
+                  เลือกได้หลายแหล่ง — งบประมาณรวมใช้ร่วมกันทุกแหล่ง
+                </p>
               </div>
-              <p
-                v-else
-                class="mt-1 rounded-[8px] border border-[#E3E8E5] bg-[#F8FAFC] px-3 py-2 text-[12px] text-[#707974]"
-              >
-                ยังไม่มีแหล่งเงินในข้อมูลพื้นฐาน —
-                <RouterLink to="/admin/master-data/funding-sources" class="font-medium text-[#1D5C48] underline">
-                  ไปเพิ่มแหล่งเงิน
-                </RouterLink>
-              </p>
-              <p class="mt-1 text-[10px] leading-[15px] text-[#707974]">
-                เลือกได้หลายแหล่งเงิน (อย่างน้อย 1 แหล่ง) — งบประมาณรวมใช้ร่วมกันทุกแหล่ง
-              </p>
-              <p v-if="locationFieldErrors.fundingSourceIds" class="mt-1 text-[11px] text-red-700">
+
+              <div class="mt-3 rounded-[10px] border border-[#E3E8E5] bg-white p-3">
+                <p class="text-[12px] font-medium text-[#181C1B]">แหล่งเงินอื่น ๆ</p>
+
+                <div v-if="!isReadOnly" class="mt-2 flex flex-wrap gap-2">
+                  <input
+                    v-model="externalFundingInput"
+                    type="text"
+                    maxlength="200"
+                    placeholder="พิมพ์ชื่อแหล่งเงิน เช่น เงินบริจาค"
+                    class="h-11 min-w-[220px] flex-1 rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none placeholder:text-[#707974] focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
+                    @keydown.enter.prevent="addExternalFundingSource"
+                    @input="externalFundingError = ''"
+                  />
+                  <button
+                    type="button"
+                    class="h-11 shrink-0 rounded-[8px] border border-[#BFC9C3] bg-white px-4 text-[12px] text-[#181C1B] transition hover:bg-[#F1F4F2]"
+                    @click="addExternalFundingSource"
+                  >
+                    เพิ่มรายการ
+                  </button>
+                </div>
+                <p v-if="externalFundingError" class="mt-1 text-[11px] text-red-700">
+                  {{ externalFundingError }}
+                </p>
+
+                <ul
+                  v-if="locationForm.externalFundingSources.length"
+                  class="mt-2 flex flex-wrap gap-2"
+                >
+                  <li
+                    v-for="(name, index) in locationForm.externalFundingSources"
+                    :key="name"
+                    class="inline-flex items-center gap-1.5 rounded-full bg-[#EAF2EE] px-3 py-1.5 text-[12px] text-[#1D5C48]"
+                  >
+                    <span class="max-w-[280px] truncate">{{ name }}</span>
+                    <button
+                      v-if="!isReadOnly"
+                      type="button"
+                      class="rounded-full px-1 text-[13px] leading-none text-[#1D5C48]/70 transition hover:text-[#B91C1C]"
+                      :aria-label="`ลบแหล่งเงิน ${name}`"
+                      @click="removeExternalFundingSource(index)"
+                    >
+                      ✕
+                    </button>
+                  </li>
+                </ul>
+                <p v-else class="mt-2 text-[12px] text-[#707974]">ยังไม่มีแหล่งเงินอื่น ๆ</p>
+                <p class="mt-1 text-[10px] leading-[15px] text-[#707974]">
+                  พิมพ์ชื่อแล้วกด Enter หรือ "เพิ่มรายการ" — เก็บเฉพาะในโครงการนี้
+                </p>
+              </div>
+
+              <p v-if="locationFieldErrors.fundingSourceIds" class="mt-2 text-[11px] text-red-700">
                 {{ locationFieldErrors.fundingSourceIds }}
               </p>
             </div>
 
             <div class="sm:col-span-2 border-t border-[#E3E8E5] pt-4">
+              <h3 class="text-[14px] font-semibold text-[#181C1B]">
+                หน่วยงานผู้รับผิดชอบ
+              </h3>
+              <p class="mt-0.5 text-[10px] leading-[15px] text-[#707974]">
+                เลือกหน่วยงาน อปท. หลัก (dropdown) และเพิ่มหน่วยงานภายนอกได้ทั้งจากข้อมูลพื้นฐาน (ติ๊กเลือก) หรือพิมพ์ชื่อเอง
+              </p>
+            </div>
+
+            <div class="sm:col-span-2">
               <label class="block text-[13px] font-medium text-[#181C1B]">
-                หน่วยงานองค์กรปกครองส่วนท้องถิ่น
+                หน่วยงานองค์กรปกครองส่วนท้องถิ่น (หลัก)
               </label>
               <div class="relative mt-1">
                 <select
@@ -1632,7 +1784,39 @@ function goBack() {
 
             <div class="sm:col-span-2">
               <label class="block text-[13px] font-medium text-[#181C1B]">
-                หน่วยงานภายนอก
+                หน่วยงานภายนอก (จากข้อมูลพื้นฐาน)
+              </label>
+              <div
+                v-if="agencies.filter((a) => a.agency_type === 'EXTERNAL').length"
+                class="mt-2 grid gap-2 rounded-[8px] border border-[#BFC9C3] bg-white px-3 py-3 sm:grid-cols-2"
+              >
+                <label
+                  v-for="agency in agencies.filter((a) => a.agency_type === 'EXTERNAL')"
+                  :key="agency.agency_id"
+                  class="inline-flex items-center gap-2 text-[12px] text-[#181C1B]"
+                >
+                  <input
+                    type="checkbox"
+                    :value="agency.agency_id"
+                    :checked="planForm.externalAgencyIds.includes(Number(agency.agency_id))"
+                    :disabled="isReadOnly"
+                    class="h-4 w-4 rounded border-[#BFC9C3] text-[#1D5C48] focus:ring-[#1D5C48]/20"
+                    @change="toggleExternalAgency(agency.agency_id)"
+                  />
+                  <span>{{ agency.agency_name }}</span>
+                </label>
+              </div>
+              <p
+                v-else
+                class="mt-1 rounded-[8px] border border-[#E3E8E5] bg-[#F8FAFC] px-3 py-2 text-[12px] text-[#707974]"
+              >
+                ยังไม่มีหน่วยงานภายนอกในข้อมูลพื้นฐาน
+              </p>
+            </div>
+
+            <div class="sm:col-span-2">
+              <label class="block text-[13px] font-medium text-[#181C1B]">
+                หน่วยงานภายนอกอื่น ๆ (ระบุเอง)
               </label>
 
               <div v-if="!isReadOnly" class="mt-1 flex flex-wrap gap-2">
@@ -1675,9 +1859,9 @@ function goBack() {
                   </button>
                 </li>
               </ul>
-              <p v-else class="mt-2 text-[12px] text-[#707974]">ยังไม่มีหน่วยงานภายนอก</p>
+              <p v-else class="mt-2 text-[12px] text-[#707974]">ยังไม่มีหน่วยงานภายนอกอื่น ๆ</p>
               <p class="mt-1 text-[10px] leading-[15px] text-[#707974]">
-                พิมพ์ชื่อแล้วกด Enter หรือ "เพิ่มรายการ" — เพิ่มได้หลายรายการ เก็บเฉพาะในโครงการนี้
+                พิมพ์ชื่อแล้วกด Enter หรือ "เพิ่มรายการ" — เก็บเฉพาะในโครงการนี้ (ถ้ามีชื่อซ้ำกับรายการจากข้อมูลพื้นฐานจะแจ้งเตือน)
               </p>
             </div>
           </div>
@@ -1685,6 +1869,47 @@ function goBack() {
 
         <!-- แท็บ 3: แผนการดำเนินงาน -->
         <div v-else-if="activeTab === 'plan'" class="mt-4 space-y-4">
+          <div class="rounded-[14px] border border-[#BFC9C3]/70 bg-white p-5">
+            <div>
+              <h2 class="text-[16px] font-semibold leading-[22px] text-[#181C1B]">
+                แผนการดำเนินงาน
+              </h2>
+              <p class="mt-1 text-[11px] leading-[17px] text-[#505F76]">
+                วันที่คาดว่าจะเริ่ม/สิ้นสุด และวันที่เริ่ม/สิ้นสุดจริง
+              </p>
+            </div>
+
+            <div class="mt-4 grid gap-4 sm:grid-cols-2">
+              <div>
+                <label class="block text-[13px] font-medium text-[#181C1B]">
+                  วันที่คาดว่าจะเริ่ม
+                </label>
+                <input
+                  v-model="planForm.plannedStart"
+                  type="date"
+                  :disabled="isReadOnly"
+                  class="mt-1 h-11 w-full rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
+                  @input="planFieldErrors.plannedEnd = ''"
+                />
+              </div>
+              <div>
+                <label class="block text-[13px] font-medium text-[#181C1B]">
+                  วันที่คาดว่าจะสิ้นสุด
+                </label>
+                <input
+                  v-model="planForm.plannedEnd"
+                  type="date"
+                  :disabled="isReadOnly"
+                  class="mt-1 h-11 w-full rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
+                  @input="planFieldErrors.plannedEnd = ''"
+                />
+                <p v-if="planFieldErrors.plannedEnd" class="mt-1 text-[11px] text-red-700">
+                  {{ planFieldErrors.plannedEnd }}
+                </p>
+              </div>
+            </div>
+          </div>
+
           <div class="rounded-[14px] border border-[#BFC9C3]/70 bg-white p-5">
             <div>
               <h2 class="text-[16px] font-semibold leading-[22px] text-[#181C1B]">
@@ -2017,47 +2242,6 @@ function goBack() {
                 ยังไม่มีไฟล์แนบ
               </li>
             </ul>
-          </div>
-
-          <div class="rounded-[14px] border border-[#BFC9C3]/70 bg-white p-5">
-            <div>
-              <h2 class="text-[16px] font-semibold leading-[22px] text-[#181C1B]">
-                แผนการดำเนินงาน
-              </h2>
-              <p class="mt-1 text-[11px] leading-[17px] text-[#505F76]">
-                วันที่คาดว่าจะเริ่ม/สิ้นสุด และวันที่เริ่ม/สิ้นสุดจริง
-              </p>
-            </div>
-
-            <div class="mt-4 grid gap-4 sm:grid-cols-2">
-              <div>
-                <label class="block text-[13px] font-medium text-[#181C1B]">
-                  วันที่คาดว่าจะเริ่ม
-                </label>
-                <input
-                  v-model="planForm.plannedStart"
-                  type="date"
-                  :disabled="isReadOnly"
-                  class="mt-1 h-11 w-full rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
-                  @input="planFieldErrors.plannedEnd = ''"
-                />
-              </div>
-              <div>
-                <label class="block text-[13px] font-medium text-[#181C1B]">
-                  วันที่คาดว่าจะสิ้นสุด
-                </label>
-                <input
-                  v-model="planForm.plannedEnd"
-                  type="date"
-                  :disabled="isReadOnly"
-                  class="mt-1 h-11 w-full rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
-                  @input="planFieldErrors.plannedEnd = ''"
-                />
-                <p v-if="planFieldErrors.plannedEnd" class="mt-1 text-[11px] text-red-700">
-                  {{ planFieldErrors.plannedEnd }}
-                </p>
-              </div>
-            </div>
           </div>
         </div>
 

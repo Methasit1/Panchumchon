@@ -1,6 +1,7 @@
 <script setup>
 import { reactive, ref } from 'vue'
 import AdminIcon from './icons/AdminIcon.vue'
+import ConfirmDialog from './ConfirmDialog.vue'
 
 const props = defineProps({
   // ค่าจาก MASTER_KINDS (pageTitle / fieldLabel / placeholder)
@@ -23,12 +24,16 @@ const form = reactive({
 
 const submitted = ref(false)
 const nameError = ref('')
+const confirmSubmit = ref(false)
 
 function submit() {
   submitted.value = true
   nameError.value = form.name.trim() ? '' : 'กรุณากรอกชื่อตัวเลือก'
   if (nameError.value) return
+  confirmSubmit.value = true
+}
 
+function confirmSubmitRun() {
   emit('submit', { name: form.name.trim(), agencyType: form.agencyType, isActive: form.isActive })
 }
 </script>
@@ -172,4 +177,14 @@ function submit() {
       </div>
     </div>
   </Teleport>
+
+  <ConfirmDialog
+    v-if="confirmSubmit"
+    :title="isEdit ? 'ยืนยันการบันทึกการแก้ไข' : 'ยืนยันการเพิ่มข้อมูล'"
+    :message="isEdit ? 'ยืนยันบันทึกการแก้ไขข้อมูลนี้?' : 'ยืนยันบันทึกข้อมูลใหม่?'"
+    confirm-label="ยืนยันบันทึก"
+    :loading="submitting"
+    @cancel="confirmSubmit = false"
+    @confirm="confirmSubmitRun"
+  />
 </template>

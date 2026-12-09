@@ -1,6 +1,7 @@
 <script setup>
 import { reactive, ref } from 'vue'
 import AdminIcon from './icons/AdminIcon.vue'
+import ConfirmDialog from './ConfirmDialog.vue'
 
 const props = defineProps({
   // null = สร้างใหม่, มีค่า = แก้ไข
@@ -17,10 +18,12 @@ const projectCount = Number(props.option?.projectCount ?? 0)
 const form = reactive({
   startYear: props.option?.startYear ?? '',
   endYear: props.option?.endYear ?? '',
+  isActive: props.option ? props.option.isActive !== false : true,
 })
 
 const submitted = ref(false)
 const fieldErrors = reactive({ startYear: '', endYear: '' })
+const confirmSubmit = ref(false)
 
 function validate() {
   const start = Number(form.startYear)
@@ -41,10 +44,14 @@ function validate() {
 function submit() {
   submitted.value = true
   if (!validate()) return
+  confirmSubmit.value = true
+}
 
+function confirmSubmitRun() {
   emit('submit', {
     startYear: Number(form.startYear),
     endYear: Number(form.endYear),
+    isActive: form.isActive,
   })
 }
 </script>
@@ -133,6 +140,18 @@ function submit() {
             ตัวอย่างแผนพัฒนา 5 ปี: 2566–2570
           </p>
 
+          <div class="mt-4 flex items-center justify-between gap-3 rounded-[8px] border border-[#E3E8E5] bg-[#F8FAFC] px-3 py-2.5">
+            <div>
+              <p class="text-[13px] font-medium text-[#181C1B]">เปิดใช้งานช่วงปีแผนนี้</p>
+              <p class="mt-0.5 text-[11px] leading-[17px] text-[#505F76]">เมื่อปิด จะซ่อนจากตัวเลือกในฟอร์มโครงการและจากตัวกรอง (โครงการเดิมยังคงข้อมูลอยู่)</p>
+            </div>
+            <label class="relative inline-flex cursor-pointer items-center">
+              <input v-model="form.isActive" type="checkbox" class="peer sr-only" />
+              <span class="h-6 w-11 rounded-full bg-[#BFC9C3] transition peer-checked:bg-[#1D5C48]" />
+              <span class="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition peer-checked:translate-x-5" />
+            </label>
+          </div>
+
           <p
             v-if="isEdit && projectCount > 0"
             class="mt-3 rounded-[8px] border border-[#F3D9A4] bg-[#FDF6D8] px-3 py-2 text-[11px] leading-[17px] text-[#8A6A00]"
@@ -170,4 +189,14 @@ function submit() {
       </div>
     </div>
   </Teleport>
+
+  <ConfirmDialog
+    v-if="confirmSubmit"
+    :title="isEdit ? 'ยืนยันการบันทึกการแก้ไข' : 'ยืนยันการเพิ่มช่วงปีแผน'"
+    :message="isEdit ? 'ยืนยันบันทึกการแก้ไขช่วงปีแผนนี้?' : 'ยืนยันบันทึกช่วงปีแผนใหม่?'"
+    confirm-label="ยืนยันบันทึก"
+    :loading="submitting"
+    @cancel="confirmSubmit = false"
+    @confirm="confirmSubmitRun"
+  />
 </template>

@@ -4,6 +4,7 @@ import { STRUCTURE_STATUS_OPTIONS } from '@/shared/constants/project'
 import { villageLabel } from '@/shared/utils/village'
 import { currentBuddhistYear } from '@/shared/utils/buddhistYear'
 import AdminIcon from './icons/AdminIcon.vue'
+import ConfirmDialog from './ConfirmDialog.vue'
 
 const props = defineProps({
   villages: { type: Array, default: () => [] },
@@ -26,6 +27,7 @@ const form = reactive({
 })
 
 const submitted = ref(false)
+const confirmSubmit = ref(false)
 
 const selectedPeriod = computed(
   () =>
@@ -83,7 +85,11 @@ function validate() {
 function submit() {
   submitted.value = true
   if (!validate() || !selectedPeriod.value) return
+  confirmSubmit.value = true
+}
 
+function confirmSubmitRun() {
+  if (!selectedPeriod.value) return
   emit('submit', {
     villageId: Number(form.villageId),
     name: form.name,
@@ -348,4 +354,14 @@ function submit() {
       </div>
     </div>
   </Teleport>
+
+  <ConfirmDialog
+    v-if="confirmSubmit"
+    title="ยืนยันการสร้างโครงการ"
+    message="ยืนยันสร้างโครงการใหม่ด้วยข้อมูลที่กรอก?"
+    confirm-label="ยืนยันสร้าง"
+    :loading="submitting"
+    @cancel="confirmSubmit = false"
+    @confirm="confirmSubmitRun"
+  />
 </template>

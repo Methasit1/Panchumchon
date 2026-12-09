@@ -2,6 +2,7 @@
 import { reactive, ref } from 'vue'
 import { normalizeVillageName, villageLabel } from '@/shared/utils/village'
 import AdminIcon from './icons/AdminIcon.vue'
+import ConfirmDialog from './ConfirmDialog.vue'
 
 const props = defineProps({
   // null = สร้างใหม่, มีค่า = แก้ไขหมู่บ้านเดิม
@@ -24,6 +25,7 @@ const form = reactive({
 
 const submitted = ref(false)
 const errors = reactive({ name: '', mooNo: '' })
+const confirmSubmit = ref(false)
 
 function validate() {
   errors.name = normalizeVillageName(form.name) ? '' : 'กรุณากรอกชื่อหมู่บ้าน'
@@ -46,7 +48,10 @@ function validate() {
 function submit() {
   submitted.value = true
   if (!validate()) return
+  confirmSubmit.value = true
+}
 
+function confirmSubmitRun() {
   emit('submit', {
     name: form.name.trim(),
     mooNo: Number(String(form.mooNo).trim()),
@@ -199,4 +204,14 @@ function submit() {
       </div>
     </div>
   </Teleport>
+
+  <ConfirmDialog
+    v-if="confirmSubmit"
+    :title="isEdit ? 'ยืนยันการบันทึกการแก้ไข' : 'ยืนยันการเพิ่มหมู่บ้าน'"
+    :message="isEdit ? 'ยืนยันบันทึกการแก้ไขข้อมูลหมู่บ้านนี้?' : 'ยืนยันบันทึกหมู่บ้านใหม่?'"
+    confirm-label="ยืนยันบันทึก"
+    :loading="submitting"
+    @cancel="confirmSubmit = false"
+    @confirm="confirmSubmitRun"
+  />
 </template>
