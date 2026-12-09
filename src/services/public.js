@@ -1,7 +1,7 @@
 ﻿import { supabase } from './supabase'
 
 const CACHE_TTL_MS = 60_000
-const STORAGE_KEY = 'pc:public:villages:v1'
+const STORAGE_KEY = 'pc:public:villages:v2'
 const PROJECTS_STORAGE_PREFIX = 'pc:public:village-projects:v3:'
 const PROJECT_DETAIL_STORAGE_PREFIX = 'pc:public:project-detail:v4:'
 const BUDGET_YEARS_STORAGE_KEY = 'pc:public:budget-years:v1'
@@ -105,17 +105,37 @@ export async function listBudgetYears({ force = false } = {}) {
   }
 }
 
-function normalizeVillage(row, projectCountMap) {
+function emptyVillageStats() {
+  return {
+    projectCount: 0,
+    budgetTotal: 0,
+    statusCounts: {
+      PENDING_APPROVAL: 0,
+      IN_PROGRESS: 0,
+      COMPLETED: 0,
+      CANCELLED: 0,
+    },
+    completedCount: 0,
+  }
+}
+
+function normalizeVillage(row, statsMap) {
   const id = String(row.village_id ?? '')
-  const mooNo = row.moo_no
+  const mooNo = row.moo_no == null ? null : Number(row.moo_no)
   const villageName = String(row.village_name ?? '').trim()
-  const mooLabel = mooNo == null ? '' : `หมู่ที่ ${mooNo}`
-  const projectCount = projectCountMap?.get(id)
+  const mooLabel = mooNo == null || !Number.isFinite(mooNo) ? '' : `หมู่ที่ ${mooNo}`
+  const stats = statsMap?.get(id) ?? null
+  const projectCount = stats ? stats.projectCount : null
 
   return {
     id,
+    no: Number.isFinite(mooNo) ? mooNo : null,
+    rawName: villageName,
     name: [mooLabel, villageName].filter(Boolean).join(' ').trim() || `หมู่บ้าน ${id}`,
-    projectCount: Number.isFinite(projectCount) ? projectCount : null,
+    projectCount,
+    budgetTotal: stats ? stats.budgetTotal : 0,
+    statusCounts: stats ? stats.statusCounts : emptyVillageStats().statusCounts,
+    completedCount: stats ? stats.completedCount : 0,
   }
 }
 
@@ -128,10 +148,10 @@ export function getCachedVillages() {
   return cachedVillages
 }
 
-async function fetchProjectCountMap() {
+async function fetchVillageStatsMap() {
   const { data, error } = await supabase
     .from('project')
-    .select('village_id')
+    .select('village_id, progress_status, project_location_budget(budget_amount)')
     .eq('is_deleted', false)
 
   if (error) throw error
@@ -140,7 +160,23 @@ async function fetchProjectCountMap() {
   for (const row of data ?? []) {
     const id = String(row.village_id ?? '')
     if (!id) continue
-    map.set(id, (map.get(id) ?? 0) + 1)
+    const status = String(row.progress_status ?? '').trim()
+    if (status === 'DRAFT') continue
+
+    const entry = map.get(id) ?? emptyVillageStats()
+    const budget = toNum(firstOf(row.project_location_budget)?.budget_amount)
+
+    if (status !== 'CANCELLED') {
+      entry.projectCount += 1
+      entry.budgetTotal += budget
+    }
+
+    if (Object.prototype.hasOwnProperty.call(entry.statusCounts, status)) {
+      entry.statusCounts[status] += 1
+    }
+    if (status === 'COMPLETED') entry.completedCount += 1
+
+    map.set(id, entry)
   }
   return map
 }
@@ -151,24 +187,24 @@ export async function listVillages({ force = false } = {}) {
   if (!force && inflight) return inflight
 
   inflight = (async () => {
-    const [villagesResult, countsResult] = await Promise.allSettled([
+    const [villagesResult, statsResult] = await Promise.allSettled([
       supabase
         .from('village')
         .select('village_id, village_name, moo_no')
         .eq('is_active', true)
         .order('moo_no', { ascending: true })
         .order('village_name', { ascending: true }),
-      fetchProjectCountMap(),
+      fetchVillageStatsMap(),
     ])
 
     if (villagesResult.status !== 'fulfilled') throw villagesResult.reason
     const { data, error } = villagesResult.value
     if (error) throw error
 
-    const projectCountMap = countsResult.status === 'fulfilled' ? countsResult.value : null
+    const statsMap = statsResult.status === 'fulfilled' ? statsResult.value : null
 
     cachedVillages = (data ?? [])
-      .map((row) => normalizeVillage(row, projectCountMap))
+      .map((row) => normalizeVillage(row, statsMap))
       .filter((village) => village.id)
     cachedAt = Date.now()
     writeStoredVillages(cachedVillages)
