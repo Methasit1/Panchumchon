@@ -11,7 +11,7 @@ const props = defineProps({
   project: { type: Object, required: true },
 })
 
-const emit = defineEmits(['start', 'complete', 'cancel', 'delete', 'edit', 'view'])
+const emit = defineEmits(['start', 'complete', 'cancel', 'confirm', 'delete', 'edit', 'view'])
 
 const menuOpen = ref(false)
 
@@ -27,8 +27,11 @@ const canCancel = computed(
     props.project.status === PROJECT_STATUS.IN_PROGRESS,
 )
 
-// ลบได้เฉพาะโครงการที่ยังรอดำเนินการ
-const canDelete = computed(() => props.project.status === PROJECT_STATUS.PENDING_APPROVAL)
+// ยืนยันฉบับร่าง → รอดำเนินการ
+const canConfirm = computed(() => props.project.status === PROJECT_STATUS.DRAFT)
+
+// ลบได้เฉพาะโครงการฉบับร่าง
+const canDelete = computed(() => props.project.status === PROJECT_STATUS.DRAFT)
 
 const isLate = computed(
   () =>
@@ -147,6 +150,15 @@ function run(action) {
             </button>
 
             <button
+              v-if="!isLocked"
+              type="button"
+              class="block w-full px-3 py-[7px] text-left text-[12px] text-[#181C1B] hover:bg-[#F1F4F2]"
+              @click="run('edit')"
+            >
+              แก้ไขข้อมูล
+            </button>
+
+            <button
               v-if="canCancel"
               type="button"
               class="block w-full px-3 py-[7px] text-left text-[12px] text-[#B91C1C] hover:bg-[#FEF2F2]"
@@ -167,7 +179,15 @@ function run(action) {
       </div>
 
       <button
-        v-if="project.status === PROJECT_STATUS.PENDING_APPROVAL"
+        v-if="canConfirm"
+        type="button"
+        class="h-8 rounded-[7px] bg-[#1D5C48] px-3 text-[12px] font-medium text-white transition hover:bg-[#174C3B]"
+        @click="run('confirm')"
+      >
+        ยืนยันโครงการ
+      </button>
+      <button
+        v-else-if="project.status === PROJECT_STATUS.PENDING_APPROVAL"
         type="button"
         class="h-8 rounded-[7px] bg-[#1D5C48] px-3 text-[12px] font-medium text-white transition hover:bg-[#174C3B]"
         @click="run('start')"

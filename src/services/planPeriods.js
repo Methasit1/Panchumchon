@@ -3,6 +3,12 @@ import { supabase } from './supabase'
 // ค่าพิเศษสำหรับตัวกรอง "ทุกแผน" (ไม่กรองตามช่วงปีแผน)
 export const ALL_PLANS = 'all'
 
+// ตัวเลือกสำรองในฟอร์มแก้ไข เมื่อปีของโครงการไม่ตรงกับข้อมูลพื้นฐานแล้ว
+export const LEGACY_PLAN_ID = 'legacy'
+
+const YEAR_MIN = 2400
+const YEAR_MAX = 2700
+
 function toNumber(value) {
   return Number(value) || 0
 }
@@ -11,39 +17,164 @@ export function planPeriodLabel(period) {
   return period ? `${period.startYear}–${period.endYear}` : 'ทุกแผน'
 }
 
-// แหล่งข้อมูลเดียวของช่วงปีแผนคือข้อมูลที่กรอกตอนสร้างการ์ดโครงการ
-// (project.plan_year / project.plan_end_year) — ไม่มีตาราง plan_period แยกอีกต่อไป
+function normalizePeriod(row) {
+  const startYear = toNumber(row.plan_start_year)
+  const endYear = toNumber(row.plan_end_year) || startYear
+  return {
+    id: String(row.plan_period_id),
+    planPeriodId: Number(row.plan_period_id),
+    startYear,
+    endYear,
+    label: `${startYear}–${endYear}`,
+    isActive: Boolean(row.is_active),
+  }
+}
+
+// ช่วงปีแผนทั้งหมดจากตาราง plan_period (แหล่งข้อมูลเดียวของ dropdown/ตัวกรอง)
 export async function fetchPlanPeriods() {
   const { data, error } = await supabase
-    .from('project')
-    .select('plan_year, plan_end_year')
-    .eq('is_deleted', false)
+    .from('plan_period')
+    .select('plan_period_id, plan_start_year, plan_end_year, is_active')
+    .order('plan_start_year', { ascending: false })
+    .order('plan_end_year', { ascending: false })
 
   if (error) throw error
 
-  const groups = new Map()
-  for (const row of data ?? []) {
-    const startYear = toNumber(row.plan_year)
-    if (!startYear) continue
+  return (data ?? []).map(normalizePeriod)
+}
 
-    const endYear = toNumber(row.plan_end_year) || startYear
-    const key = `${startYear}-${endYear}`
-    const group = groups.get(key) ?? { startYear, endYear, projectCount: 0 }
-    group.projectCount += 1
-    groups.set(key, group)
+function validateYears(startYear, endYear) {
+  const start = Number(startYear)
+  const end = Number(endYear)
+
+  if (!Number.isInteger(start) || !Number.isInteger(end)) {
+    throw new Error('กรุณากรอกปีเริ่มต้นและปีสิ้นสุดเป็นตัวเลข 4 หลัก')
+  }
+  if (start < YEAR_MIN || start > YEAR_MAX || end < YEAR_MIN || end > YEAR_MAX) {
+    throw new Error(`ปีต้องอยู่ระหว่าง ${YEAR_MIN}–${YEAR_MAX}`)
+  }
+  if (end < start) {
+    throw new Error('ปีสิ้นสุดต้องไม่น้อยกว่าปีเริ่มต้น')
+  }
+  return { start, end }
+}
+
+// กันช่วงปีซ้ำ (unique index ใน DB เป็นชั้นสุดท้าย)
+async function assertUniqueYears(startYear, endYear, ignoreId = null) {
+  const { data, error } = await supabase
+    .from('plan_period')
+    .select('plan_period_id, plan_start_year, plan_end_year')
+    .eq('plan_start_year', startYear)
+    .eq('plan_end_year', endYear)
+
+  if (error) throw error
+
+  const duplicated = (data ?? []).some(
+    (row) => String(row.plan_period_id) !== String(ignoreId ?? ''),
+  )
+  if (duplicated) throw new Error('ช่วงปีแผนนี้มีอยู่แล้ว')
+}
+
+async function nextPlanPeriodId() {
+  const { data, error } = await supabase
+    .from('plan_period')
+    .select('plan_period_id')
+    .order('plan_period_id', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+
+  if (error) throw error
+  return (Number(data?.plan_period_id) || 0) + 1
+}
+
+export async function createPlanPeriod({ startYear, endYear }) {
+  const { start, end } = validateYears(startYear, endYear)
+  await assertUniqueYears(start, end)
+
+  const planPeriodId = await nextPlanPeriodId()
+
+  const { data, error } = await supabase
+    .from('plan_period')
+    .insert({
+      plan_period_id: planPeriodId,
+      plan_start_year: start,
+      plan_end_year: end,
+      // ไม่ใช้ is_active ตัดสินแผนปัจจุบัน และเลี่ยง unique index plan_period_one_active
+      is_active: false,
+    })
+    .select('plan_period_id, plan_start_year, plan_end_year, is_active')
+    .single()
+
+  if (error) throw error
+  return normalizePeriod(data)
+}
+
+export async function updatePlanPeriod(id, { startYear, endYear }) {
+  const { start, end } = validateYears(startYear, endYear)
+  await assertUniqueYears(start, end, id)
+
+  const { data, error } = await supabase
+    .from('plan_period')
+    .update({ plan_start_year: start, plan_end_year: end })
+    .eq('plan_period_id', id)
+    .select('plan_period_id, plan_start_year, plan_end_year, is_active')
+    .single()
+
+  if (error) throw error
+  return normalizePeriod(data)
+}
+
+// นับโครงการที่อยู่ในช่วงปีนี้ (ใช้ plan_year ให้ตรงกับตัวกรองจริง)
+export async function countPlanPeriodProjects({ startYear, endYear }) {
+  const { count, error } = await supabase
+    .from('project')
+    .select('project_id', { count: 'exact', head: true })
+    .eq('is_deleted', false)
+    .gte('plan_year', startYear)
+    .lte('plan_year', endYear)
+
+  if (error) throw error
+  return count ?? 0
+}
+
+export async function deletePlanPeriod(period) {
+  const { startYear, endYear } = period
+  const projectCount = await countPlanPeriodProjects({ startYear, endYear })
+
+  if (projectCount > 0) {
+    throw new Error(
+      `ไม่สามารถลบช่วงปีแผน ${startYear}–${endYear} ได้ เนื่องจากมีโครงการใช้งานอยู่ ${projectCount} โครงการ`,
+    )
   }
 
-  const sorted = [...groups.values()].sort(
-    (a, b) => b.startYear - a.startYear || b.endYear - a.endYear,
-  )
+  const { error } = await supabase
+    .from('plan_period')
+    .delete()
+    .eq('plan_period_id', period.planPeriodId ?? period.id)
 
-  return sorted.map((item, index) => ({
-    id: `${item.startYear}-${item.endYear}`,
-    startYear: item.startYear,
-    endYear: item.endYear,
-    label: `${item.startYear}–${item.endYear}`,
-    // ช่วงล่าสุดทำหน้าที่เป็นแผนปัจจุบันเฉพาะในหน่วยความจำ (ไม่เขียน DB)
-    isActive: index === 0,
-    projectCount: item.projectCount,
+  if (error) throw error
+}
+
+// รายการช่วงปีแผนพร้อมจำนวนโครงการ (ใช้ในหน้าข้อมูลพื้นฐาน)
+export async function fetchPlanPeriodsWithCounts() {
+  const [periods, projectRows] = await Promise.all([
+    fetchPlanPeriods(),
+    supabase
+      .from('project')
+      .select('plan_year')
+      .eq('is_deleted', false)
+      .then(({ data, error }) => {
+        if (error) throw error
+        return data ?? []
+      }),
+  ])
+
+  const years = projectRows.map((row) => toNumber(row.plan_year)).filter(Boolean)
+
+  return periods.map((period) => ({
+    ...period,
+    projectCount: years.filter(
+      (year) => year >= period.startYear && year <= period.endYear,
+    ).length,
   }))
 }

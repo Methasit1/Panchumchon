@@ -9,20 +9,9 @@ const props = defineProps({
   villages: { type: Array, default: () => [] },
   infraTypes: { type: Array, default: () => [] },
   strategies: { type: Array, default: () => [] },
-  defaultYear: { type: Number, required: true },
+  planPeriods: { type: Array, default: () => [] },
   submitting: { type: Boolean, default: false },
   error: { type: String, default: '' },
-})
-
-const planPeriods = computed(() => {
-  const base = currentBuddhistYear()
-  const start = base - ((base - 1) % 5)
-  const periods = []
-  for (let i = -3; i <= 3; i++) {
-    const y = start + i * 5
-    periods.push({ start: y, end: y + 4, label: 'แผนพัฒนาท้องถิ่น (พ.ศ. ' + y + '–' + (y + 4) + ')' })
-  }
-  return periods
 })
 
 const emit = defineEmits(['close', 'submit'])
@@ -33,13 +22,32 @@ const form = reactive({
   infraTypeId: '',
   strategyId: '',
   objective: '',
-  planYear: props.defaultYear,
-  planEndYear: props.defaultYear + 4,
+  planPeriodId: '',
 })
 
 const submitted = ref(false)
 
+const selectedPeriod = computed(
+  () =>
+    props.planPeriods.find((period) => String(period.id) === String(form.planPeriodId)) ?? null,
+)
 
+// ค่าเริ่มต้น: ช่วงปีแผนที่มีปีปัจจุบันอยู่ ถ้าไม่มีให้ใช้ช่วงล่าสุด
+watch(
+  () => props.planPeriods,
+  (periods) => {
+    if (!periods?.length) {
+      form.planPeriodId = ''
+      return
+    }
+    if (periods.some((period) => String(period.id) === String(form.planPeriodId))) return
+
+    const year = currentBuddhistYear()
+    const current = periods.find((period) => year >= period.startYear && year <= period.endYear)
+    form.planPeriodId = String((current ?? periods[0]).id)
+  },
+  { immediate: true },
+)
 
 const errors = reactive({
   villageId: '',
@@ -47,8 +55,10 @@ const errors = reactive({
   infraTypeId: '',
   strategyId: '',
   objective: '',
-  planYear: '',
+  planPeriodId: '',
 })
+
+const hasPlanPeriod = computed(() => props.planPeriods.length > 0)
 
 // แจ้งเมื่อยังไม่มีข้อมูลหลักให้เลือก (ต้องไปเพิ่มที่หน้าหมู่บ้าน/ข้อมูลพื้นฐานก่อน)
 const missingPrerequisites = computed(() => {
@@ -65,21 +75,14 @@ function validate() {
   errors.infraTypeId = form.infraTypeId ? '' : 'กรุณาเลือกประเภทโครงสร้างพื้นฐาน'
   errors.strategyId = form.strategyId ? '' : 'กรุณาเลือกประเภทยุทธศาสตร์'
   errors.objective = form.objective.trim() ? '' : 'กรุณากรอกวัตถุประสงค์'
-  errors.planYear = /^\d{4}$/.test(String(form.planYear))
-    ? ''
-    : 'กรุณากรอกปีแผนเป็น พ.ศ. 4 หลัก'
+  errors.planPeriodId = selectedPeriod.value ? '' : 'กรุณาเลือกช่วงปีแผน'
 
   return !Object.values(errors).some(Boolean)
 }
 
-function onPlanPeriodChange() {
-  const y = Number(form.planYear)
-  if (y >= 2400 && y <= 2700) form.planEndYear = y + 4
-}
-
 function submit() {
   submitted.value = true
-  if (!validate()) return
+  if (!validate() || !selectedPeriod.value) return
 
   emit('submit', {
     villageId: Number(form.villageId),
@@ -87,8 +90,8 @@ function submit() {
     infraTypeId: Number(form.infraTypeId),
     strategyId: Number(form.strategyId),
     objective: form.objective,
-    planYear: Number(form.planYear),
-    planEndYear: Number(form.planEndYear),
+    planYear: selectedPeriod.value.startYear,
+    planEndYear: selectedPeriod.value.endYear,
   })
 }
 </script>
@@ -117,7 +120,7 @@ function submit() {
                 class="inline-flex items-center gap-[5px] rounded-full border border-[#BFC9C3]/70 bg-[#F1F4F2] px-2 py-[3px] text-[10px] leading-none text-[#505F76]"
               >
                 <span class="h-[5px] w-[5px] rounded-full bg-[#9AA5A0]" />
-                ถูกเพิ่มในแผนล่าสุด: รอดำเนินการ
+                สถานะเริ่มต้น: ฉบับร่าง
               </span>
             </div>
             <p class="mt-[3px] text-[11px] leading-[16px] text-[#505F76]">
@@ -266,39 +269,45 @@ function submit() {
               </p>
             </div>
 
-            <!-- ปีแผน -->
+            <!-- ช่วงปีแผน -->
             <div>
-              <label for="project-year" class="block text-[13px] font-medium text-[#181C1B]">
+              <label for="project-plan-period" class="block text-[13px] font-medium text-[#181C1B]">
                 ช่วงปีแผน (พ.ศ.) <span class="text-[#B91C1C]">*</span>
               </label>
-              <div class="mt-1 flex items-center gap-2">
-                <input
-                  id="project-year"
-                  v-model.number="form.planYear"
-                  @input="onPlanPeriodChange"
-                  type="number"
-                  min="2400"
-                  max="2700"
-                  placeholder="เริ่ม"
-                  class="h-11 w-full rounded-[8px] border bg-white px-3 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
-                  :class="submitted && errors.planYear ? 'border-[#B91C1C]' : 'border-[#BFC9C3]'"
-                />
-                <span class="text-[12px] text-[#505F76]">ถึง</span>
-                <input
-                  v-model.number="form.planEndYear"
-                  type="number"
-                  min="2400"
-                  max="2700"
-                  placeholder="สิ้นสุด"
-                  class="h-11 w-full rounded-[8px] border bg-white px-3 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
-                  :class="submitted && errors.planYear ? 'border-[#B91C1C]' : 'border-[#BFC9C3]'"
+              <div class="relative mt-1">
+                <select
+                  id="project-plan-period"
+                  v-model="form.planPeriodId"
+                  :disabled="!hasPlanPeriod"
+                  class="h-11 w-full appearance-none rounded-[8px] border bg-white pl-3 pr-8 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
+                  :class="submitted && errors.planPeriodId ? 'border-[#B91C1C]' : 'border-[#BFC9C3]'"
+                  @change="errors.planPeriodId = ''"
+                >
+                  <option value="">{{ hasPlanPeriod ? 'เลือกช่วงปีแผน' : 'ยังไม่มีช่วงปีแผน' }}</option>
+                  <option v-for="period in planPeriods" :key="period.id" :value="String(period.id)">
+                    {{ period.label }}
+                  </option>
+                </select>
+                <AdminIcon
+                  name="chevron-down"
+                  class="pointer-events-none absolute right-3 top-[13px] h-4 w-4 text-[#505F76]"
                 />
               </div>
-              <p class="mt-[4px] text-[10px] leading-[15px] text-[#707974]">
-                ค่าเริ่มต้นคือปีปัจจุบัน
+              <p v-if="submitted && errors.planPeriodId" class="mt-1 text-[11px] text-[#B91C1C]">
+                {{ errors.planPeriodId }}
               </p>
-              <p v-if="submitted && errors.planYear" class="mt-1 text-[11px] text-[#B91C1C]">
-                {{ errors.planYear }}
+              <p v-else-if="!hasPlanPeriod" class="mt-[5px] text-[10px] leading-[15px] text-[#B91C1C]">
+                ยังไม่มีช่วงปีแผนในระบบ —
+                <RouterLink
+                  to="/admin/master-data/plan-periods?create=1"
+                  class="font-medium underline"
+                  @click="emit('close')"
+                >
+                  ไปเพิ่มช่วงปีแผน
+                </RouterLink>
+              </p>
+              <p v-else class="mt-[4px] text-[10px] leading-[15px] text-[#707974]">
+                ช่วงปีแผนมาจากข้อมูลพื้นฐาน ใช้กำหนดปีงบประมาณที่เลือกได้
               </p>
             </div>
 
@@ -330,7 +339,7 @@ function submit() {
             <button
               type="submit"
               class="h-9 rounded-[8px] bg-[#1D5C48] px-4 text-[12px] font-medium text-white transition hover:bg-[#174C3B] disabled:cursor-not-allowed disabled:opacity-60"
-              :disabled="submitting || !villages.length || !infraTypes.length"
+              :disabled="submitting || !villages.length || !infraTypes.length || !hasPlanPeriod"
             >
               {{ submitting ? 'กำลังสร้าง…' : 'สร้างโครงการ' }}
             </button>

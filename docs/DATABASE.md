@@ -37,8 +37,8 @@
 | กลุ่ม | ตัวอย่างตาราง | ใครใช้ |
 |---|---|---|
 | **ข้อมูลโครงการ** | `project`, `project_location_budget`, `project_plan`, `project_budget_year`, `project_agency`, `project_attachment`, `project_note` | ทั้งฝั่งเจ้าหน้าที่และฝั่งประชาชน |
-| **ข้อมูลพื้นฐาน / ตัวเลือก** | `village`, `infra_type`, `agency`, `funding_source`, `strategy`, `doc_type` | ใช้เติม dropdown ในฟอร์ม และหน้าจัดการข้อมูลพื้นฐาน |
-| **ผู้ใช้และระบบ** | `role`, `user_account`, `audit_log`, `project_code_counter`, `plan_period` | ใช้ตรวจสิทธิ์, เก็บ log ระดับฐานข้อมูล, และบางส่วนยังไม่ถูกใช้งาน |
+| **ข้อมูลพื้นฐาน / ตัวเลือก** | `village`, `infra_type`, `agency`, `funding_source`, `strategy`, `doc_type`, `plan_period` | ใช้เติม dropdown ในฟอร์ม และหน้าจัดการข้อมูลพื้นฐาน |
+| **ผู้ใช้และระบบ** | `role`, `user_account`, `audit_log`, `project_code_counter` | ใช้ตรวจสิทธิ์, เก็บ log ระดับฐานข้อมูล, และบางส่วนยังไม่ถูกใช้งาน |
 
 **หลักการสำคัญ**
 
@@ -137,10 +137,16 @@ erDiagram
 
 | ค่าใน DB | ความหมาย | สีที่ใช้ในเว็บ |
 |---|---|---|
+| `DRAFT` | ฉบับร่าง (ยังไม่เผยแพร่/ไม่นับสถิติ) | เทา |
 | `PENDING_APPROVAL` | รอดำเนินการ | เหลือง/ส้ม |
 | `IN_PROGRESS` | กำลังดำเนินการ | ฟ้า/น้ำเงิน |
 | `COMPLETED` | เสร็จสิ้น | เขียว |
 | `CANCELLED` | ยกเลิก | แดง |
+
+- โครงการใหม่เริ่มที่ `DRAFT` และแอดมินกด "ยืนยันโครงการ" เพื่อเปลี่ยนเป็น `PENDING_APPROVAL`
+- ลบโครงการ (soft delete) ได้เฉพาะสถานะ `DRAFT`
+- ฝั่งประชาชนและแดชบอร์ด/สถิติกรอง `DRAFT` ออก
+- check constraint ของ `project.progress_status` ต้องมีค่า `DRAFT` (เพิ่มด้วย SQL ใน Supabase SQL Editor)
 
 ### 3.5 สภาพสิ่งก่อสร้าง (`project.structure_status`)
 
@@ -198,7 +204,7 @@ erDiagram
 | `village_id` | `bigint` | NOT NULL, FK → `village` | หมู่บ้านที่ตั้งโครงการ |
 | `objective` | `text` | NOT NULL, ต้องไม่ว่าง | วัตถุประสงค์ |
 | `structure_status` | `text` | NOT NULL, default `ใช้งานได้ปกติ` | สภาพสิ่งก่อสร้าง |
-| `progress_status` | `text` | NOT NULL, default `PENDING_APPROVAL` | สถานะโครงการ |
+| `progress_status` | `text` | NOT NULL, default `PENDING_APPROVAL` (แอปส่ง `DRAFT` เองเมื่อสร้างโครงการ) | สถานะโครงการ |
 | `plan_year` | `integer` | NOT NULL, default ปีปัจจุบัน+543 | ปีเริ่มต้นของแผน |
 | `plan_end_year` | `integer` | NULL ได้, ต้อง ≥ `plan_year` | ปีสิ้นสุดของแผน |
 | `strategy_id` | `smallint` | NULL ได้, FK → `strategy` | ยุทธศาสตร์เทศบาล |
@@ -461,26 +467,28 @@ auth.users (Supabase) 1 ─── 1 user_account ─── N role
 
 ---
 
-## 7. ตารางเสริม / ตารางที่ยังไม่ใช้งาน
+## 7. ตารางเสริม / ตารางที่ใช้งานบางส่วน
 
-### 7.1 `plan_period` — ช่วงแผนงาน (legacy)
+### 7.1 `plan_period` — ช่วงปีแผน
 
 | คอลัมน์ | ชนิด | ความหมาย |
 |---|---|---|
-| `plan_period_id` | `smallint` PK | รหัสช่วงแผน |
+| `plan_period_id` | `smallint` PK | รหัสช่วงแผน (แอปสร้างจาก max+1) |
 | `plan_start_year` | `integer` | ปีเริ่ม (2400–2700) |
 | `plan_end_year` | `integer` | ปีสิ้นสุด (≥ ปีเริ่ม) |
-| `is_active` | `boolean` | แผนปัจจุบัน |
+| `is_active` | `boolean` | ไม่ได้ใช้ตัดสินแผนปัจจุบันแล้ว (เก็บไว้ตาม schema เดิม) |
 | `created_at` | `timestamptz` | เวลาสร้าง |
 
 **Index พิเศษ**
 
-- `plan_period_one_active` — มีแถวที่ `is_active = true` ได้เพียงแถวเดียว
+- `plan_period_one_active` — มีแถวที่ `is_active = true` ได้เพียงแถวเดียว (แถวใหม่ตั้ง `false` เสมอ)
 - `plan_period_year_unique (plan_start_year, plan_end_year)`
 
-**สถานะการใช้งาน:** ❗ **โค้ดปัจจุบันไม่อ่าน/เขียนตารางนี้แล้ว**
-ช่วงปีแผนถูกคำนวณจาก `project.plan_year` / `project.plan_end_year` โดยตรง
-(ดู `services/planPeriods.js`) — ตารางนี้เหลือไว้เป็นประวัติ/ของเดิม
+**สถานะการใช้งาน:** ✅ **ใช้งานจริง**
+- หน้าข้อมูลพื้นฐาน `/admin/master-data/plan-periods` เพิ่ม/แก้/ลบช่วงปี
+- ฟอร์มสร้าง/แก้ไขโครงการและตัวกรองอ่านช่วงปีจากตารางนี้
+- ลบไม่ได้ถ้ามีโครงการ (`project.plan_year` อยู่ในช่วง) อ้างอิงอยู่
+- โครงการที่บันทึกไว้ก่อนตั้งค่าช่วงปีจะแสดงตัวเลือก "(ค่าเดิม)" ในฟอร์มเพื่อไม่ให้ข้อมูลหาย
 
 ---
 
@@ -699,7 +707,7 @@ backup มี policy ชุดหนึ่งที่ให้อ่านไ�
 | `doc_type` | dropdown ตอนอัปโหลดไฟล์ |
 | `role`, `user_account` | Login / ตรวจสิทธิ์ |
 | `audit_log` | ไม่แสดงบนเว็บ (ดูผ่าน Supabase Dashboard) |
-| `plan_period` | ไม่ได้ใช้แล้ว (legacy) |
+| `plan_period` | ใช้กำหนดตัวเลือก "ช่วงปีแผน" ในฟอร์ม/ตัวกรอง (หน้าข้อมูลพื้นฐาน) |
 | `project_code_counter` | ยังไม่ถูกเรียกใช้จริง |
 
 ---
@@ -779,7 +787,7 @@ order by updated_at desc;
 |---|---|---|---|
 | 1 | Policy `USING (true)` ซ้อน | หลายตารางมี policy อ่านทั้งหมด ทำให้ตัวกรอง `is_deleted`/`is_active` ไม่มีผลกับ API ตรง | ข้อมูลที่ลบ/ปิดใช้งานอาจรั่วผ่าน API |
 | 2 | Storage อ่านสาธารณะ | `"public read project docs"` เปิดให้ anon อ่านทุกไฟล์ใน bucket | ไฟล์ของโครงการที่ลบยังเข้าถึงได้ |
-| 3 | `plan_period` ไม่ถูกใช้ | โค้ดคำนวณช่วงปีจาก `project.plan_year` แล้ว | ตารางขัดแย้ง/สับสนกับข้อมูลจริง |
+| 3 | `plan_period` ใช้งานแล้ว | ใช้กำหนด dropdown/ตัวกรองช่วงปีแผน และบล็อกการลบถ้ามีโครงการใช้ | ต้องตั้งค่าช่วงปีแผนก่อนสร้างโครงการ |
 | 4 | `project_code_counter` ค้าง | มีฟังก์ชันแต่ไม่ถูกเรียก และไม่มีคอลัมน์เก็บรหัส | ฟีเจอร์รหัสโครงการยังไม่สมบูรณ์ |
 | 5 | แหล่งเงินรายการเดียว | `project_location_budget` เก็บ `funding_source_id` เดียว | UI เลือกหลายรายการแต่บันทึกไม่ครบ |
 | 6 | Audit เฉพาะบางเหตุการณ์ | UPDATE ปกติไม่ถูก log | ไม่เห็นประวัติการแก้ไขทั่วไป |

@@ -467,7 +467,7 @@ async function nextProjectCode(planYear) {
   return `INF-${String(planYear).slice(-2)}${String(nextNo).padStart(3, '0')}`
 }
 
-// ชื่อ ประเภท วัตถุประสงค์ และปีแผนบังคับ; เริ่มที่สถานะรอดำเนินการ
+// ชื่อ ประเภท วัตถุประสงค์ และปีแผนบังคับ; เริ่มที่สถานะฉบับร่าง (ยังไม่เผยแพร่)
 export async function createProject(payload) {
   const insert = async () => {
     const { data, error } = await supabase
@@ -478,6 +478,7 @@ export async function createProject(payload) {
         village_id: payload.villageId,
         objective: payload.objective.trim(),
         structure_status: payload.structureStatus || 'ใช้งานได้ปกติ',
+        progress_status: PROJECT_STATUS.DRAFT,
         plan_year: payload.planYear,
         plan_end_year: payload.planEndYear ?? payload.planYear,
         strategy_id: payload.strategyId === '' || payload.strategyId === null ? null : Number(payload.strategyId),
@@ -500,6 +501,21 @@ function todayIso() {
   const now = new Date()
   const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000)
   return local.toISOString().slice(0, 10)
+}
+
+// ฉบับร่าง → รอดำเนินการ (เฉพาะฉบับร่างเท่านั้น)
+export async function confirmDraftProject(projectId) {
+  const { data, error } = await supabase
+    .from('project')
+    .update({ progress_status: PROJECT_STATUS.PENDING_APPROVAL })
+    .eq('project_id', projectId)
+    .eq('progress_status', PROJECT_STATUS.DRAFT)
+    .select('project_id')
+
+  if (error) throw error
+  if (!data?.length) {
+    throw new Error('ยืนยันได้เฉพาะโครงการสถานะฉบับร่างเท่านั้น')
+  }
 }
 
 // รอดำเนินการ → กำลังดำเนินการ (ไม่ใช้เปอร์เซ็นต์ความคืบหน้าแล้ว)
@@ -544,14 +560,19 @@ export async function cancelProject(projectId, reason) {
   if (error) throw error
 }
 
-// soft delete เฉพาะโครงการที่ยังรอดำเนินการ
+// soft delete เฉพาะโครงการที่ยังเป็นฉบับร่าง
 export async function softDeleteProject(projectId) {
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('project')
     .update({ is_deleted: true })
     .eq('project_id', projectId)
+    .eq('progress_status', PROJECT_STATUS.DRAFT)
+    .select('project_id')
 
   if (error) throw error
+  if (!data?.length) {
+    throw new Error('ลบได้เฉพาะโครงการสถานะฉบับร่างเท่านั้น')
+  }
 }
 
 // เงื่อนไขก่อนเปลี่ยนเป็น "กำลังดำเนินการ"

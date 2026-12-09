@@ -12,6 +12,8 @@ const props = defineProps({
   planPeriods: { type: Array, default: () => [] },
   // ปีที่ต้องแสดงใน dropdown (ถูกคำนวณจากช่วงปีแผนที่เลือกในหน้าแดชบอร์ด)
   fiscalYears: { type: Array, default: () => [] },
+  // หน้าจัดการโครงการต้องเห็น/กรองฉบับร่างได้ ส่วนแดชบอร์ดไม่นับฉบับร่าง
+  includeDraft: { type: Boolean, default: false },
 })
 
 // ตัวกรองเป็นของหน้าแดชบอร์ด/จัดการโครงการ จึงเก็บ state ไว้ใน View
@@ -22,14 +24,31 @@ const planPeriodId = defineModel('planPeriodId', { default: ALL_PLANS })
 const fiscalYear = defineModel('fiscalYear', { default: FISCAL_YEAR_FILTER.ALL })
 
 // เรียงตามลำดับสถานะจริง ไม่รวมตัวเลือก "ทั้งหมด"
-const statusChips = computed(() => [
-  { value: '', label: 'ทั้งหมด', count: null },
-  ...Object.values(PROJECT_STATUS).map((value) => ({
-    value,
-    label: STATUS_SHORT_LABEL[value],
-    count: props.counts[value] ?? 0,
-  })),
-])
+const statusChips = computed(() => {
+  const values = props.includeDraft
+    ? [
+        PROJECT_STATUS.DRAFT,
+        PROJECT_STATUS.PENDING_APPROVAL,
+        PROJECT_STATUS.IN_PROGRESS,
+        PROJECT_STATUS.COMPLETED,
+        PROJECT_STATUS.CANCELLED,
+      ]
+    : [
+        PROJECT_STATUS.PENDING_APPROVAL,
+        PROJECT_STATUS.IN_PROGRESS,
+        PROJECT_STATUS.COMPLETED,
+        PROJECT_STATUS.CANCELLED,
+      ]
+
+  return [
+    { value: '', label: 'ทั้งหมด', count: null },
+    ...values.map((value) => ({
+      value,
+      label: STATUS_SHORT_LABEL[value],
+      count: props.counts[value] ?? 0,
+    })),
+  ]
+})
 </script>
 
 <template>

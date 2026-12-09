@@ -11,6 +11,8 @@ export const STRUCTURE_STATUS_OPTIONS = Object.freeze([
 
 // ข้อความประกอบใต้ชื่อโครงการ แสดงตามสถานะ (ค่าคงที่ ไม่ผูกกับ project_note)
 export const PROJECT_STATUS_GUIDE = Object.freeze({
+  [PROJECT_STATUS.DRAFT]:
+    'ฉบับร่าง: ยังไม่เผยแพร่ต่อประชาชน กด "ยืนยันโครงการ" เมื่อข้อมูลพร้อม',
   [PROJECT_STATUS.PENDING_APPROVAL]:
     'โครงการผ่านการประชาคมหมู่บ้านแล้ว รอคำสั่งอนุมัติเริ่มดำเนินการ',
   [PROJECT_STATUS.IN_PROGRESS]: 'อยู่ระหว่างดำเนินการตามแผนงานที่ได้รับอนุมัติ',
@@ -21,6 +23,7 @@ export const PROJECT_STATUS_GUIDE = Object.freeze({
 
 // ลำดับการ์ดบนหน้าจัดการโครงการ (ตรงกับลำดับในดีไซน์)
 export const STATUS_SORT_ORDER = Object.freeze({
+  [PROJECT_STATUS.DRAFT]: -1,
   [PROJECT_STATUS.PENDING_APPROVAL]: 0,
   [PROJECT_STATUS.IN_PROGRESS]: 1,
   [PROJECT_STATUS.COMPLETED]: 2,

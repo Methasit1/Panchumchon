@@ -9,6 +9,7 @@ import { parseGpsInput, parseMapInput } from '@/shared/utils/gps'
 import { reverseGeocode } from '@/services/geocoding'
 import {
   addProjectNote,
+  confirmDraftProject,
   createProject,
   deleteProjectAttachment,
   fetchProject,
@@ -21,6 +22,10 @@ import {
   upsertProjectLocationBudget,
   upsertProjectPlan,
 } from '@/services/projects'
+import {
+  LEGACY_PLAN_ID,
+  fetchPlanPeriods,
+} from '@/services/planPeriods'
 import {
   fetchAgencyOptions,
   fetchDocTypeOptions,
@@ -64,6 +69,8 @@ const toastType = ref('success')
 const previewModal = ref(null)
 const confirmStart = ref(false)
 const starting = ref(false)
+const confirmDraft = ref(false)
+const confirmingDraft = ref(false)
 let toastTimer = null
 let saveTimer = null
 
@@ -75,6 +82,35 @@ const agencies = ref([])
 const strategies = ref([])
 const fundingSources = ref([])
 const docTypes = ref([])
+
+// ช่วงปีแผนมาจากข้อมูลพื้นฐาน (plan_period) — ใช้ dropdown เดียวแทนการกรอก 2 ช่อง
+const planPeriods = ref([])
+const selectedPlanPeriodId = ref('')
+const legacyPlan = ref(null)
+
+const hasPlanPeriods = computed(() => planPeriods.value.length > 0)
+
+const activePlanPeriod = computed(() => {
+  if (selectedPlanPeriodId.value === LEGACY_PLAN_ID) return legacyPlan.value
+  return (
+    planPeriods.value.find((period) => String(period.id) === String(selectedPlanPeriodId.value)) ??
+    null
+  )
+})
+
+const planPeriodOptions = computed(() => {
+  const list = [...planPeriods.value]
+  const legacy = legacyPlan.value
+  if (
+    legacy &&
+    !list.some(
+      (period) => period.startYear === legacy.startYear && period.endYear === legacy.endYear,
+    )
+  ) {
+    list.push(legacy)
+  }
+  return list
+})
 
 const tabItems = [
   { key: 'core', label: '1. ข้อมูลโครงการ' },
@@ -157,6 +193,9 @@ const isLocked = computed(
     (project.value?.status === PROJECT_STATUS.COMPLETED || project.value?.status === PROJECT_STATUS.CANCELLED),
 )
 const isCompleted = computed(() => !isCreateMode.value && project.value?.status === PROJECT_STATUS.COMPLETED)
+const isDraft = computed(
+  () => !isCreateMode.value && project.value?.status === PROJECT_STATUS.DRAFT,
+)
 const isReadOnly = computed(() => isViewMode.value || isLocked.value)
 
 const pageTitle = computed(() => {
@@ -179,6 +218,7 @@ const coreFieldErrors = reactive({
   infraTypeId: '',
   objective: '',
   strategyId: '',
+  planPeriodId: '',
   planYear: '',
   planEndYear: '',
 })
@@ -215,7 +255,8 @@ function coreFieldMessages() {
     infraTypeId: coreForm.infraTypeId ? '' : 'กรุณาเลือกประเภทโครงสร้างพื้นฐาน',
     objective: coreForm.objective.trim() ? '' : 'กรุณากรอกวัตถุประสงค์',
     strategyId: coreForm.strategyId ? '' : 'กรุณาเลือกยุทธศาสตร์',
-    planYear: start ? '' : 'กรุณาระบุปีเริ่มต้นของแผน',
+    planPeriodId: selectedPlanPeriodId.value ? '' : 'กรุณาเลือกช่วงปีแผน',
+    planYear: start ? '' : 'กรุณาเลือกช่วงปีแผน',
     planEndYear: !end
       ? 'กรุณาระบุปีสิ้นสุดของแผน'
       : start && end < start
@@ -316,9 +357,34 @@ function validateFormBeforeSave() {
   return true
 }
 
+// ยืนยันฉบับร่าง: บังคับเฉพาะข้อมูลหลัก แต่ยังกันค่าที่ผิดรูปแบบ (งบติดลบ/GPS/วันที่สลับ)
+function validateDraftValues() {
+  const messages = locationFieldMessages()
+  locationFieldErrors.budgetAmount =
+    messages.budgetAmount === 'งบประมาณรวมต้องไม่ติดลบ' ? messages.budgetAmount : ''
+  locationFieldErrors.budgetYearAmounts = messages.budgetYearAmounts
+  locationFieldErrors.gps = messages.gps
+
+  if (
+    locationFieldErrors.budgetAmount ||
+    locationFieldErrors.budgetYearAmounts ||
+    locationFieldErrors.gps
+  ) {
+    activeTab.value = 'location'
+    return false
+  }
+
+  if (!validateOptionalPlanFields()) {
+    activeTab.value = 'plan'
+    return false
+  }
+
+  return true
+}
+
 async function loadLookups() {
   try {
-    const [villageList, infraTypeList, agencyList, strategyList, fundingList, docTypeList] =
+    const [villageList, infraTypeList, agencyList, strategyList, fundingList, docTypeList, periods] =
       await Promise.all([
         fetchVillageOptions(),
         fetchInfraTypeOptions(),
@@ -326,6 +392,7 @@ async function loadLookups() {
         fetchStrategyOptions(),
         fetchFundingSourceOptions(),
         fetchDocTypeOptions(),
+        fetchPlanPeriods().catch(() => []),
       ])
     villages.value = villageList
     infraTypes.value = infraTypeList
@@ -333,6 +400,7 @@ async function loadLookups() {
     strategies.value = strategyList
     fundingSources.value = fundingList
     docTypes.value = docTypeList
+    planPeriods.value = periods
   } catch (err) {
     console.error('loadLookups error:', err)
     error.value = err.message
@@ -372,6 +440,28 @@ async function loadProject() {
     coreForm.planYear = data.planYear ?? currentBuddhistYear()
     coreForm.planEndYear = data.planEndYear ?? (data.planYear ? data.planYear + 4 : currentBuddhistYear())
     coreForm.strategyId = data.strategyId ? String(data.strategyId) : ''
+
+    // จับคู่ปีที่บันทึกไว้กับช่วงปีแผนในข้อมูลพื้นฐาน
+    const matchedPeriod = planPeriods.value.find(
+      (period) =>
+        period.startYear === Number(coreForm.planYear) &&
+        period.endYear === Number(coreForm.planEndYear),
+    )
+    if (matchedPeriod) {
+      selectedPlanPeriodId.value = String(matchedPeriod.id)
+      legacyPlan.value = null
+    } else if (coreForm.planYear) {
+      legacyPlan.value = {
+        id: LEGACY_PLAN_ID,
+        startYear: Number(coreForm.planYear),
+        endYear: Number(coreForm.planEndYear),
+        label: `${coreForm.planYear}–${coreForm.planEndYear} (ค่าเดิม)`,
+      }
+      selectedPlanPeriodId.value = LEGACY_PLAN_ID
+    } else {
+      selectedPlanPeriodId.value = ''
+      legacyPlan.value = null
+    }
 
     locationForm.latitude = data.location?.latitude ?? ''
     locationForm.longitude = data.location?.longitude ?? ''
@@ -430,7 +520,7 @@ onMounted(async () => {
     project.value = {
       name: '',
       code: '',
-      status: PROJECT_STATUS.PENDING_APPROVAL,
+      status: PROJECT_STATUS.DRAFT,
       villageName: '',
       mooNo: '',
       typeName: '',
@@ -438,6 +528,7 @@ onMounted(async () => {
       attachments: [],
       notes: [],
     }
+    applyDefaultPlanPeriod()
     loading.value = false
   } else {
     await loadProject()
@@ -479,15 +570,60 @@ function showSaveMessage(message, isError = false) {
   } catch (e) {}
 }
 
-function onPlanYearInput(event) {
+// เลือกช่วงปีแผนเริ่มต้น: ช่วงที่มีปีปัจจุบันอยู่ ถ้าไม่มีให้ใช้ช่วงล่าสุด
+function applyDefaultPlanPeriod() {
+  if (!planPeriods.value.length) return
+
+  const year = currentBuddhistYear()
+  const current = planPeriods.value.find(
+    (period) => year >= period.startYear && year <= period.endYear,
+  )
+  const period = current ?? planPeriods.value[0]
+
+  selectedPlanPeriodId.value = String(period.id)
+  coreForm.planYear = period.startYear
+  coreForm.planEndYear = period.endYear
+}
+
+function clearPlanErrors() {
+  clearCoreError('planPeriodId')
   clearCoreError('planYear')
   clearCoreError('planEndYear')
+}
 
-  const year = Number(event.target.value)
-  if (!Number.isInteger(year) || year < 2400 || year > 2700) return
+// เปลี่ยนช่วงปีแผน → ตัดปีงบประมาณที่อยู่นอกช่วงออกและลบจำนวนเงินของปีนั้น
+function onPlanPeriodChange() {
+  clearPlanErrors()
 
-  // กรอกปีเริ่มต้นแล้วคำนวณปีสิ้นสุดให้ทันที (ช่วงแผนละ 5 ปี)
-  coreForm.planEndYear = Math.min(year + 4, 2700)
+  const period = activePlanPeriod.value
+  if (!period) return
+
+  coreForm.planYear = period.startYear
+  coreForm.planEndYear = period.endYear
+
+  // ตัวเลือก "(ค่าเดิม)" ต้องคงปีเดิมไว้ ไม่ตัดข้อมูลของผู้ใช้
+  if (selectedPlanPeriodId.value === LEGACY_PLAN_ID) return
+
+  const startYear = period.startYear
+  const endYear = period.endYear
+  const removed = locationForm.budgetYears.filter(
+    (year) => Number(year) < startYear || Number(year) > endYear,
+  )
+
+  if (!removed.length) return
+
+  locationForm.budgetYears = locationForm.budgetYears.filter(
+    (year) => Number(year) >= startYear && Number(year) <= endYear,
+  )
+  for (const year of removed) delete locationForm.budgetYearAmounts[year]
+
+  if (Number(locationForm.fiscalYear) && removed.includes(Number(locationForm.fiscalYear))) {
+    locationForm.fiscalYear = ''
+  }
+
+  showSaveMessage(
+    `ตัดปีงบประมาณ ${removed.join(', ')} ที่อยู่นอกช่วงปีแผน ${startYear}–${endYear} ออกแล้ว`,
+  )
 }
 
 // วางลิงก์ Google Maps หรือพิกัด แล้วเติมทั้งพิกัด GPS และที่ตั้งโครงการ
@@ -578,9 +714,18 @@ function goPrev() {
 }
 
 // บันทึกทุกแท็บในครั้งเดียว — บังคับเฉพาะแท็บ 1
-async function persistAll() {
+async function persistAll({ requireAll = true } = {}) {
   if (isReadOnly.value) return false
-  if (!validateFormBeforeSave()) return false
+  if (requireAll) {
+    if (!validateFormBeforeSave()) return false
+  } else {
+    // ใช้ตอนยืนยันฉบับร่าง: ตรวจเฉพาะข้อมูลหลัก + ค่าที่ผิดรูปแบบ
+    if (!validateCoreFields()) {
+      activeTab.value = 'core'
+      return false
+    }
+    if (!validateDraftValues()) return false
+  }
 
   syncGpsFromInput()
   saving.value = true
@@ -732,6 +877,34 @@ async function confirmStartRun() {
     showSaveMessage(err.message, true)
   } finally {
     starting.value = false
+  }
+}
+
+// ฉบับร่าง → รอดำเนินการ (บันทึกข้อมูลล่าสุดก่อนยืนยัน)
+function requestConfirmDraft() {
+  if (!validateCoreFields()) {
+    activeTab.value = 'core'
+    return
+  }
+  confirmDraft.value = true
+}
+
+async function confirmDraftRun() {
+  confirmingDraft.value = true
+  try {
+    const ok = await persistAll({ requireAll: false })
+    if (!ok) {
+      confirmDraft.value = false
+      return
+    }
+    await confirmDraftProject(projectId.value)
+    confirmDraft.value = false
+    router.push({ path: '/admin/projects', query: { confirmed: '1' } })
+  } catch (err) {
+    confirmDraft.value = false
+    showSaveMessage(err.message, true)
+  } finally {
+    confirmingDraft.value = false
   }
 }
 
@@ -931,6 +1104,25 @@ function goBack() {
       <span class="text-[#505F76]">ตรวจสอบข้อมูลให้ครบก่อนยืนยันเปลี่ยนสถานะ</span>
     </div>
 
+    <!-- แถบแจ้งเตือนฉบับร่าง -->
+    <div
+      v-if="isDraft && project && !isReadOnly"
+      class="mt-3 flex flex-wrap items-center gap-3 rounded-[8px] border border-[#BFC9C3] bg-[#F8FAFC] px-4 py-2 text-[12px] text-[#505F76]"
+    >
+      <StatusBadge :status="PROJECT_STATUS.DRAFT" />
+      <span class="mr-auto">
+        ฉบับร่าง — ยังไม่เผยแพร่ต่อประชาชน ตรวจสอบข้อมูลให้ครบแล้วกด "ยืนยันโครงการ"
+      </span>
+      <button
+        type="button"
+        class="h-8 rounded-[7px] bg-[#1D5C48] px-3 text-[12px] font-medium text-white transition hover:bg-[#174C3B] disabled:cursor-not-allowed disabled:opacity-60"
+        :disabled="saving"
+        @click="requestConfirmDraft"
+      >
+        ยืนยันโครงการ
+      </button>
+    </div>
+
     <p
       v-if="saveMessage"
       role="status"
@@ -1111,37 +1303,42 @@ function goBack() {
               <label class="block text-[13px] font-medium text-[#181C1B]">
                 ช่วงปีแผน (พ.ศ.) <span class="text-[#B91C1C]">*</span>
               </label>
-              <div class="mt-1 flex items-start gap-2">
-                <div class="min-w-0 flex-1">
-                  <input
-                    v-model.number="coreForm.planYear"
-                    type="number"
-                    min="2400"
-                    max="2700"
-                    :disabled="isReadOnly"
-                    class="h-11 w-full rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
-                    @input="onPlanYearInput"
-                  />
-                  <p v-if="coreFieldErrors.planYear" class="mt-1 text-[11px] text-red-700">
-                    {{ coreFieldErrors.planYear }}
-                  </p>
-                </div>
-                <span class="pt-[13px] text-[12px] text-[#505F76]">ถึง</span>
-                <div class="min-w-0 flex-1">
-                  <input
-                    v-model.number="coreForm.planEndYear"
-                    type="number"
-                    min="2400"
-                    max="2700"
-                    :disabled="isReadOnly"
-                    class="h-11 w-full rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
-                    @input="clearCoreError('planEndYear')"
-                  />
-                  <p v-if="coreFieldErrors.planEndYear" class="mt-1 text-[11px] text-red-700">
-                    {{ coreFieldErrors.planEndYear }}
-                  </p>
-                </div>
+              <div class="relative mt-1">
+                <select
+                  v-model="selectedPlanPeriodId"
+                  :disabled="isReadOnly"
+                  class="h-11 w-full appearance-none rounded-[8px] border border-[#BFC9C3] bg-white pl-3 pr-8 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
+                  @change="onPlanPeriodChange"
+                >
+                  <option value="">{{ hasPlanPeriods ? 'เลือกช่วงปีแผน' : 'ยังไม่มีช่วงปีแผน' }}</option>
+                  <option
+                    v-for="period in planPeriodOptions"
+                    :key="period.id"
+                    :value="String(period.id)"
+                  >
+                    {{ period.label }}
+                  </option>
+                </select>
+                <AdminIcon
+                  name="chevron-down"
+                  class="pointer-events-none absolute right-3 top-[13px] h-4 w-4 text-[#505F76]"
+                />
               </div>
+              <p
+                v-if="!hasPlanPeriods && !legacyPlan"
+                class="mt-1 text-[11px] leading-[17px] text-[#B91C1C]"
+              >
+                ยังไม่มีช่วงปีแผนในระบบ —
+                <RouterLink to="/admin/master-data/plan-periods?create=1" class="font-medium underline">
+                  ไปเพิ่มช่วงปีแผน
+                </RouterLink>
+              </p>
+              <p v-else class="mt-1 text-[10px] leading-[15px] text-[#707974]">
+                ปีงบประมาณในแท็บ 2 จะถูกจำกัดตามช่วงปีแผนที่เลือก
+              </p>
+              <p v-if="coreFieldErrors.planPeriodId" class="mt-1 text-[11px] text-red-700">
+                {{ coreFieldErrors.planPeriodId }}
+              </p>
             </div>
 
             <div class="sm:col-span-2">
@@ -1908,6 +2105,15 @@ function goBack() {
               บันทึกข้อมูล
             </button>
             <button
+              v-if="isDraft && !isReadOnly"
+              type="button"
+              class="h-9 rounded-[8px] border border-[#1D5C48] bg-[#EAF2EE] px-4 text-[12px] font-medium text-[#1D5C48] transition hover:bg-[#DCEBE4] disabled:cursor-not-allowed disabled:opacity-60"
+              :disabled="saving"
+              @click="requestConfirmDraft"
+            >
+              ยืนยันโครงการ
+            </button>
+            <button
               type="button"
               class="h-9 rounded-[8px] bg-[#1D5C48] px-5 text-[12px] font-medium text-white transition hover:bg-[#174C3B] disabled:cursor-not-allowed disabled:opacity-60"
               :disabled="saving || isReadOnly"
@@ -1931,6 +2137,17 @@ function goBack() {
       :loading="starting"
       @cancel="confirmStart = false"
       @confirm="confirmStartRun"
+    />
+
+    <!-- ยืนยันฉบับร่าง → รอดำเนินการ -->
+    <ConfirmDialog
+      v-if="confirmDraft"
+      title="ยืนยันโครงการ"
+      message="ระบบจะบันทึกข้อมูลและเปลี่ยนสถานะจาก 'ฉบับร่าง' เป็น 'รอดำเนินการ' เพื่อเผยแพร่ให้ประชาชนเห็น ใช่หรือไม่?"
+      confirm-label="ยืนยันโครงการ"
+      :loading="confirmingDraft"
+      @cancel="confirmDraft = false"
+      @confirm="confirmDraftRun"
     />
 
     <!-- Toast notification -->
