@@ -15,6 +15,8 @@ import {
   fetchProject,
   getAttachmentSignedUrl,
   setProjectAgencies,
+  setProjectExternalAgencies,
+  setProjectFundingSources,
   startProject,
   updateProjectCore,
   uploadProjectAttachment,
@@ -37,6 +39,7 @@ import {
 import AdminIcon from '@/Admin/components/icons/AdminIcon.vue'
 import ConfirmDialog from '@/Admin/components/ConfirmDialog.vue'
 import EmptyState from '@/Admin/components/EmptyState.vue'
+import LocationPickerMap from '@/Admin/components/LocationPickerMap.vue'
 import ProjectDocumentView from '@/Admin/components/ProjectDocumentView.vue'
 import StatusBadge from '@/Admin/components/StatusBadge.vue'
 
@@ -142,7 +145,7 @@ const locationForm = reactive({
   fiscalYear: '',
   budgetYears: [],
   budgetYearAmounts: {},
-  fundingSourceId: '',
+  fundingSourceIds: [],
 })
 
 const planForm = reactive({
@@ -150,9 +153,13 @@ const planForm = reactive({
   plannedEnd: '',
   actualStart: '',
   actualEnd: '',
-  agencyIds: [],
   mainAgencyId: '',
+  internalAgencyIds: [],
+  externalAgencies: [],
 })
+
+const externalAgencyInput = ref('')
+const externalAgencyError = ref('')
 
 const noteForm = reactive({ content: '' })
 const noteSaving = ref(false)
@@ -230,7 +237,7 @@ const locationFieldErrors = reactive({
   budgetAmount: '',
   budgetYearAmounts: '',
   budgetYears: '',
-  fundingSourceId: '',
+  fundingSourceIds: '',
   gps: '',
 })
 
@@ -314,7 +321,7 @@ function locationFieldMessages() {
     budgetYears: locationForm.budgetYears.length
       ? ''
       : 'กรุณาเลือกปีที่อนุมัติงบประมาณอย่างน้อย 1 ปี',
-    fundingSourceId: locationForm.fundingSourceId ? '' : 'กรุณาเลือกแหล่งเงิน',
+    fundingSourceIds: locationForm.fundingSourceIds.length ? '' : 'กรุณาเลือกแหล่งเงินอย่างน้อย 1 แหล่ง',
     gps: gpsInputMessage(),
   }
 }
@@ -470,9 +477,7 @@ async function loadProject() {
     locationForm.fiscalYear = data.location?.fiscalYear ?? ''
     locationForm.budgetYears = (data.budgetYears ?? []).slice()
     locationForm.budgetYearAmounts = { ...(data.budgetYearAmounts ?? {}) }
-    locationForm.fundingSourceId = data.location?.fundingSourceId
-      ? String(data.location.fundingSourceId)
-      : ''
+    locationForm.fundingSourceIds = (data.fundingSourceIds ?? []).map(String)
 
     // ซิงก์ช่องวางพิกัดกับค่าที่บันทึกไว้ เพื่อไม่ให้ค่าที่เห็นกับค่าที่บันทึกไม่ตรงกัน
     gpsInput.value =
@@ -487,9 +492,16 @@ async function loadProject() {
     // หน่วยงานหลักเก็บแยกจากรายการรอง — ถ้าไม่มีแถว MAIN ให้คงเป็น "ไม่เลือก"
     const main = (data.agencies ?? []).find((a) => a.role === 'MAIN')
     planForm.mainAgencyId = main ? String(main.id) : ''
-    planForm.agencyIds = (data.agencies ?? [])
-      .filter((a) => a.role !== 'MAIN' && a.type === 'EXTERNAL')
+    // หน่วยงานภายใน (OPTH) ที่ไม่ใช่ MAIN ยังคงเก็บไว้ ไม่ให้หลุดตอนบันทึก
+    planForm.internalAgencyIds = (data.agencies ?? [])
+      .filter((a) => a.role !== 'MAIN' && a.type !== 'EXTERNAL')
       .map((a) => a.id)
+
+    // หน่วยงานภายนอกย้ายมาเก็บเป็นข้อความรายโครงการ — โครงการเก่ายัง fallback จาก project_agency ได้
+    const externalAgencies = (data.externalAgencies ?? []).filter(Boolean)
+    planForm.externalAgencies = externalAgencies.length
+      ? externalAgencies
+      : (data.agencies ?? []).filter((a) => a.type === 'EXTERNAL').map((a) => a.name).filter(Boolean)
 
     // ล้าง error ค้างจากฟอร์มก่อนหน้า
     Object.keys(coreFieldErrors).forEach((key) => {
@@ -694,10 +706,42 @@ function onGpsInput() {
   syncGpsFromInput()
 }
 
-function toggleAgency(id) {
-  const idx = planForm.agencyIds.indexOf(id)
-  if (idx === -1) planForm.agencyIds.push(id)
-  else planForm.agencyIds.splice(idx, 1)
+function toggleFundingSource(id) {
+  const key = String(id)
+  const idx = locationForm.fundingSourceIds.indexOf(key)
+  if (idx === -1) locationForm.fundingSourceIds.push(key)
+  else locationForm.fundingSourceIds.splice(idx, 1)
+  clearLocationError('fundingSourceIds')
+}
+
+function addExternalAgency() {
+  const name = externalAgencyInput.value.trim()
+  if (!name) {
+    externalAgencyError.value = 'กรุณากรอกชื่อหน่วยงานภายนอก'
+    return
+  }
+  const duplicated = planForm.externalAgencies.some(
+    (item) => item.toLowerCase() === name.toLowerCase(),
+  )
+  if (duplicated) {
+    externalAgencyError.value = 'มีชื่อหน่วยงานนี้ในรายการแล้ว'
+    return
+  }
+  planForm.externalAgencies.push(name)
+  externalAgencyInput.value = ''
+  externalAgencyError.value = ''
+}
+
+function removeExternalAgency(index) {
+  planForm.externalAgencies.splice(index, 1)
+}
+
+// คลิก/ลากหมุดบนแผนที่ → อัปเดตพิกัดและช่องพิกัดด้านล่าง
+function onMapPick({ latitude, longitude }) {
+  locationForm.latitude = latitude
+  locationForm.longitude = longitude
+  gpsInput.value = `${latitude}, ${longitude}`
+  clearLocationError('gps')
 }
 
 function goNext() {
@@ -766,8 +810,10 @@ async function persistAll({ requireAll = true } = {}) {
       fiscalYear: locationForm.budgetYears.length
         ? locationForm.budgetYears[0]
         : locationForm.fiscalYear,
-      fundingSourceId: locationForm.fundingSourceId,
     })
+
+    await setProjectFundingSources(id, locationForm.fundingSourceIds)
+    await setProjectExternalAgencies(id, planForm.externalAgencies)
 
     await upsertProjectBudgetYears(
       id,
@@ -784,12 +830,12 @@ async function persistAll({ requireAll = true } = {}) {
       actualEnd: planForm.actualEnd,
     })
 
-    // หน่วยงานหลักเก็บแยกจากรายการรอง — ถ้าไม่ได้เลือก ให้บันทึกเฉพาะรายการรอง
-    const secondaryIds = planForm.agencyIds
+    // หน่วยงานภายใน: MAIN 1 แห่ง + หน่วยงานภายในเดิมที่ไม่ใช่ MAIN (ถ้ามี)
+    const internalIds = planForm.internalAgencyIds
       .map((value) => Number(value))
       .filter((agencyId) => String(agencyId) !== String(planForm.mainAgencyId))
 
-    const agencyRows = secondaryIds.map((agencyId) => ({ id: agencyId, role: 'SECONDARY' }))
+    const agencyRows = internalIds.map((agencyId) => ({ id: agencyId, role: 'SECONDARY' }))
     if (planForm.mainAgencyId) {
       agencyRows.unshift({ id: Number(planForm.mainAgencyId), role: 'MAIN' })
     }
@@ -1379,8 +1425,22 @@ function goBack() {
               พื้นที่และงบประมาณ
             </h2>
             <p class="mt-1 text-[11px] leading-[17px] text-[#505F76]">
-              ระบุพิกัด ที่ตั้ง วงเงิน และแหล่งเงิน
+              ปักหมุดตำแหน่ง ระบุที่ตั้ง วงเงิน แหล่งเงิน และหน่วยงานผู้รับผิดชอบ
             </p>
+          </div>
+
+          <div class="mt-4">
+            <label class="block text-[13px] font-medium text-[#181C1B]">
+              แผนที่ปักหมุดพิกัด GPS
+            </label>
+            <div class="mt-1">
+              <LocationPickerMap
+                :latitude="locationForm.latitude"
+                :longitude="locationForm.longitude"
+                :readonly="isReadOnly"
+                @pick="onMapPick"
+              />
+            </div>
           </div>
 
           <div class="mt-4 grid gap-4 sm:grid-cols-2">
@@ -1507,20 +1567,60 @@ function goBack() {
               <label class="block text-[13px] font-medium text-[#181C1B]">
                 แหล่งเงิน <span class="text-[#B91C1C]">*</span>
               </label>
+              <div
+                v-if="fundingSources.length"
+                class="mt-1 grid gap-2 rounded-[8px] border border-[#BFC9C3] bg-white px-3 py-3 sm:grid-cols-2"
+              >
+                <label
+                  v-for="source in fundingSources"
+                  :key="source.funding_source_id"
+                  class="inline-flex items-center gap-2 text-[12px] text-[#181C1B]"
+                >
+                  <input
+                    type="checkbox"
+                    :value="String(source.funding_source_id)"
+                    :checked="locationForm.fundingSourceIds.includes(String(source.funding_source_id))"
+                    :disabled="isReadOnly"
+                    class="h-4 w-4 rounded border-[#BFC9C3] text-[#1D5C48] focus:ring-[#1D5C48]/20"
+                    @change="toggleFundingSource(source.funding_source_id)"
+                  />
+                  <span>{{ source.source_name }}</span>
+                </label>
+              </div>
+              <p
+                v-else
+                class="mt-1 rounded-[8px] border border-[#E3E8E5] bg-[#F8FAFC] px-3 py-2 text-[12px] text-[#707974]"
+              >
+                ยังไม่มีแหล่งเงินในข้อมูลพื้นฐาน —
+                <RouterLink to="/admin/master-data/funding-sources" class="font-medium text-[#1D5C48] underline">
+                  ไปเพิ่มแหล่งเงิน
+                </RouterLink>
+              </p>
+              <p class="mt-1 text-[10px] leading-[15px] text-[#707974]">
+                เลือกได้หลายแหล่งเงิน (อย่างน้อย 1 แหล่ง) — งบประมาณรวมใช้ร่วมกันทุกแหล่ง
+              </p>
+              <p v-if="locationFieldErrors.fundingSourceIds" class="mt-1 text-[11px] text-red-700">
+                {{ locationFieldErrors.fundingSourceIds }}
+              </p>
+            </div>
+
+            <div class="sm:col-span-2 border-t border-[#E3E8E5] pt-4">
+              <label class="block text-[13px] font-medium text-[#181C1B]">
+                หน่วยงานองค์กรปกครองส่วนท้องถิ่น
+              </label>
               <div class="relative mt-1">
                 <select
-                  v-model="locationForm.fundingSourceId"
+                  v-model="planForm.mainAgencyId"
                   :disabled="isReadOnly"
                   class="h-11 w-full appearance-none rounded-[8px] border border-[#BFC9C3] bg-white pl-3 pr-8 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
-                  @change="clearLocationError('fundingSourceId')"
                 >
-                  <option value="">เลือกแหล่งเงิน</option>
+                  <option value="">เลือกหน่วยงานองค์กรปกครองส่วนท้องถิ่น</option>
                   <option
-                    v-for="source in fundingSources"
-                    :key="source.funding_source_id"
-                    :value="source.funding_source_id"
+                    v-for="agency in agencies.filter((a) => a.agency_type === 'OPTH')"
+                    :key="agency.agency_id"
+                    :value="agency.agency_id"
                   >
-                    {{ source.source_name }}
+                    {{ agency.agency_name }}
                   </option>
                 </select>
                 <AdminIcon
@@ -1528,8 +1628,56 @@ function goBack() {
                   class="pointer-events-none absolute right-3 top-[13px] h-4 w-4 text-[#505F76]"
                 />
               </div>
-              <p v-if="locationFieldErrors.fundingSourceId" class="mt-1 text-[11px] text-red-700">
-                {{ locationFieldErrors.fundingSourceId }}
+            </div>
+
+            <div class="sm:col-span-2">
+              <label class="block text-[13px] font-medium text-[#181C1B]">
+                หน่วยงานภายนอก
+              </label>
+
+              <div v-if="!isReadOnly" class="mt-1 flex flex-wrap gap-2">
+                <input
+                  v-model="externalAgencyInput"
+                  type="text"
+                  maxlength="200"
+                  placeholder="พิมพ์ชื่อหน่วยงานภายนอก เช่น อบจ.พะเยา"
+                  class="h-11 min-w-[220px] flex-1 rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none placeholder:text-[#707974] focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
+                  @keydown.enter.prevent="addExternalAgency"
+                  @input="externalAgencyError = ''"
+                />
+                <button
+                  type="button"
+                  class="h-11 shrink-0 rounded-[8px] border border-[#BFC9C3] bg-white px-4 text-[12px] text-[#181C1B] transition hover:bg-[#F1F4F2]"
+                  @click="addExternalAgency"
+                >
+                  เพิ่มรายการ
+                </button>
+              </div>
+              <p v-if="externalAgencyError" class="mt-1 text-[11px] text-red-700">
+                {{ externalAgencyError }}
+              </p>
+
+              <ul v-if="planForm.externalAgencies.length" class="mt-2 flex flex-wrap gap-2">
+                <li
+                  v-for="(name, index) in planForm.externalAgencies"
+                  :key="name"
+                  class="inline-flex items-center gap-1.5 rounded-full bg-[#EAF2EE] px-3 py-1.5 text-[12px] text-[#1D5C48]"
+                >
+                  <span class="max-w-[280px] truncate">{{ name }}</span>
+                  <button
+                    v-if="!isReadOnly"
+                    type="button"
+                    class="rounded-full px-1 text-[13px] leading-none text-[#1D5C48]/70 transition hover:text-[#B91C1C]"
+                    :aria-label="`ลบหน่วยงาน ${name}`"
+                    @click="removeExternalAgency(index)"
+                  >
+                    ✕
+                  </button>
+                </li>
+              </ul>
+              <p v-else class="mt-2 text-[12px] text-[#707974]">ยังไม่มีหน่วยงานภายนอก</p>
+              <p class="mt-1 text-[10px] leading-[15px] text-[#707974]">
+                พิมพ์ชื่อแล้วกด Enter หรือ "เพิ่มรายการ" — เพิ่มได้หลายรายการ เก็บเฉพาะในโครงการนี้
               </p>
             </div>
           </div>
@@ -1908,55 +2056,6 @@ function goBack() {
                 <p v-if="planFieldErrors.plannedEnd" class="mt-1 text-[11px] text-red-700">
                   {{ planFieldErrors.plannedEnd }}
                 </p>
-              </div>
-            </div>
-
-            <div class="mt-4">
-              <label class="block text-[13px] font-medium text-[#181C1B]">
-                หน่วยงานองค์กรปกครองส่วนท้องถิ่น
-              </label>
-              <div class="relative mt-1">
-                <select
-                  v-model="planForm.mainAgencyId"
-                  :disabled="isReadOnly"
-                  class="h-11 w-full appearance-none rounded-[8px] border border-[#BFC9C3] bg-white pl-3 pr-8 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
-                >
-                  <option value="">เลือกหน่วยงานองค์กรปกครองส่วนท้องถิ่น</option>
-                  <option
-                    v-for="agency in agencies.filter((a) => a.agency_type === 'OPTH')"
-                    :key="agency.agency_id"
-                    :value="agency.agency_id"
-                  >
-                    {{ agency.agency_name }}
-                  </option>
-                </select>
-                <AdminIcon
-                  name="chevron-down"
-                  class="pointer-events-none absolute right-3 top-[13px] h-4 w-4 text-[#505F76]"
-                />
-              </div>
-            </div>
-
-            <div class="mt-4">
-              <label class="block text-[13px] font-medium text-[#181C1B]">
-                หน่วยงานภายนอก
-              </label>
-              <div class="mt-1 flex flex-wrap gap-3">
-                <label
-                  v-for="agency in agencies.filter((a) => a.agency_type === 'EXTERNAL')"
-                  :key="agency.agency_id"
-                  class="inline-flex items-center gap-1.5 text-[12px] text-[#181C1B]"
-                >
-                  <input
-                    type="checkbox"
-                    :value="agency.agency_id"
-                    :checked="planForm.agencyIds.includes(agency.agency_id)"
-                    :disabled="isReadOnly"
-                    class="h-4 w-4 rounded border-[#BFC9C3] text-[#1D5C48] focus:ring-[#1D5C48]/20"
-                    @change="toggleAgency(agency.agency_id)"
-                  />
-                  <span>{{ agency.agency_name }}</span>
-                </label>
               </div>
             </div>
           </div>

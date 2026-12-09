@@ -32,9 +32,19 @@ const documents = computed(() =>
 const mainAgency = computed(
   () => (props.project.agencies ?? []).find((agency) => agency.role === 'MAIN') ?? null,
 )
-const secondaryAgencies = computed(() =>
-  (props.project.agencies ?? []).filter((agency) => agency.role !== 'MAIN'),
-)
+const secondaryAgencies = computed(() => [
+  ...(props.project.agencies ?? [])
+    .filter((agency) => agency.role !== 'MAIN')
+    .map((agency) => agency.name)
+    .filter(Boolean),
+  ...(props.project.externalAgencies ?? []).filter(Boolean),
+])
+
+const fundingSourceLabel = computed(() => {
+  const list = (props.project.fundingSources ?? []).filter(Boolean)
+  if (list.length) return list.join(' / ')
+  return props.project.location?.fundingSourceName || ''
+})
 
 const planYearLabel = computed(() => {
   const start = props.project.planYear
@@ -152,7 +162,7 @@ onUnmounted(() => {
         <div class="grid gap-1 sm:grid-cols-[176px_minmax(0,1fr)] sm:items-baseline">
           <dt class="text-[13px] text-[#707974] sm:whitespace-nowrap">แหล่งเงิน</dt>
           <dd class="min-w-0 break-words text-[14px] leading-6 text-[#181C1B]">
-            {{ project.location?.fundingSourceName || '—' }}
+            {{ fundingSourceLabel || '—' }}
           </dd>
         </div>
       </dl>
@@ -217,7 +227,7 @@ onUnmounted(() => {
         <div class="grid gap-1 sm:grid-cols-[176px_minmax(0,1fr)] sm:items-baseline">
           <dt class="text-[13px] text-[#707974] sm:whitespace-nowrap">หน่วยงานรอง</dt>
           <dd class="min-w-0 break-words text-[14px] leading-6 text-[#181C1B]">
-            {{ secondaryAgencies.length ? secondaryAgencies.map((agency) => agency.name).join(', ') : '—' }}
+            {{ secondaryAgencies.length ? secondaryAgencies.join(', ') : '—' }}
           </dd>
         </div>
       </dl>

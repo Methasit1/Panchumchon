@@ -36,7 +36,7 @@
 
 | กลุ่ม | ตัวอย่างตาราง | ใครใช้ |
 |---|---|---|
-| **ข้อมูลโครงการ** | `project`, `project_location_budget`, `project_plan`, `project_budget_year`, `project_agency`, `project_attachment`, `project_note` | ทั้งฝั่งเจ้าหน้าที่และฝั่งประชาชน |
+| **ข้อมูลโครงการ** | `project`, `project_location_budget`, `project_plan`, `project_budget_year`, `project_agency`, `project_funding_source`, `project_external_agency`, `project_attachment`, `project_note` | ทั้งฝั่งเจ้าหน้าที่และฝั่งประชาชน |
 | **ข้อมูลพื้นฐาน / ตัวเลือก** | `village`, `infra_type`, `agency`, `funding_source`, `strategy`, `doc_type`, `plan_period` | ใช้เติม dropdown ในฟอร์ม และหน้าจัดการข้อมูลพื้นฐาน |
 | **ผู้ใช้และระบบ** | `role`, `user_account`, `audit_log`, `project_code_counter` | ใช้ตรวจสิทธิ์, เก็บ log ระดับฐานข้อมูล, และบางส่วนยังไม่ถูกใช้งาน |
 
@@ -65,7 +65,11 @@ erDiagram
     agency ||--o{ project_agency : "รับผิดชอบ"
 
     project ||--|| project_location_budget : "ที่ตั้ง/งบประมาณ"
-    funding_source ||--o{ project_location_budget : "แหล่งเงิน"
+
+    project ||--o{ project_funding_source : "แหล่งเงิน"
+    funding_source ||--o{ project_funding_source : "ถูกใช้"
+
+    project ||--o{ project_external_agency : "หน่วยงานภายนอก"
 
     project ||--o{ project_budget_year : "งบรายปี"
     project ||--|| project_plan : "แผน/เวลาจริง"
@@ -255,16 +259,16 @@ erDiagram
 | `location_text` | `text` | NULL ได้ | ชื่อ/รายละเอียดสถานที่ |
 | `budget_amount` | `numeric(14,2)` | NULL ได้, ถ้ามีต้อง > 0 | วงเงินงบประมาณ |
 | `fiscal_year` | `integer` | NULL ได้, 2400–2700 | ปีงบประมาณที่อนุมัติ |
-| `funding_source_id` | `smallint` | NULL ได้, FK → `funding_source` | แหล่งเงิน |
+| `funding_source_id` | `smallint` | NULL ได้, FK → `funding_source` | **เลิกใช้แล้ว** (โค้ดใหม่ใช้ `project_funding_source`) |
 
 **ใช้โดย**
 
 - `services/projects.js` → `upsertProjectLocationBudget()`
-- `services/public.js` → แสดงที่ตั้ง/งบ/แหล่งเงินฝั่งประชาชน
-- `services/masterData.js` → นับจำนวนโครงการที่ใช้แหล่งเงินแต่ละรายการ
+- `services/public.js` → แสดงที่ตั้ง/งบฝั่งประชาชน
 
-> **ข้อจำกัดที่ทราบ:** หน้าจอเลือกแหล่งเงินได้หลายรายการ แต่ DB เก็บได้เพียง
-> `funding_source_id` เดียว (รายการแรก) — ยังไม่มี junction table
+> **หมายเหตุ:** ตั้งแต่ 2026-12-09 โค้ดไม่อ่าน/เขียน `funding_source_id` ในตารางนี้อีก —
+> แหล่งเงินย้ายไปตารางเชื่อม `project_funding_source` ทั้งหมด คอลัมน์เดิมยังอยู่เพื่อรอ drop
+> หลัง deploy โค้ดใหม่ผ่านแล้ว
 
 ---
 
@@ -326,6 +330,43 @@ erDiagram
 - `services/projects.js` → `setProjectAgencies()` (ลบทั้งหมดแล้ว insert ใหม่)
 - `services/public.js` → แสดงรายชื่อหน่วยงาน
 - `services/masterData.js` → นับจำนวนโครงการที่ใช้หน่วยงานนั้น
+
+---
+
+### 4.6.1 `project_funding_source` — แหล่งเงินหลายรายการ (many-to-many)
+
+**หน้าที่:** เชื่อมโครงการกับแหล่งเงิน รองรับหลายแหล่งต่อโครงการ (สร้างเพิ่มภายหลัง)
+
+| คอลัมน์ | ชนิด | ข้อกำหนด | ความหมาย |
+|---|---|---|---|
+| `project_id` | `bigint` | PK (คอมโพสิต), FK → `project` ON DELETE CASCADE | โครงการ |
+| `funding_source_id` | `smallint` | PK (คอมโพสิต), FK → `funding_source` | แหล่งเงิน |
+
+**ใช้โดย**
+
+- `services/projects.js` → `setProjectFundingSources()` (ลบทั้งหมดแล้ว insert ใหม่)
+- `services/masterData.js` → นับจำนวนโครงการที่ใช้แหล่งเงินนั้น และตรวจก่อนลบ
+- `services/dashboard.js` / `public.js` → แสดงชื่อแหล่งเงิน (คั่นด้วย ` / `)
+
+> จำนวนเงินยังใช้ร่วมกันทั้งโครงการ (`budget_amount` + `project_budget_year`) ไม่แยกตามแหล่งเงิน
+
+---
+
+### 4.6.2 `project_external_agency` — หน่วยงานภายนอกที่พิมพ์เอง
+
+**หน้าที่:** เก็บชื่อหน่วยงานภายนอกเป็นข้อความเฉพาะโครงการ (ไม่สร้างแถวใน `agency` master)
+
+| คอลัมน์ | ชนิด | ข้อกำหนด | ความหมาย |
+|---|---|---|---|
+| `project_id` | `bigint` | PK (คอมโพสิต), FK → `project` ON DELETE CASCADE | โครงการ |
+| `agency_name` | `text` | PK (คอมโพสิต), NOT NULL | ชื่อหน่วยงานภายนอก |
+
+**ใช้โดย**
+
+- `services/projects.js` → `setProjectExternalAgencies()` (ลบทั้งหมดแล้ว insert ใหม่)
+- `services/public.js` / `ProjectDocumentView.vue` → แสดงรวมกับหน่วยงานผู้รับผิดชอบ
+
+> กันชื่อซ้ำในโครงการเดียวกันด้วย PK `(project_id, agency_name)` และตัดช่องว่างหัวท้ายก่อนบันทึก
 
 ---
 
@@ -622,6 +663,8 @@ $$;
 | `village` | `public_read` | `is_active = true` |
 | `project` | `public_read` | `is_deleted = false` |
 | `project_agency` | `public_read` | โครงการไม่ถูกลบ และหมู่บ้านยัง active |
+| `project_funding_source` | `public_read` | อยู่ในโครงการที่ไม่ถูกลบ |
+| `project_external_agency` | `public_read` | อยู่ในโครงการที่ไม่ถูกลบ |
 | `project_location_budget` | `public_read` | โครงการไม่ถูกลบ และหมู่บ้านยัง active |
 | `project_note` | `public_read` | อยู่ในโครงการที่ไม่ถูกลบ |
 | `project_plan` | `public_read` | อยู่ในโครงการที่ไม่ถูกลบ |
@@ -789,7 +832,7 @@ order by updated_at desc;
 | 2 | Storage อ่านสาธารณะ | `"public read project docs"` เปิดให้ anon อ่านทุกไฟล์ใน bucket | ไฟล์ของโครงการที่ลบยังเข้าถึงได้ |
 | 3 | `plan_period` ใช้งานแล้ว | ใช้กำหนด dropdown/ตัวกรองช่วงปีแผน และบล็อกการลบถ้ามีโครงการใช้ | ต้องตั้งค่าช่วงปีแผนก่อนสร้างโครงการ |
 | 4 | `project_code_counter` ค้าง | มีฟังก์ชันแต่ไม่ถูกเรียก และไม่มีคอลัมน์เก็บรหัส | ฟีเจอร์รหัสโครงการยังไม่สมบูรณ์ |
-| 5 | แหล่งเงินรายการเดียว | `project_location_budget` เก็บ `funding_source_id` เดียว | UI เลือกหลายรายการแต่บันทึกไม่ครบ |
+| 5 | ~~แหล่งเงินรายการเดียว~~ | แก้แล้วด้วย `project_funding_source` (2026-12-09) | คอลัมน์เดิม `project_location_budget.funding_source_id` รอ drop หลัง deploy |
 | 6 | Audit เฉพาะบางเหตุการณ์ | UPDATE ปกติไม่ถูก log | ไม่เห็นประวัติการแก้ไขทั่วไป |
 | 7 | `"isDelayed"` เป็น date | ชื่อคอลัมน์มีอักษรใหญ่และเป็นวันที่ ไม่ใช่ boolean | เข้าใจผิดง่าย / ยังไม่ถูกใช้ |
 | 8 | `updated_at` ไม่มี trigger | ค่าจะเปลี่ยนเมื่อโค้ดส่งค่าเองเท่านั้น | เวลาอัปเดตอาจไม่ตรงจริง |

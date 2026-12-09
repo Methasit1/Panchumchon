@@ -80,7 +80,7 @@ async function fetchProjectCountMap(kind) {
 
   // agency / funding: นับผ่านตารางเชื่อม แล้วคัดเฉพาะโครงการที่ยังไม่ถูกลบ
   const projectIds = await fetchActiveProjectIds()
-  const table = kind === 'agency' ? 'project_agency' : 'project_location_budget'
+  const table = kind === 'agency' ? 'project_agency' : 'project_funding_source'
   const column = kind === 'agency' ? 'agency_id' : 'funding_source_id'
 
   const { data, error } = await supabase.from(table).select(`project_id, ${column}`)
@@ -171,7 +171,7 @@ const REFERENCES = {
   infra: { table: 'project', column: 'infra_type_id' },
   strategy: { table: 'project', column: 'strategy_id' },
   agency: { table: 'project_agency', column: 'agency_id' },
-  funding: { table: 'project_location_budget', column: 'funding_source_id' },
+  funding: { table: 'project_funding_source', column: 'funding_source_id' },
 }
 
 // นับการอ้างอิง แยกโครงการที่ใช้งานอยู่กับที่ถูกลบแล้ว
@@ -262,12 +262,12 @@ async function detachDeletedReferences(kind, id) {
   }
 
   if (kind === 'funding') {
-    const { error: updateError } = await supabase
-      .from('project_location_budget')
-      .update({ funding_source_id: null })
+    const { error: deleteError } = await supabase
+      .from('project_funding_source')
+      .delete()
       .eq('funding_source_id', id)
       .in('project_id', deletedIds)
-    if (updateError) throw updateError
+    if (deleteError) throw deleteError
   }
 }
 

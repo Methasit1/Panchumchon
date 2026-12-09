@@ -2,7 +2,7 @@
 import { PROJECT_STATUS } from '@/shared/constants/status'
 import { supabase } from './supabase'
 
-const MANAGE_SELECT = `
+const MANAGE_SELECT_BASE = `
   project_id,
   project_name,
   objective,
@@ -16,11 +16,17 @@ const MANAGE_SELECT = `
   village:village_id ( village_id, village_name, moo_no ),
   infra_type:infra_type_id ( infra_type_id, type_name ),
   strategy:strategy_id ( strategy_id, strategy_name ),
-  project_location_budget ( latitude, longitude, location_text, budget_amount, fiscal_year, funding_source_id ),
+  project_location_budget ( latitude, longitude, location_text, budget_amount, fiscal_year ),
   project_budget_year ( fiscal_year, amount ),
   project_plan ( planned_start, planned_end, actual_start, actual_end ),
   project_agency ( agency_id, agency_role, agency:agency_id ( agency_id, agency_name, agency_type ) ),
   project_attachment ( attachment_id )
+`
+
+// ตารางเชื่อมใหม่อาจยังไม่มีใน environment ที่ยังไม่รัน SQL → ถ้า select พังให้ถอยไปใช้ชุดเดิม
+const MANAGE_SELECT = `${MANAGE_SELECT_BASE},
+  project_funding_source ( funding_source_id, funding_source:funding_source_id ( funding_source_id, source_name ) ),
+  project_external_agency ( agency_name )
 `
 
 function firstOf(value) {
@@ -30,6 +36,21 @@ function firstOf(value) {
 function normalizeProject(row) {
   const budget = firstOf(row.project_location_budget)
   const plan = firstOf(row.project_plan)
+
+  const fundingRows = Array.isArray(row.project_funding_source) ? row.project_funding_source : []
+  const fundingSources = fundingRows
+    .map((item) =>
+      String(firstOf(item?.funding_source)?.source_name ?? item?.source_name ?? '').trim(),
+    )
+    .filter(Boolean)
+  const fundingSourceIds = fundingRows
+    .map((item) => Number(item?.funding_source_id))
+    .filter((id) => Number.isFinite(id))
+  const externalAgencies = Array.isArray(row.project_external_agency)
+    ? row.project_external_agency
+        .map((item) => String(item?.agency_name ?? '').trim())
+        .filter(Boolean)
+    : []
 
   return {
     id: row.project_id,
@@ -56,8 +77,12 @@ function normalizeProject(row) {
       longitude: budget?.longitude ?? null,
       text: budget?.location_text ?? '',
       fiscalYear: budget?.fiscal_year ?? null,
-      fundingSourceId: budget?.funding_source_id ?? null,
+      fundingSources,
+      fundingSourceName: fundingSources.join(' / '),
     },
+    fundingSourceIds,
+    fundingSources,
+    externalAgencies,
     budgetYears: (row.project_budget_year ?? []).map((b) => b.fiscal_year),
     budgetYearAmounts: Object.fromEntries((row.project_budget_year ?? []).map((b) => [b.fiscal_year, b.amount])),
 
@@ -87,7 +112,7 @@ function computeDelayed(status, plannedEnd, actualEnd) {
   return plannedEnd < today
 }
 
-const PROJECT_DETAIL_SELECT = `
+const PROJECT_DETAIL_SELECT_BASE = `
   project_id,
   project_name,
   objective,
@@ -101,7 +126,7 @@ const PROJECT_DETAIL_SELECT = `
   village:village_id ( village_id, village_name, moo_no ),
   infra_type:infra_type_id ( infra_type_id, type_name ),
   strategy:strategy_id ( strategy_id, strategy_name ),
-  project_location_budget ( latitude, longitude, location_text, budget_amount, fiscal_year, funding_source_id, funding_source:funding_source_id ( funding_source_id, source_name ) ),
+  project_location_budget ( latitude, longitude, location_text, budget_amount, fiscal_year ),
   project_budget_year ( fiscal_year, amount ),
   project_plan ( planned_start, planned_end, actual_start, actual_end ),
   project_agency ( agency_id, agency_role, agency:agency_id ( agency_id, agency_name, agency_type ) ),
@@ -109,23 +134,35 @@ const PROJECT_DETAIL_SELECT = `
   project_note ( note_id, note_type, content, created_at )
 `
 
+const PROJECT_DETAIL_SELECT = `${PROJECT_DETAIL_SELECT_BASE},
+  project_funding_source ( funding_source_id, funding_source:funding_source_id ( funding_source_id, source_name ) ),
+  project_external_agency ( agency_name )
+`
+
 export async function fetchProject(projectId) {
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from('project')
     .select(PROJECT_DETAIL_SELECT)
     .eq('project_id', projectId)
     .maybeSingle()
 
+  // fallback สำหรับ environment ที่ยังไม่ได้สร้างตารางเชื่อมใหม่
+  if (error) {
+    const retry = await supabase
+      .from('project')
+      .select(PROJECT_DETAIL_SELECT_BASE)
+      .eq('project_id', projectId)
+      .maybeSingle()
+    data = retry.data
+    error = retry.error
+  }
+
   if (error) throw error
   if (!data) throw new Error('ไม่พบโครงการนี้')
 
   const normalized = normalizeProject(data)
-  const budget = Array.isArray(data.project_location_budget)
-    ? (data.project_location_budget[0] ?? null)
-    : data.project_location_budget
   const plan = Array.isArray(data.project_plan) ? (data.project_plan[0] ?? null) : data.project_plan
 
-  normalized.location.fundingSourceName = budget?.funding_source?.source_name ?? ''
   normalized.budgetYears = (data.project_budget_year ?? []).map((b) => b.fiscal_year)
   normalized.budgetYearAmounts = Object.fromEntries((data.project_budget_year ?? []).map((b) => [b.fiscal_year, b.amount]))
   normalized.agencies = (data.project_agency ?? []).map((item) => ({
@@ -188,7 +225,6 @@ export async function upsertProjectLocationBudget(projectId, payload) {
         // check constraint ของ DB กำหนด budget_amount > 0 → ค่าที่ไม่มากกว่า 0 เก็บเป็น null
         budget_amount: budget !== null && budget > 0 ? budget : null,
         fiscal_year: toNumberOrNull(payload.fiscalYear),
-        funding_source_id: toNumberOrNull(payload.fundingSourceId),
       },
       { onConflict: 'project_id' },
     )
@@ -234,6 +270,44 @@ export async function setProjectAgencies(projectId, agencies) {
     const { error } = await supabase.from('project_agency').insert(rows)
     if (error) throw error
   }
+}
+
+// แหล่งเงินหลายรายการต่อโครงการ (ตารางเชื่อม) — เขียนใหม่ทั้งชุดทุกครั้ง
+export async function setProjectFundingSources(projectId, fundingSourceIds) {
+  const { error: deleteError } = await supabase
+    .from('project_funding_source')
+    .delete()
+    .eq('project_id', projectId)
+
+  if (deleteError) throw deleteError
+
+  const ids = [...new Set((fundingSourceIds ?? []).map(Number).filter(Number.isFinite))]
+  if (!ids.length) return
+
+  const { error } = await supabase.from('project_funding_source').insert(
+    ids.map((id) => ({ project_id: projectId, funding_source_id: id })),
+  )
+
+  if (error) throw error
+}
+
+// หน่วยงานภายนอกพิมพ์เองรายโครงการ — เก็บเป็นรายชื่อในตารางเชื่อม
+export async function setProjectExternalAgencies(projectId, agencyNames) {
+  const { error: deleteError } = await supabase
+    .from('project_external_agency')
+    .delete()
+    .eq('project_id', projectId)
+
+  if (deleteError) throw deleteError
+
+  const names = [...new Set((agencyNames ?? []).map((name) => String(name ?? '').trim()).filter(Boolean))]
+  if (!names.length) return
+
+  const { error } = await supabase
+    .from('project_external_agency')
+    .insert(names.map((name) => ({ project_id: projectId, agency_name: name })))
+
+  if (error) throw error
 }
 
 export async function upsertProjectBudgetYears(projectId, years) {
@@ -408,23 +482,33 @@ export async function fetchPlanYears() {
 }
 
 export async function fetchManageProjects({ planStartYear = 0, planEndYear = 0, fiscalYear = 0 } = {}) {
-  let query = supabase
-    .from('project')
-    .select(MANAGE_SELECT)
-    .eq('is_deleted', false) // ไม่แสดงโครงการที่ถูกลบ
-    .order('created_at', { ascending: true })
-
   const s = Number(planStartYear) || 0
   const e = Number(planEndYear) || 0
-  if (s && e) {
-    query = query.gte('plan_year', s).lte('plan_year', e)
-  } else if (s) {
-    query = query.gte('plan_year', s)
-  } else if (e) {
-    query = query.lte('plan_year', e)
+
+  const runQuery = (select) => {
+    let query = supabase
+      .from('project')
+      .select(select)
+      .eq('is_deleted', false) // ไม่แสดงโครงการที่ถูกลบ
+      .order('created_at', { ascending: true })
+
+    if (s && e) {
+      query = query.gte('plan_year', s).lte('plan_year', e)
+    } else if (s) {
+      query = query.gte('plan_year', s)
+    } else if (e) {
+      query = query.lte('plan_year', e)
+    }
+    return query
   }
 
-  const { data, error } = await query
+  let { data, error } = await runQuery(MANAGE_SELECT)
+  // fallback เมื่อยังไม่มีตาราง project_funding_source / project_external_agency
+  if (error) {
+    const retry = await runQuery(MANAGE_SELECT_BASE)
+    data = retry.data
+    error = retry.error
+  }
   if (error) throw error
 
   const all = (data ?? []).map(normalizeProject)
@@ -589,7 +673,7 @@ export function getStartBlockers(project) {
   if (!budgetYears?.length && !location?.fiscalYear) {
     blockers.push('ต้องระบุปีที่อนุมัติงบประมาณ')
   }
-  if (!location?.fundingSourceId) {
+  if (!(project.fundingSourceIds ?? []).length) {
     blockers.push('ต้องระบุแหล่งเงินงบประมาณ')
   }
   if (!project.strategyId) {
@@ -608,7 +692,10 @@ export function getStartBlockers(project) {
   ) {
     blockers.push('วันที่คาดว่าจะสิ้นสุดต้องไม่น้อยกว่าวันที่เริ่ม')
   }
-  const totalAgencies = (agencyIds ?? []).length || (project.agencies ?? []).length
+  const totalAgencies =
+    (agencyIds ?? []).length ||
+    (project.agencies ?? []).length ||
+    (project.externalAgencies ?? []).length
   if (!totalAgencies) {
     blockers.push('ต้องมีหน่วยงานผู้รับผิดชอบอย่างน้อย 1 หน่วยงาน')
   }

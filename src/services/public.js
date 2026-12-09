@@ -234,11 +234,20 @@ function normalizeProject(row) {
   const infra = firstOf(row.infra_type)
   const strategy = firstOf(row.strategy)
   const village = firstOf(row.village)
-  const agencies = Array.isArray(row.project_agency)
+  const internalAgencies = Array.isArray(row.project_agency)
     ? row.project_agency
         .map((item) => String(firstOf(item?.agency)?.agency_name ?? item?.agency_name ?? '').trim())
         .filter(Boolean)
     : []
+  const externalAgencies = Array.isArray(row.project_external_agency)
+    ? row.project_external_agency
+        .map((item) => String(item?.agency_name ?? '').trim())
+        .filter(Boolean)
+    : []
+  const agencies = [...internalAgencies, ...externalAgencies]
+  const fundingSources = (Array.isArray(row.project_funding_source) ? row.project_funding_source : [])
+    .map((item) => String(firstOf(item?.funding_source)?.source_name ?? '').trim())
+    .filter(Boolean)
   const mooNo = village?.moo_no
   const villageName = String(village?.village_name ?? '').trim()
   const mooLabel = mooNo == null ? '' : `หมู่ที่ ${mooNo}`
@@ -258,6 +267,7 @@ function normalizeProject(row) {
     actualStart: plan?.actual_start ?? null,
     plannedStart: plan?.planned_start ?? null,
     agencies,
+    fundingSources,
     villageId: row.village_id == null ? '' : String(row.village_id),
     villageName: villageLabel,
   }
@@ -462,12 +472,16 @@ export async function listProjectsByVillage(villageId, { force = false, year = n
         'strategy:strategy_id(strategy_name)',
         'project_location_budget(budget_amount)',
         'project_agency(agency(agency_name))',
+        'project_funding_source(funding_source:funding_source_id(source_name))',
+        'project_external_agency(agency_name)',
       ].join(', '),
       [
         'project_id, project_name, objective, progress_status, plan_year, plan_end_year',
         'infra_type:infra_type_id(type_name)',
         'project_location_budget(budget_amount)',
         'project_agency(agency(agency_name))',
+        'project_funding_source(funding_source:funding_source_id(source_name))',
+        'project_external_agency(agency_name)',
       ].join(', '),
       [
         'project_id, project_name, objective, progress_status, plan_year',
@@ -475,17 +489,23 @@ export async function listProjectsByVillage(villageId, { force = false, year = n
         'strategy:strategy_id(strategy_name)',
         'project_location_budget(budget_amount)',
         'project_agency(agency(agency_name))',
+        'project_funding_source(funding_source:funding_source_id(source_name))',
+        'project_external_agency(agency_name)',
       ].join(', '),
       [
         'project_id, project_name, objective, progress_status, plan_year',
         'infra_type:infra_type_id(type_name)',
         'project_location_budget(budget_amount)',
         'project_agency(agency(agency_name))',
+        'project_funding_source(funding_source:funding_source_id(source_name))',
+        'project_external_agency(agency_name)',
       ].join(', '),
       [
         'project_id, project_name, objective, progress_status, plan_year',
         'project_location_budget(budget_amount)',
         'project_agency(agency(agency_name))',
+        'project_funding_source(funding_source:funding_source_id(source_name))',
+        'project_external_agency(agency_name)',
       ].join(', '),
       'project_id, project_name, objective, progress_status, plan_year',
     ]
@@ -633,6 +653,8 @@ export async function listAllProjects({ force = false, year = null } = {}) {
         'strategy:strategy_id(strategy_name)',
         'project_location_budget(budget_amount)',
         'project_agency(agency(agency_name))',
+        'project_funding_source(funding_source:funding_source_id(source_name))',
+        'project_external_agency(agency_name)',
       ].join(', '),
       [
         'project_id, project_name, objective, progress_status, plan_year, plan_end_year, village_id',
@@ -640,6 +662,8 @@ export async function listAllProjects({ force = false, year = null } = {}) {
         'infra_type:infra_type_id(type_name)',
         'project_location_budget(budget_amount)',
         'project_agency(agency(agency_name))',
+        'project_funding_source(funding_source:funding_source_id(source_name))',
+        'project_external_agency(agency_name)',
       ].join(', '),
       [
         'project_id, project_name, objective, progress_status, plan_year, village_id',
@@ -648,12 +672,16 @@ export async function listAllProjects({ force = false, year = null } = {}) {
         'strategy:strategy_id(strategy_name)',
         'project_location_budget(budget_amount)',
         'project_agency(agency(agency_name))',
+        'project_funding_source(funding_source:funding_source_id(source_name))',
+        'project_external_agency(agency_name)',
       ].join(', '),
       [
         'project_id, project_name, objective, progress_status, plan_year, village_id',
         'village:village_id(village_id, village_name, moo_no)',
         'project_location_budget(budget_amount)',
         'project_agency(agency(agency_name))',
+        'project_funding_source(funding_source:funding_source_id(source_name))',
+        'project_external_agency(agency_name)',
       ].join(', '),
       'project_id, project_name, objective, progress_status, plan_year, village_id',
     ]
@@ -718,6 +746,8 @@ export async function getPublicProjectById(projectId, { force = false } = {}) {
         'project_budget_year(fiscal_year)',
         'project_plan(planned_start, planned_end, actual_start, actual_end)',
         'project_agency(agency(agency_name))',
+        'project_funding_source(funding_source:funding_source_id(source_name))',
+        'project_external_agency(agency_name)',
         'project_attachment(file_name, file_path, doc_type:doc_type_id(doc_type_name))',
         'project_note(content, note_type, created_at)',
       ].join(', '),
@@ -729,6 +759,8 @@ export async function getPublicProjectById(projectId, { force = false } = {}) {
         'project_location_budget(latitude, longitude, location_text, budget_amount)',
         'project_plan(planned_start, planned_end, actual_start, actual_end)',
         'project_agency(agency(agency_name))',
+        'project_funding_source(funding_source:funding_source_id(source_name))',
+        'project_external_agency(agency_name)',
       ].join(', '),
       [
         'project_id, project_name, objective, progress_status, plan_year, plan_end_year, village_id',
@@ -739,6 +771,8 @@ export async function getPublicProjectById(projectId, { force = false } = {}) {
         'project_budget_year(fiscal_year)',
         'project_plan(planned_start, planned_end, actual_start, actual_end)',
         'project_agency(agency(agency_name))',
+        'project_funding_source(funding_source:funding_source_id(source_name))',
+        'project_external_agency(agency_name)',
         'project_attachment(file_name, file_path, doc_type:doc_type_id(doc_type_name))',
         'project_note(content, note_type, created_at)',
       ].join(', '),
@@ -750,6 +784,8 @@ export async function getPublicProjectById(projectId, { force = false } = {}) {
         'project_location_budget(latitude, longitude, location_text, budget_amount)',
         'project_plan(planned_start, planned_end, actual_start, actual_end)',
         'project_agency(agency(agency_name))',
+        'project_funding_source(funding_source:funding_source_id(source_name))',
+        'project_external_agency(agency_name)',
       ].join(', '),
       'project_id, project_name, objective, progress_status, plan_year, village_id, cancel_reason',
       'project_id, project_name, objective, progress_status, plan_year, village_id',

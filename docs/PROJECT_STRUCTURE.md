@@ -206,14 +206,14 @@ Panchumchon/
 |---|---|---|---|
 | `supabase.js` | สร้าง Supabase client | — | อ่าน env, ตั้ง auth storage ตาม "จดจำการล็อกอิน", export `supabase`, `REMEMBER_LOGIN_KEY` |
 | `auth.js` | ล็อกอิน/ออก/รีเซ็ตรหัสผ่าน/โปรไฟล์ | `user_account` (+ `auth.users`) | `signIn`, `signOut`, `getSession`, `fetchAdminProfile`, `hasAdminRole`, `requestPasswordReset`, `updatePassword`, `setRememberLogin` |
-| `projects.js` | หัวใจฝั่งเจ้าหน้าที่ | `project`, `project_location_budget`, `project_plan`, `project_budget_year`, `project_agency`, `project_attachment`, `project_note`, `project_code_counter` | `fetchManageProjects`, `fetchProject`, `createProject`, `updateProjectCore`, `upsertProjectLocationBudget`, `upsertProjectPlan`, `setProjectAgencies`, `upsertProjectBudgetYears`, `uploadProjectAttachment`, `deleteProjectAttachment`, `getAttachmentSignedUrl`, `addProjectNote`, `startProject`, `completeProject`, `cancelProject`, `softDeleteProject`, `getStartBlockers`, `fetchPlanYears` |
+| `projects.js` | หัวใจฝั่งเจ้าหน้าที่ | `project`, `project_location_budget`, `project_plan`, `project_budget_year`, `project_agency`, `project_funding_source`, `project_external_agency`, `project_attachment`, `project_note`, `project_code_counter` | `fetchManageProjects`, `fetchProject`, `createProject`, `updateProjectCore`, `upsertProjectLocationBudget`, `upsertProjectPlan`, `setProjectAgencies`, `setProjectFundingSources`, `setProjectExternalAgencies`, `upsertProjectBudgetYears`, `uploadProjectAttachment`, `deleteProjectAttachment`, `getAttachmentSignedUrl`, `addProjectNote`, `startProject`, `completeProject`, `cancelProject`, `softDeleteProject`, `getStartBlockers`, `fetchPlanYears` |
 | `public.js` | อ่านข้อมูลฝั่งประชาชน + cache | `village`, `project`, `project_attachment`, `project_budget_year`, `project_note` | `listVillages`, `prefetchVillages`, `listProjectsByVillage`, `listAllProjects`, `getPublicProjectById`, `getVillage`, `listBudgetYears`, `getPublicAttachmentUrl` |
 | `dashboard.js` | ดึงข้อมูลแดชบอร์ด + สรุปยอด | `project`, `village`, `project_budget_year` | `fetchDashboardData`, `fetchPlanYears`, `summarize` |
 | `villages.js` | CRUD หมู่บ้าน | `village`, `project` | `fetchVillagesWithCounts`, `createVillage`, `updateVillage`, `countVillageUsage`, `deleteVillage` |
-| `masterData.js` | CRUD ข้อมูลพื้นฐาน 5 ชนิด + นับการใช้ (ช่วงปีแผนใช้ `planPeriods.js`) | `infra_type`, `agency`, `funding_source`, `strategy`, `project`, `project_agency`, `project_location_budget`, `plan_period` | `fetchMasterOptions`, `fetchMasterCounts`, `createMasterOption`, `updateMasterOption`, `deleteMasterOption`, `countMasterOptionUsage` |
+| `masterData.js` | CRUD ข้อมูลพื้นฐาน 5 ชนิด + นับการใช้ (ช่วงปีแผนใช้ `planPeriods.js`) | `infra_type`, `agency`, `funding_source`, `strategy`, `project`, `project_agency`, `project_funding_source`, `plan_period` | `fetchMasterOptions`, `fetchMasterCounts`, `createMasterOption`, `updateMasterOption`, `deleteMasterOption`, `countMasterOptionUsage` |
 | `lookups.js` | ดึงตัวเลือกสำหรับ dropdown (อ่านอย่างเดียว) | `village`, `infra_type`, `agency`, `strategy`, `funding_source`, `doc_type` | `fetchVillageOptions`, `fetchInfraTypeOptions`, `fetchAgencyOptions`, `fetchStrategyOptions`, `fetchFundingSourceOptions`, `fetchDocTypeOptions` |
 | `planPeriods.js` | CRUD ช่วงปีแผน + ตัวกรอง | `plan_period`, `project` | `fetchPlanPeriods`, `fetchPlanPeriodsWithCounts`, `createPlanPeriod`, `updatePlanPeriod`, `deletePlanPeriod`, `countPlanPeriodProjects`, `planPeriodLabel`, `ALL_PLANS`, `LEGACY_PLAN_ID` |
-| `geocoding.js` | แปลงพิกัดเป็นชื่อสถานที่ | — (เรียก API ภายนอก Photon) | `reverseGeocode(lat, lng)` พร้อม timeout 6 วินาที |
+| `geocoding.js` | แปลงพิกัดเป็นชื่อสถานที่ + ค้นหาสถานที่ | — (เรียก API ภายนอก Photon/Nominatim) | `reverseGeocode(lat, lng)`, `searchPlaces(query, options)` พร้อม timeout |
 
 **จุดสำคัญของ `projects.js`**
 
@@ -248,7 +248,7 @@ Panchumchon/
 | `ResetPasswordView.vue` | `/reset-password` | ตั้งรหัสผ่านใหม่จากลิงก์อีเมล | ตรวจว่ามี session จากลิงก์ก่อน; อัปเดตผ่าน `updatePassword`; เมื่อสำเร็จแล้วพาไป login พร้อมข้อความ |
 | `DashboardView.vue` | `/admin/dashboard` | ภาพรวมโครงการ/งบประมาณ | KPI 6 การ์ด, ตัวกรองแผน/ปี/หมู่บ้าน/สถานะ/ค้นหา, ตารางโครงการ (แบ่งหน้า 10), การ์ดสรุปรายหมู่บ้าน; กดการ์ดหมู่บ้าน → `/admin/projects?village=<id>`; ค่าเริ่มต้น "ทุกแผน" |
 | `ManageProjectsView.vue` | `/admin/projects` | จัดการโครงการ | การ์ดโครงการ, สร้างผ่าน `CreateProjectModal`, ยืนยันฉบับร่าง, เปลี่ยนสถานะ (เริ่ม/เสร็จ/ยกเลิก), soft delete เฉพาะฉบับร่าง, ตัวกรอง + ค้นหา + แบ่งหน้า 5; อ่าน `?village=` เพื่อกรองเฉพาะหมู่บ้าน |
-| `ProjectFormView.vue` | `/admin/projects/new`, `/admin/projects/:projectId` | ฟอร์มโครงการ (ไฟล์ใหญ่สุด ~89 KB) | 4 ส่วน: ข้อมูลหลัก / พื้นที่+งบ / แผนดำเนินงาน / เอกสาร+หมายเหตุ; ช่วงปีแผนเป็น dropdown จาก `plan_period` พร้อมตัวเลือก "(ค่าเดิม)" และตัดปีงบประมาณนอกช่วง; จัดการพิกัด GPS/แผนที่, งบรายปี, หน่วยงาน, ไฟล์แนบ, หมายเหตุ; ปุ่มยืนยันฉบับร่าง; ตรวจเงื่อนไขก่อนเริ่ม; ใช้ `ProjectDocumentView` แสดงเอกสาร |
+| `ProjectFormView.vue` | `/admin/projects/new`, `/admin/projects/:projectId` | ฟอร์มโครงการ (ไฟล์ใหญ่สุด ~90 KB) | 4 ส่วน: ข้อมูลหลัก / พื้นที่+งบ / แผนดำเนินงาน / เอกสาร+หมายเหตุ; ช่วงปีแผนเป็น dropdown จาก `plan_period` พร้อมตัวเลือก "(ค่าเดิม)" และตัดปีงบประมาณนอกช่วง; แท็บ 2 มีแผนที่ปักหมุด (Leaflet), แหล่งเงินหลายรายการ, หน่วยงาน อปท./ภายนอก; จัดการงบรายปี, ไฟล์แนบ, หมายเหตุ; ปุ่มยืนยันฉบับร่าง; ตรวจเงื่อนไขก่อนเริ่ม; ใช้ `ProjectDocumentView` แสดงเอกสาร |
 | `ManageVillagesView.vue` | `/admin/villages` | จัดการหมู่บ้าน | เพิ่ม/แก้ไขผ่าน `VillageFormModal`, เปิด-ปิด, ลบเมื่อไม่มีโครงการ, แสดงจำนวนโครงการ, มีแท็บข้อมูลพื้นฐาน |
 | `MasterDataView.vue` | `/admin/master-data/*` | จัดการข้อมูลพื้นฐาน | ใช้ component เดียวกัน 6 โหมดตาม `route.meta.masterKind`: planPeriod/infra/agency/funding/strategy (+ village ผ่านหน้าหมู่บ้าน); planPeriod ใช้ `PlanPeriodModal`; เพิ่ม/แก้ไข/ลบ/เปิด-ปิด; แสดงจำนวนโครงการที่อ้างถึง |
 
@@ -278,6 +278,7 @@ Panchumchon/
 | `MasterOptionModal.vue` | modal เพิ่ม/แก้ไขข้อมูลพื้นฐาน | หน้าข้อมูลพื้นฐาน |
 | `MasterDataTabs.vue` | แท็บสลับชนิดข้อมูลพื้นฐาน | หน้าหมู่บ้าน/ข้อมูลพื้นฐาน |
 | `ProjectDocumentView.vue` | แสดงรายละเอียดโครงการแบบเอกสาร + ไฟล์แนบ/ตัวอย่างรูป/ดาวน์โหลด | ฟอร์มโครงการ |
+| `LocationPickerMap.vue` | แผนที่ Leaflet + OpenStreetMap สำหรับปัก/ลากหมุด GPS, ค้นหาสถานที่ (Nominatim), ซูมด้วยลูกกลิ้ง, สลับชั้นแผนที่/ดาวเทียม (Esri) | ฟอร์มโครงการ (แท็บ 2) |
 
 ---
 
@@ -437,9 +438,11 @@ ManageProjectsView
       → INSERT project (progress_status = DRAFT)
   → พาไป ProjectFormView (/admin/projects/:id)
       แท็บ 1: updateProjectCore()          → project (ช่วงปีแผนเป็น dropdown จาก plan_period)
-      แท็บ 2: upsertProjectLocationBudget()→ project_location_budget
+      แท็บ 2: upsertProjectLocationBudget()→ project_location_budget (ที่ตั้ง/งบ ไม่มีแหล่งเงินแล้ว)
+               setProjectFundingSources()  → project_funding_source (หลายแหล่งเงิน)
+               setProjectExternalAgencies()→ project_external_agency (ชื่อที่พิมพ์เอง)
                upsertProjectBudgetYears()  → project_budget_year
-               setProjectAgencies()        → project_agency
+               setProjectAgencies()        → project_agency (อปท. MAIN + ภายในเดิม)
       แท็บ 3: upsertProjectPlan()          → project_plan
       แท็บ 4: uploadProjectAttachment()    → Storage + project_attachment
                addProjectNote()            → project_note
@@ -554,7 +557,7 @@ VillageSelectView
 | # | เรื่อง | สถานะ |
 |---|---|---|
 | 1 | `/admin/history` | เป็น placeholder, ไม่ได้อยู่ในเมนู, ไม่ควรให้ผู้ใช้เข้าถึง |
-| 2 | แหล่งเงินหลายรายการ | UI เลือกได้หลายรายการ แต่ DB/โค้ดบันทึกจริงแค่รายการแรก |
+| 2 | ~~แหล่งเงินหลายรายการ~~ | แก้แล้วด้วย `project_funding_source` + `project_external_agency` (ต้องสร้างตารางบน Supabase ก่อน) |
 | 3 | ป้าย "เสร็จสิ้นล่าช้า" | คำนวณแล้ว (`delayed`) แต่ยังไม่แสดงบนการ์ด/รายละเอียด |
 | 4 | ข้อความใต้ชื่อโครงการ | ใช้ข้อความคงที่ ยังไม่ผูก `project_note` ล่าสุด |
 | 5 | แก้ไขโครงการหลังเริ่มดำเนินการ | ยังไม่เปิดให้แก้บางส่วน |

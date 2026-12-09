@@ -368,6 +368,16 @@ onUnmounted(() => {
 
             <div class="flex items-start gap-2.5">
               <svg viewBox="0 0 24 24" class="mt-0.5 h-5 w-5 shrink-0 text-[#004432]" fill="none" aria-hidden="true">
+                <path d="M3 7h18v12H3zM3 7l2-3h14l2 3M16 13h2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              <p>
+                <span class="font-semibold text-[#181C1B]">แหล่งเงิน: </span>
+                <span class="text-[#505F76]">{{ project.fundingSources?.length ? project.fundingSources.join(' / ') : 'ยังไม่ระบุแหล่งเงิน' }}</span>
+              </p>
+            </div>
+
+            <div class="flex items-start gap-2.5">
+              <svg viewBox="0 0 24 24" class="mt-0.5 h-5 w-5 shrink-0 text-[#004432]" fill="none" aria-hidden="true">
                 <path d="M12 21s7-6.2 7-11a7 7 0 10-14 0c0 4.8 7 11 7 11z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
                 <circle cx="12" cy="10" r="2.5" stroke="currentColor" stroke-width="1.8" />
               </svg>

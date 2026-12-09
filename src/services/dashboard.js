@@ -4,7 +4,7 @@ import { supabase } from './supabase'
 
 // ข้อมูลที่แดชบอร์ดต้องใช้: โครงการ + หมู่บ้าน + งบประมาณ + แผนงาน
 // หมายเหตุ: RLS เปิดให้เฉพาะแอดมินอ่านตารางงบประมาณ (ท้าย supabase_policies.sql)
-const PROJECT_SELECT = `
+const PROJECT_SELECT_BASE = `
   project_id,
   project_name,
   objective,
@@ -15,9 +15,13 @@ const PROJECT_SELECT = `
   village:village_id ( village_id, village_name, moo_no ),
   infra_type:infra_type_id ( infra_type_id, type_name ),
   strategy:strategy_id ( strategy_name ),
-  project_location_budget ( budget_amount, fiscal_year, funding_source:funding_source_id ( source_name ) ),
+  project_location_budget ( budget_amount, fiscal_year ),
   project_budget_year ( fiscal_year, amount ),
   project_plan ( planned_start, planned_end )
+`
+
+const PROJECT_SELECT = `${PROJECT_SELECT_BASE},
+  project_funding_source ( funding_source:funding_source_id ( source_name ) )
 `
 
 function firstOf(value) {
@@ -28,6 +32,9 @@ function normalizeProject(row) {
   const budget = firstOf(row.project_location_budget)
   const plan = firstOf(row.project_plan)
   const budgetYearRows = row.project_budget_year ?? []
+  const fundingSources = (Array.isArray(row.project_funding_source) ? row.project_funding_source : [])
+    .map((item) => String(firstOf(item?.funding_source)?.source_name ?? '').trim())
+    .filter(Boolean)
 
   return {
     id: row.project_id,
@@ -44,7 +51,8 @@ function normalizeProject(row) {
     infraType: row.infra_type?.type_name ?? '',
     strategyName: row.strategy?.strategy_name ?? '',
     budget: Number(budget?.budget_amount ?? 0),
-    fundingSource: budget?.funding_source?.source_name ?? '',
+    fundingSource: fundingSources.join(' / '),
+    fundingSources,
     budgetYears: budgetYearRows.map((b) => b.fiscal_year),
     budgetYearAmounts: Object.fromEntries(
       budgetYearRows.map((b) => [b.fiscal_year, Number(b.amount ?? 0)]),
@@ -75,19 +83,23 @@ export async function fetchPlanYears() {
 }
 
 export async function fetchDashboardData({ planStartYear = 0, planEndYear = 0, fiscalYear = 0 } = {}) {
-  const [projectResult, villageResult] = await Promise.all([
+  const runProjects = (select) =>
     supabase
       .from('project')
-      .select(PROJECT_SELECT)
+      .select(select)
       .eq('is_deleted', false) // โครงการที่ถูกลบไม่แสดง
       .neq('progress_status', PROJECT_STATUS.DRAFT) // ฉบับร่างยังไม่นับในแดชบอร์ด/สถิติ
-      .order('created_at', { ascending: true }),
-    supabase
-      .from('village')
-      .select('village_id, village_name, moo_no')
-      .eq('is_active', true)
-      .order('moo_no', { ascending: true }),
-  ])
+      .order('created_at', { ascending: true })
+
+  let projectResult = await runProjects(PROJECT_SELECT)
+  // fallback เมื่อยังไม่มีตาราง project_funding_source
+  if (projectResult.error) projectResult = await runProjects(PROJECT_SELECT_BASE)
+
+  const villageResult = await supabase
+    .from('village')
+    .select('village_id, village_name, moo_no')
+    .eq('is_active', true)
+    .order('moo_no', { ascending: true })
 
   if (projectResult.error) throw projectResult.error
   if (villageResult.error) throw villageResult.error
