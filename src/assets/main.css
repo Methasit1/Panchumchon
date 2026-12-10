@@ -237,3 +237,116 @@ input[type='radio'] {
 }
 
 .dark .placeholder\:text-\[\#707974\]::placeholder { color: var(--text-muted) !important; }
+
+/* =====================================================================
+   Dark mode: ครอบคลุมสีโทนสว่างที่เหลือทั้งแอป
+   ===================================================================== */
+
+/* พื้นหลังเพิ่มเติม */
+.dark .bg-\[\#FCFDFD\] { background-color: var(--bg-card) !important; }
+.dark .bg-\[\#FAFCFB\] { background-color: var(--bg-subtle) !important; }
+.dark .bg-\[\#EAF6EF\] { background-color: var(--bg-active) !important; }
+.dark .bg-\[\#F1F5F9\] { background-color: var(--bg-hover) !important; }
+.dark .bg-\[\#E6ECE9\] { background-color: var(--border-soft) !important; }
+.dark .bg-\[\#EDF1EF\] { background-color: var(--bg-hover) !important; }
+.dark .bg-\[\#F8FAFC\]\/60 {
+  background-color: color-mix(in srgb, var(--bg-page) 60%, transparent) !important;
+}
+
+.dark .hover\:bg-\[\#F7FAF9\]:hover,
+.dark .hover\:bg-\[\#FAFCFB\]:hover,
+.dark .hover\:bg-\[\#DCEBE4\]:hover,
+.dark .hover\:bg-\[\#F8FAF9\]:hover { background-color: var(--bg-hover) !important; }
+
+/* เส้นขอบเพิ่มเติม */
+.dark .border-\[\#DCE5E1\],
+.dark .border-\[\#D3DDDA\],
+.dark .border-\[\#D6E1DC\],
+.dark .border-\[\#D8E2DD\],
+.dark .border-\[\#EDF1EF\] { border-color: var(--border-soft) !important; }
+.dark .border-\[\#B7DCC9\] {
+  border-color: color-mix(in srgb, var(--text-brand) 35%, transparent) !important;
+}
+.dark .border-\[\#F3D9A4\] { border-color: #5C4A1C !important; }
+.dark .border-t-\[\#1D5C48\] { border-top-color: var(--text-brand) !important; }
+.dark .hover\:border-\[\#BFD0C9\]:hover,
+.dark .hover\:border-\[\#9AA5A0\]:hover { border-color: var(--border) !important; }
+.dark .divide-\[\#E3E8E5\] > * + * { border-color: var(--border-soft) !important; }
+
+/* ตัวอักษรเพิ่มเติม */
+.dark .text-\[\#111827\],
+.dark .text-\[\#1F2937\],
+.dark .text-\[\#374151\] { color: var(--text-primary) !important; }
+.dark .text-\[\#4B5563\],
+.dark .text-\[\#475569\],
+.dark .text-\[\#5F6B68\],
+.dark .text-\[\#4B5B57\],
+.dark .text-\[\#4B5A54\] { color: var(--text-secondary) !important; }
+.dark .text-\[\#64748B\],
+.dark .text-\[\#8A9692\],
+.dark .text-\[\#94A3B8\],
+.dark .text-\[\#9AA5A0\] { color: var(--text-muted) !important; }
+.dark .text-\[\#BFC9C3\] { color: var(--text-disabled) !important; }
+.dark .text-\[\#1D5C48\]\/70 {
+  color: color-mix(in srgb, var(--text-brand) 70%, transparent) !important;
+}
+.dark .hover\:text-\[\#B91C1C\]:hover { color: var(--text-danger) !important; }
+
+.dark .placeholder\:text-\[\#9AA5A1\]::placeholder,
+.dark .placeholder\:text-\[\#9AA5A0\]::placeholder { color: var(--text-muted) !important; }
+
+/* ฟอร์มและองค์ประกอบ native */
+.dark input:not([type='checkbox']):not([type='radio']):not([type='range']),
+.dark textarea,
+.dark select {
+  color: var(--text-primary);
+}
+.dark select option {
+  background-color: var(--bg-card);
+  color: var(--text-primary);
+}
+.dark input:-webkit-autofill,
+.dark input:-webkit-autofill:hover,
+.dark input:-webkit-autofill:focus,
+.dark textarea:-webkit-autofill,
+.dark select:-webkit-autofill {
+  -webkit-text-fill-color: var(--text-primary);
+  box-shadow: 0 0 0 1000px var(--bg-input) inset;
+  caret-color: var(--text-primary);
+}
+.dark .focus\:ring-offset-2:focus { --tw-ring-offset-color: var(--bg-card) !important; }
+.dark ::selection { background-color: rgba(127, 209, 180, 0.28); }
+
+/* แผนที่ Leaflet */
+.dark .leaflet-container {
+  background-color: var(--bg-card);
+  color: var(--text-primary);
+}
+.dark .pc-map-street-tiles {
+  filter: brightness(0.72) invert(1) contrast(0.85) hue-rotate(180deg) saturate(0.55);
+}
+.dark .leaflet-bar a,
+.dark .leaflet-bar a:hover {
+  background-color: var(--bg-card);
+  color: var(--text-primary);
+  border-bottom-color: var(--border-soft);
+}
+.dark .leaflet-control-attribution {
+  background-color: color-mix(in srgb, var(--bg-card) 85%, transparent);
+  color: var(--text-secondary);
+}
+.dark .leaflet-control-attribution a { color: var(--text-brand); }
+.dark .leaflet-control-scale-line {
+  background-color: color-mix(in srgb, var(--bg-card) 70%, transparent);
+  border-color: var(--border);
+  color: var(--text-secondary);
+}
+.dark .leaflet-popup-content-wrapper,
+.dark .leaflet-popup-tip {
+  background-color: var(--bg-card);
+  color: var(--text-primary);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.5);
+}
+.dark .leaflet-popup-content { color: var(--text-primary); }
+.dark .leaflet-popup-close-button { color: var(--text-secondary); }
+

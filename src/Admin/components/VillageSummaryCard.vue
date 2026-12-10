@@ -14,9 +14,16 @@ const emit = defineEmits(['select'])
 
 const cancelledCount = computed(() => props.village.statusCounts[PROJECT_STATUS.CANCELLED] ?? 0)
 
+// จำนวนโครงการทั้งหมด (รวมที่ยกเลิก) — ใช้ตัดสินว่าการ์ดมีข้อมูลให้กดดูหรือไม่
+const hasProjects = computed(() => (props.village.projectCount ?? 0) > 0)
+
 // จำนวนโครงการที่ไม่นับสถานะยกเลิก (ใช้เป็นฐานของการ์ดและ progress)
 const activeCount = computed(() => props.village.projectCount - cancelledCount.value)
-const isEmpty = computed(() => activeCount.value === 0)
+
+// ปุ่ม "ดู N โครงการ" — ถ้ามีแต่โครงการที่ยกเลิก ให้นับทั้งหมดเพื่อให้กดเข้าไปดูได้
+const viewCount = computed(() =>
+  activeCount.value > 0 ? activeCount.value : props.village.projectCount,
+)
 
 const completedCount = computed(() => props.village.statusCounts[PROJECT_STATUS.COMPLETED] ?? 0)
 
@@ -25,27 +32,36 @@ const completedPercent = computed(() => {
   return Math.round((completedCount.value / activeCount.value) * 100)
 })
 
-// สรุปจำนวนโครงการแยกตามสถานะแบบย่อ (ไม่รวมยกเลิก)
+// สรุปจำนวนและงบประมาณของแต่ละสถานะ (รวมยกเลิกแล้ว)
 const statusItems = computed(() => [
   {
     status: PROJECT_STATUS.PENDING_APPROVAL,
     label: 'รอดำเนินการ',
     count: props.village.statusCounts[PROJECT_STATUS.PENDING_APPROVAL] ?? 0,
+    budget: props.village.statusBudgets?.[PROJECT_STATUS.PENDING_APPROVAL] ?? 0,
   },
   {
     status: PROJECT_STATUS.IN_PROGRESS,
     label: 'กำลังดำเนินการ',
     count: props.village.statusCounts[PROJECT_STATUS.IN_PROGRESS] ?? 0,
+    budget: props.village.statusBudgets?.[PROJECT_STATUS.IN_PROGRESS] ?? 0,
   },
   {
     status: PROJECT_STATUS.COMPLETED,
     label: 'เสร็จสิ้น',
     count: completedCount.value,
+    budget: props.village.statusBudgets?.[PROJECT_STATUS.COMPLETED] ?? 0,
+  },
+  {
+    status: PROJECT_STATUS.CANCELLED,
+    label: 'ยกเลิก',
+    count: cancelledCount.value,
+    budget: props.village.statusBudgets?.[PROJECT_STATUS.CANCELLED] ?? 0,
   },
 ])
 
 function selectVillage() {
-  if (isEmpty.value) return
+  if (!hasProjects.value) return
   emit('select', props.village.id)
 }
 </script>
@@ -54,16 +70,16 @@ function selectVillage() {
   <article
     :class="[
       'group flex h-full flex-col rounded-[14px] border bg-white p-4 transition',
-      isEmpty
-        ? 'border-dashed border-[#BFC9C3]'
-        : 'cursor-pointer border-[#BFC9C3]/70 hover:border-[#1D5C48]/40 hover:shadow-[0_4px_14px_rgba(15,23,42,0.06)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5C48]/30',
+      hasProjects
+        ? 'cursor-pointer border-[#BFC9C3]/70 hover:border-[#1D5C48]/40 hover:shadow-[0_4px_14px_rgba(15,23,42,0.06)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5C48]/30'
+        : 'border-dashed border-[#BFC9C3]',
     ]"
-    :role="isEmpty ? undefined : 'button'"
-    :tabindex="isEmpty ? undefined : 0"
+    :role="hasProjects ? 'button' : undefined"
+    :tabindex="hasProjects ? 0 : undefined"
     :aria-label="
-      isEmpty
-        ? undefined
-        : `เปิดหน้าจัดการโครงการของ${villageLabel(village.name)} หมู่ ${village.mooNo}`
+      hasProjects
+        ? `เปิดหน้าจัดการโครงการของ${villageLabel(village.name)} หมู่ ${village.mooNo}`
+        : undefined
     "
     @click="selectVillage"
     @keydown.enter="selectVillage"
@@ -78,9 +94,6 @@ function selectVillage() {
           {{ activeCount }}
           <span class="text-[13px] font-normal text-[#505F76]">โครงการ</span>
         </span>
-        <p v-if="cancelledCount" class="mt-[3px] text-[11px] leading-none text-[#9AA5A0]">
-          ยกเลิก {{ cancelledCount }} โครงการ
-        </p>
       </div>
     </div>
 
@@ -96,23 +109,28 @@ function selectVillage() {
         </span>
       </div>
 
-      <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] leading-[16px] text-[#505F76]">
-        <template v-if="!isEmpty">
-          <span
+      <div class="mt-2 space-y-[3px] text-[12px] leading-[16px]">
+        <template v-if="hasProjects">
+          <div
             v-for="item in statusItems"
             :key="item.status"
-            class="inline-flex items-center gap-[5px]"
+            class="flex items-center gap-[5px]"
           >
             <span class="h-2 w-2 shrink-0 rounded-full" :class="STATUS_DOT[item.status]" />
-            {{ item.label }} {{ item.count }}
-          </span>
+            <span class="min-w-0 truncate text-[#505F76]">
+              {{ item.label }} {{ item.count }}
+            </span>
+            <span class="ml-auto shrink-0 text-[11px] tabular-nums text-[#9AA5A0]">
+              {{ formatNumber(item.budget) }} บาท
+            </span>
+          </div>
         </template>
         <span v-else class="text-[12px] italic text-[#707974]">
           ยังไม่มีโครงการในแผน/ปีที่เลือก
         </span>
       </div>
 
-      <div v-if="!isEmpty" class="mt-3">
+      <div v-if="activeCount > 0" class="mt-3">
         <div class="flex items-baseline justify-between gap-2 text-[11px] leading-[15px] text-[#505F76]">
           <span>ความคืบหน้า (เสร็จสิ้น)</span>
           <span class="font-medium text-[#181C1B]">
@@ -129,12 +147,12 @@ function selectVillage() {
     </div>
 
     <div class="mt-auto pt-4">
-      <template v-if="!isEmpty">
+      <template v-if="hasProjects">
         <div
           class="flex w-full items-center justify-center gap-2 rounded-[8px] bg-[#EAF2EE] px-3 py-[9px] text-[12px] font-medium leading-none text-[#1D5C48] transition group-hover:bg-[#DCEBE3]"
         >
           <AdminIcon name="eye" class="h-4 w-4" />
-          ดู {{ activeCount }} โครงการ
+          ดู {{ viewCount }} โครงการ
         </div>
       </template>
 

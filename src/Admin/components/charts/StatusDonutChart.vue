@@ -63,7 +63,7 @@ const centerLabel = computed(() => {
   <div v-else class="flex flex-col items-center gap-5">
     <div class="relative shrink-0" :style="{ width: size + 'px', height: size + 'px' }">
       <svg :width="size" :height="size" :viewBox="`0 0 ${size} ${size}`" class="block">
-        <circle :cx="cx" :cy="cy" :r="r" fill="none" stroke="#E6ECE9" :stroke-width="stroke" />
+        <circle :cx="cx" :cy="cy" :r="r" fill="none" stroke="var(--border-soft)" :stroke-width="stroke" />
         <g>
           <circle
             v-for="seg in segments"

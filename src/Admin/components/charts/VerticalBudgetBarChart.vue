@@ -5,7 +5,7 @@ import { formatNumber, formatMillion } from '@/shared/utils/format'
 const props = defineProps({
   items: { type: Array, default: () => [] }, // { label, value, count? }
   valueLabel: { type: String, default: 'บาท' },
-  color: { type: String, default: '#1D5C48' },
+  color: { type: String, default: 'var(--brand-accent)' },
   emptyText: { type: String, default: 'ไม่มีข้อมูลในช่วงเวลาที่เลือก' },
 })
 
@@ -65,10 +65,10 @@ function xFor(i) {
               :y1="yFor(t)"
               :x2="chartW - right"
               :y2="yFor(t)"
-              :stroke="t === 0 ? '#BFC9C3' : '#E6ECE9'"
+              :stroke="t === 0 ? 'var(--border)' : 'var(--border-soft)'"
               stroke-width="1"
             />
-            <text :x="left - 8" :y="yFor(t) + 4" text-anchor="end" font-size="11" fill="#707974">
+            <text :x="left - 8" :y="yFor(t) + 4" text-anchor="end" font-size="11" fill="var(--text-muted)">
               {{ formatMillion(t) }}
             </text>
           </g>
@@ -92,7 +92,7 @@ function xFor(i) {
               :y="yFor(item.value) - 6"
               text-anchor="middle"
               font-size="11"
-              :fill="hoverIndex === i ? '#181C1B' : '#505F76'"
+              :fill="hoverIndex === i ? 'var(--text-primary)' : 'var(--text-secondary)'"
             >{{ formatMillion(item.value) }}</text>
             <!-- x label -->
             <text
@@ -100,7 +100,7 @@ function xFor(i) {
               :y="chartH - 10"
               text-anchor="middle"
               font-size="12"
-              :fill="hoverIndex === i ? '#181C1B' : '#505F76'"
+              :fill="hoverIndex === i ? 'var(--text-primary)' : 'var(--text-secondary)'"
               :font-weight="hoverIndex === i ? '600' : '400'"
             >{{ item.label }}</text>
           </g>

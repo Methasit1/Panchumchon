@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { getSession, signOut, updatePassword } from '@/services/auth'
+import ThemeToggle from '@/Admin/components/ThemeToggle.vue'
 import logo from '@/assets/logo.png'
 
 const router = useRouter()
@@ -57,6 +58,7 @@ async function handleSubmit() {
       <span class="ml-[7px] text-[14px] font-normal leading-none text-[#181C1B]">
         แผนชุมชนเทศบาลตำบลเชียงม่วน
       </span>
+      <ThemeToggle class="ml-auto" />
     </header>
 
     <main class="mx-auto w-full max-w-[1440px] px-4 pb-10">

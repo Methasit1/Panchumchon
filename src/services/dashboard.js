@@ -202,11 +202,21 @@ export function summarize(projects, villages) {
       [PROJECT_STATUS.COMPLETED]: 0,
       [PROJECT_STATUS.CANCELLED]: 0,
     }
+    // งบประมาณแยกตามสถานะ (ยกเลิกก็คิดยอดไว้ แต่ไม่รวมในงบประมาณรวม)
+    const statusBudgets = {
+      [PROJECT_STATUS.PENDING_APPROVAL]: 0,
+      [PROJECT_STATUS.IN_PROGRESS]: 0,
+      [PROJECT_STATUS.COMPLETED]: 0,
+      [PROJECT_STATUS.CANCELLED]: 0,
+    }
 
     let budget = 0
     let progressSum = 0
     for (const project of list) {
-      if (statusCounts[project.status] !== undefined) statusCounts[project.status] += 1
+      if (statusCounts[project.status] !== undefined) {
+        statusCounts[project.status] += 1
+        statusBudgets[project.status] += Number(project.budget) || 0
+      }
       if (project.status !== PROJECT_STATUS.CANCELLED) budget += project.budget
       progressSum += Number(project.progress) || 0
     }
@@ -218,6 +228,7 @@ export function summarize(projects, villages) {
       projectCount: list.length,
       budget,
       statusCounts,
+      statusBudgets,
       // ความคืบหน้าเฉลี่ย = ผลรวม % ของทุกโครงการในหมู่บ้าน ÷ จำนวนโครงการ
       avgProgress: list.length ? progressSum / list.length : 0,
     }

@@ -188,6 +188,8 @@ onMounted(() => {
   streetLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: MAX_ZOOM,
     attribution: '&copy; OpenStreetMap contributors',
+    // ใช้คลาสนี้เพื่อกลับสีแผนที่ในโหมดมืด (ดู main.css)
+    className: 'pc-map-street-tiles',
   })
   satelliteLayer = L.tileLayer(
     'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',

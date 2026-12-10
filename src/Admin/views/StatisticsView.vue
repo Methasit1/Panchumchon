@@ -310,7 +310,7 @@ watch(selectedFiscalYear, async () => {
           <h2 class="text-[15px] font-semibold leading-[20px] text-[#181C1B]">งบประมาณแยกตามปีงบประมาณ (บาท)</h2>
           <p class="mt-1 text-[12px] text-[#707974]">เรียงตามปี พ.ศ. (แกน Y หน่วยล้าน)</p>
         </header>
-        <VerticalBudgetBarChart :items="budgetByFiscalYear" value-label="บาท" color="#1D5C48" />
+        <VerticalBudgetBarChart :items="budgetByFiscalYear" value-label="บาท" color="var(--brand-accent)" />
       </article>
     </div>
 
