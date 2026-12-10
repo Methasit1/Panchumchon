@@ -203,7 +203,8 @@ onMounted(() => {
   L.control.scale({ position: 'bottomleft', imperial: false }).addTo(map)
 
   if (start) placeMarker(start)
-  if (!props.readonly) map.on('click', onMapClick)
+  // ผูก click ไว้ตลอด แล้วเช็ค readonly ใน handler — รองรับกรณีสลับโหมดอ่าน/แก้ไขภายหลัง
+  map.on('click', onMapClick)
 
   document.addEventListener('pointerdown', onDocumentPointerDown)
 })

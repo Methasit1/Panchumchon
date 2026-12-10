@@ -718,9 +718,9 @@ function removeExternalAgency(index) {
 
 // คลิก/ลากหมุดบนแผนที่ → อัปเดตพิกัดและช่องพิกัดด้านล่าง
 function onMapPick({ latitude, longitude }) {
+  // พิกัด GPS ถูกบันทึกจากการปักหมุดบนแผนที่เท่านั้น (คลิก/ลากหมุด/ค้นหา)
   locationForm.latitude = latitude
   locationForm.longitude = longitude
-  gpsInput.value = `${latitude}, ${longitude}`
   clearLocationError('gps')
 }
 
@@ -1432,35 +1432,47 @@ function goBack() {
         </div>
 
         <!-- แท็บ 2: พื้นที่และงบประมาณ -->
-        <div
-          v-else-if="activeTab === 'location'"
-          class="mt-4 rounded-[14px] border border-[#BFC9C3]/70 bg-white p-5"
-        >
-          <div>
-            <h2 class="text-[16px] font-semibold leading-[22px] text-[#181C1B]">
-              พื้นที่และงบประมาณ
-            </h2>
-            <p class="mt-1 text-[11px] leading-[17px] text-[#505F76]">
-              ปักหมุดบนแผนที่ ระบุที่ตั้ง (ไม่บังคับ) วงเงิน แหล่งเงิน และหน่วยงานผู้รับผิดชอบ
-            </p>
-          </div>
-
-          <div class="mt-4">
-            <label class="block text-[13px] font-medium text-[#181C1B]">
-              แผนที่ปักหมุดพิกัด GPS
-            </label>
-            <div class="mt-1">
-              <LocationPickerMap
-                :latitude="locationForm.latitude"
-                :longitude="locationForm.longitude"
-                :readonly="isReadOnly"
-                @pick="onMapPick"
-              />
+        <div v-else-if="activeTab === 'location'" class="mt-4 space-y-4">
+          <!-- กล่อง 1: ตำแหน่งและพิกัด GPS -->
+          <div class="rounded-[14px] border border-[#BFC9C3]/70 bg-white p-5">
+            <div>
+              <h2 class="text-[16px] font-semibold leading-[22px] text-[#181C1B]">
+                ตำแหน่งและพิกัด GPS
+              </h2>
+              <p class="mt-1 text-[11px] leading-[17px] text-[#505F76]">
+                ปักหมุดบนแผนที่เพื่อระบุตำแหน่งโครงการ (ไม่บังคับ) — พิกัดจะถูกบันทึกอัตโนมัติเมื่อกดบันทึก
+              </p>
             </div>
-          </div>
 
-          <div class="mt-4 grid gap-4 sm:grid-cols-2">
-            <div class="sm:col-span-2">
+            <div class="mt-4">
+              <label class="block text-[13px] font-medium text-[#181C1B]">
+                แผนที่ปักหมุดพิกัด GPS
+              </label>
+              <div class="mt-1">
+                <LocationPickerMap
+                  :latitude="locationForm.latitude"
+                  :longitude="locationForm.longitude"
+                  :readonly="isReadOnly"
+                  @pick="onMapPick"
+                />
+              </div>
+              <div class="mt-2 space-y-1">
+                <p class="text-[11px] leading-[15px] text-[#505F76]">
+                  พิกัด GPS จะถูกบันทึกจากการปักหมุดบนแผนที่ (คลิก/ลากหมุด หรือค้นหาบนแผนที่)
+                </p>
+                <p
+                  v-if="locationForm.latitude && locationForm.longitude"
+                  class="text-[11px] font-medium text-[#1D5C48]"
+                >
+                  พิกัดปัจจุบัน: {{ locationForm.latitude }}, {{ locationForm.longitude }}
+                </p>
+                <p v-else class="text-[11px] text-[#707974]">
+                  ยังไม่ได้ปักหมุด — คลิกบนแผนที่เพื่อเลือกตำแหน่ง
+                </p>
+              </div>
+            </div>
+
+            <div class="mt-4">
               <label class="block text-[13px] font-medium text-[#181C1B]">
                 ที่ตั้งโครงการ (ข้อความ)
               </label>
@@ -1472,27 +1484,28 @@ function goBack() {
                 placeholder="เช่น ซอย 2 บ้านหลวง หมู่ 1"
                 class="mt-1 h-11 w-full rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none placeholder:text-[#707974] focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
               />
-              <p v-if="gpsNeedsAddress" class="mt-1 text-[11px] text-red-700">
-                มีพิกัดแล้วแต่ยังไม่มีที่ตั้งโครงการ กรุณากรอกที่ตั้งเอง
+              <p class="mt-1 text-[10px] leading-[15px] text-[#707974]">
+                พิมพ์ที่ตั้งเองได้ หรือปล่อยว่างไว้แล้วใช้พิกัดจากแผนที่
               </p>
             </div>
+          </div>
 
-            <div class="sm:col-span-2">
-              <p class="text-[11px] leading-[15px] text-[#505F76]">
-                พิกัด GPS จะถูกบันทึกจากการปักหมุดบนแผนที่ (คลิก/ลากหมุด หรือค้นหาบนแผนที่)
-              </p>
-              <p
-                v-if="locationForm.latitude && locationForm.longitude"
-                class="mt-1 text-[11px] text-[#1D5C48]"
-              >
-                พิกัดปัจจุบัน: {{ locationForm.latitude }}, {{ locationForm.longitude }}
-              </p>
-            </div>
-
+          <!-- กล่อง 2: งบประมาณ -->
+          <div class="rounded-[14px] border border-[#BFC9C3]/70 bg-white p-5">
             <div>
-              <label class="block text-[13px] font-medium text-[#181C1B]">
-                งบประมาณรวม (บาท) <span class="text-[#B91C1C]">*</span>
-              </label>
+              <h2 class="text-[16px] font-semibold leading-[22px] text-[#181C1B]">
+                งบประมาณ
+              </h2>
+              <p class="mt-1 text-[11px] leading-[17px] text-[#505F76]">
+                วงเงินงบประมาณรวม และปีที่ได้รับอนุมัติ
+              </p>
+            </div>
+
+            <div class="mt-4 grid gap-4 sm:grid-cols-2">
+              <div>
+                <label class="block text-[13px] font-medium text-[#181C1B]">
+                  งบประมาณรวม (บาท) <span class="text-[#B91C1C]">*</span>
+                </label>
               <input
                 v-model="locationForm.budgetAmount"
                 type="number"
@@ -1553,23 +1566,28 @@ function goBack() {
                 {{ locationFieldErrors.budgetYearAmounts }}
               </p>
             </div>
+            </div>
+          </div>
 
-            <div class="sm:col-span-2 border-t border-[#E3E8E5] pt-4">
-              <h3 class="text-[14px] font-semibold text-[#181C1B]">
+          <!-- กล่อง 3: แหล่งเงิน -->
+          <div class="rounded-[14px] border border-[#BFC9C3]/70 bg-white p-5">
+            <div>
+              <h2 class="text-[16px] font-semibold leading-[22px] text-[#181C1B]">
                 แหล่งเงิน <span class="text-[#B91C1C]">*</span>
-              </h3>
-              <p class="mt-0.5 text-[10px] leading-[15px] text-[#707974]">
+              </h2>
+              <p class="mt-1 text-[11px] leading-[17px] text-[#505F76]">
                 แหล่งเงินแบ่งเป็น <span class="font-medium text-[#181C1B]">แหล่งเงินภายใน</span>
                 (เลือกจากข้อมูลพื้นฐาน) และ
                 <span class="font-medium text-[#181C1B]">แหล่งเงินอื่น ๆ</span> (พิมพ์ระบุเอง)
               </p>
+            </div>
 
-              <div class="mt-3 rounded-[10px] border border-[#E3E8E5] bg-[#F8FAFC]/60 p-3">
-                <p class="text-[12px] font-medium text-[#181C1B]">แหล่งเงินภายใน</p>
-                <div
-                  v-if="fundingSources.length"
-                  class="mt-2 grid gap-1 sm:grid-cols-2"
-                >
+            <div class="mt-3 rounded-[10px] border border-[#E3E8E5] bg-[#F8FAFC]/60 p-3">
+              <p class="text-[12px] font-medium text-[#181C1B]">แหล่งเงินภายใน</p>
+              <div
+                v-if="fundingSources.length"
+                class="mt-2 flex flex-wrap items-center gap-x-6 gap-y-2"
+              >
                   <label
                     v-for="source in fundingSources"
                     :key="source.funding_source_id"
@@ -1657,16 +1675,18 @@ function goBack() {
               </p>
             </div>
 
-            <div class="sm:col-span-2 border-t border-[#E3E8E5] pt-4">
-              <h3 class="text-[14px] font-semibold text-[#181C1B]">
+          <!-- กล่อง 4: หน่วยงานผู้รับผิดชอบ -->
+          <div class="rounded-[14px] border border-[#BFC9C3]/70 bg-white p-5">
+            <div>
+              <h2 class="text-[16px] font-semibold leading-[22px] text-[#181C1B]">
                 หน่วยงานผู้รับผิดชอบ
-              </h3>
-              <p class="mt-0.5 text-[10px] leading-[15px] text-[#707974]">
-                เลือกหน่วยงาน อปท. หลัก (dropdown) และเพิ่มหน่วยงานภายนอกได้ทั้งจากข้อมูลพื้นฐาน (ติ๊กเลือก) หรือพิมพ์ชื่อเอง
+              </h2>
+              <p class="mt-1 text-[11px] leading-[17px] text-[#505F76]">
+                เลือกหน่วยงาน อปท. หลัก (dropdown) และเพิ่มหน่วยงานภายนอกจากข้อมูลพื้นฐาน (ติ๊กเลือก)
               </p>
             </div>
 
-            <div class="sm:col-span-2">
+            <div class="mt-4">
               <label class="block text-[13px] font-medium text-[#181C1B]">
                 หน่วยงานองค์กรปกครองส่วนท้องถิ่น (หลัก)
               </label>
@@ -1692,11 +1712,11 @@ function goBack() {
               </div>
             </div>
 
-            <div class="sm:col-span-2">
+            <div class="mt-4">
               <p class="text-[13px] font-medium text-[#181C1B]">หน่วยงานภายนอก (จากข้อมูลพื้นฐาน)</p>
               <div
                 v-if="agencies.filter((a) => a.agency_type === 'EXTERNAL').length"
-                class="mt-2 grid gap-2 sm:grid-cols-2"
+                class="mt-2 flex flex-wrap items-center gap-x-6 gap-y-2"
               >
                 <label
                   v-for="agency in agencies.filter((a) => a.agency_type === 'EXTERNAL')"
