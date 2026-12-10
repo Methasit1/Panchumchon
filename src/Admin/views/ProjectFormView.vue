@@ -5,8 +5,7 @@ import { currentBuddhistYear } from '@/shared/utils/buddhistYear'
 import { formatThaiDateTime } from '@/shared/utils/thaiDate'
 import { PROJECT_STATUS } from '@/shared/constants/status'
 import { villageLabel } from '@/shared/utils/village'
-import { parseGpsInput, parseMapInput } from '@/shared/utils/gps'
-import { reverseGeocode } from '@/services/geocoding'
+
 import {
   addProjectNote,
   confirmDraftProject,
@@ -179,14 +178,7 @@ const stagedNotes = ref([])
 // เก็บ id หลังสร้างการ์ดสำเร็จ เพื่อกันสร้างโครงการซ้ำถ้าบันทึกส่วนย่อยพังกลางทาง
 const createdProjectId = ref(null)
 
-const gpsInput = ref('')
-const gpsApplying = ref(false)
 
-// มีพิกัดแล้วแต่ยังไม่มีชื่อสถานที่ → เตือนให้กรอกที่ตั้งเอง (ไม่บล็อกการบันทึก)
-const gpsNeedsAddress = computed(() => {
-  const { latitude, longitude } = parseMapInput(gpsInput.value)
-  return latitude !== null && longitude !== null && !locationForm.locationText.trim()
-})
 
 const stagedFiles = ref([])
 const showInput = reactive({ doc: true, before: true, after: true })
@@ -294,20 +286,7 @@ function clearCoreError(field) {
   coreFieldErrors[field] = ''
 }
 
-// ตรวจรูปแบบ/ช่วงค่าพิกัด GPS — ใช้ทั้งตอนกด "ถัดไป", ตอนบันทึก และตอนกด "แปลงพิกัด"
-function gpsInputMessage() {
-  const text = gpsInput.value.trim()
-  if (!text) return ''
 
-  const { latitude, longitude, isShort } = parseMapInput(text)
-  if (isShort) {
-    return 'ลิงก์ย่อของ Google Maps อ่านไม่ได้ กรุณาคัดลอก URL เต็มที่มี @lat,lng มาแทน'
-  }
-  if (latitude === null || longitude === null) {
-    return 'พิกัดไม่ถูกต้อง กรุณากรอก "ละติจูด, ลองจิจูด" เช่น 18.7883, 98.9853 (ละติจูด -90 ถึง 90, ลองจิจูด -180 ถึง 180)'
-  }
-  return ''
-}
 
 // กฎของแท็บ 2 — งบประมาณรวม, จำนวนเงินรายปี, ปีที่อนุมัติ, แหล่งเงิน และพิกัด GPS
 function locationFieldMessages() {
@@ -334,7 +313,7 @@ function locationFieldMessages() {
       locationForm.fundingSourceIds.length || locationForm.externalFundingSources.length
         ? ''
         : 'กรุณาเลือกแหล่งเงินภายในหรือระบุแหล่งเงินอื่น ๆ อย่างน้อย 1 รายการ',
-    gps: gpsInputMessage(),
+    gps: '',
   }
 }
 
@@ -493,10 +472,7 @@ async function loadProject() {
     locationForm.externalFundingSources = (data.externalFundingSources ?? []).filter(Boolean)
 
     // ซิงก์ช่องวางพิกัดกับค่าที่บันทึกไว้ เพื่อไม่ให้ค่าที่เห็นกับค่าที่บันทึกไม่ตรงกัน
-    gpsInput.value =
-      data.location?.latitude && data.location?.longitude
-        ? `${data.location.latitude}, ${data.location.longitude}`
-        : ''
+
 
     planForm.plannedStart = data.plan?.plannedStart ?? ''
     planForm.plannedEnd = data.plan?.plannedEnd ?? ''
@@ -653,73 +629,9 @@ function onPlanPeriodChange() {
   )
 }
 
-// วางลิงก์ Google Maps หรือพิกัด แล้วเติมทั้งพิกัด GPS และที่ตั้งโครงการ
-async function applyGps() {
-  if (gpsApplying.value) return
+// (โหมด A: ไม่แปลงพิกัดเป็นที่อยู่แล้ว — ที่ตั้งพิมพ์เองได้ ไม่บังคับ แสดง GPS แยก)
 
-  if (!gpsInput.value.trim()) {
-    const message = 'กรุณาวางลิงก์ Google Maps หรือพิกัดก่อนกดแปลงพิกัด'
-    locationFieldErrors.gps = message
-    showSaveMessage(message, true)
-    return
-  }
 
-  const message = gpsInputMessage()
-  if (message) {
-    locationFieldErrors.gps = message
-    showSaveMessage(message, true)
-    return
-  }
-
-  locationFieldErrors.gps = ''
-  const { latitude, longitude, placeName } = parseMapInput(gpsInput.value)
-
-  locationForm.latitude = latitude
-  locationForm.longitude = longitude
-  gpsInput.value = `${latitude}, ${longitude}`
-
-  // กด "แปลงพิกัด" ถือว่าเป็นคำสั่งชัดเจน → อัปเดตที่ตั้งโครงการทับค่าเดิมเสมอ
-  if (placeName) {
-    locationForm.locationText = placeName
-    showSaveMessage('แปลงพิกัดและที่ตั้งโครงการเรียบร้อยแล้ว')
-    return
-  }
-
-  gpsApplying.value = true
-  try {
-    const address = await reverseGeocode(latitude, longitude)
-    if (address) {
-      locationForm.locationText = address
-      showSaveMessage('แปลงพิกัดและที่ตั้งโครงการเรียบร้อยแล้ว')
-    } else if (!locationForm.locationText.trim()) {
-      showSaveMessage('ได้พิกัดแล้ว แต่ไม่พบที่อยู่สำหรับพิกัดนี้ กรุณากรอกที่ตั้งเอง', true)
-    } else {
-      showSaveMessage('อัปเดตพิกัดแล้ว แต่ไม่พบที่อยู่ใหม่ จึงคงที่ตั้งเดิมไว้')
-    }
-  } finally {
-    gpsApplying.value = false
-  }
-}
-
-// ซิงก์ค่าพิกัดจากช่องข้อความ (ถ้าล้างช่อง ให้ล้างพิกัดเดิมด้วย)
-function syncGpsFromInput() {
-  const text = gpsInput.value.trim()
-  if (!text) {
-    locationForm.latitude = ''
-    locationForm.longitude = ''
-    return
-  }
-  const { latitude, longitude } = parseGpsInput(text)
-  if (latitude !== null && longitude !== null) {
-    locationForm.latitude = latitude
-    locationForm.longitude = longitude
-  }
-}
-
-function onGpsInput() {
-  clearLocationError('gps')
-  syncGpsFromInput()
-}
 
 function toggleFundingSource(id) {
   const key = String(id)
@@ -799,7 +711,6 @@ function goNext() {
   if (activeTab.value === 'core' && !validateCoreFields()) return
   if (activeTab.value === 'location') {
     if (!validateLocationFields()) return
-    syncGpsFromInput()
   }
   if (!isLastTab.value) activeTab.value = tabItems[activeTabIndex.value + 1].key
 }
@@ -822,7 +733,6 @@ async function persistAll({ requireAll = true } = {}) {
     if (!validateDraftValues()) return false
   }
 
-  syncGpsFromInput()
   saving.value = true
   try {
     let id = projectId.value ?? createdProjectId.value
@@ -974,6 +884,10 @@ async function handleCreate() {
 
 function requestCreate() {
   if (saving.value) return
+  if (!validateFormBeforeSave()) {
+    showSaveMessage('กรุณากรอกข้อมูลในแท็บที่ยังไม่ครบให้ครบถ้วน (ระบบพาไปให้แล้ว)', true)
+    return
+  }
   confirmCreateProject.value = true
 }
 
@@ -1506,7 +1420,7 @@ function goBack() {
               พื้นที่และงบประมาณ
             </h2>
             <p class="mt-1 text-[11px] leading-[17px] text-[#505F76]">
-              ปักหมุดตำแหน่ง ระบุที่ตั้ง วงเงิน แหล่งเงิน และหน่วยงานผู้รับผิดชอบ
+              ปักหมุดบนแผนที่ ระบุที่ตั้ง (ไม่บังคับ) วงเงิน แหล่งเงิน และหน่วยงานผู้รับผิดชอบ
             </p>
           </div>
 
@@ -1543,33 +1457,8 @@ function goBack() {
             </div>
 
             <div class="sm:col-span-2">
-              <label class="block text-[13px] font-medium text-[#181C1B]">
-                พิกัด GPS (วางลิงก์หรือ lat, lng)
-              </label>
-              <div class="mt-1 flex gap-2">
-                <input
-                  v-model="gpsInput"
-                  type="text"
-                  :disabled="isReadOnly || gpsApplying"
-                  placeholder="วางลิงก์ Google Maps หรือ 18.7883, 98.9853"
-                  class="h-11 flex-1 rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none placeholder:text-[#707974] focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
-                  @input="onGpsInput"
-                />
-                <button
-                  type="button"
-                  class="h-11 shrink-0 rounded-[8px] border border-[#BFC9C3] bg-white px-4 text-[12px] text-[#181C1B] transition hover:bg-[#F1F4F2] disabled:opacity-50"
-                  :disabled="isReadOnly || gpsApplying"
-                  @click="applyGps"
-                >
-                  {{ gpsApplying ? 'กำลังแปลง…' : 'แปลงพิกัด' }}
-                </button>
-              </div>
-              <p class="mt-1 text-[10px] leading-[15px] text-[#707974]">
-                วางลิงก์แล้วกด "แปลงพิกัด" → ได้ทั้งพิกัด GPS และที่ตั้งโครงการอัตโนมัติ
-                (ถ้าลิงก์ย่ออ่านไม่ได้ ให้คัดลอก URL เต็มที่มี @lat,lng)
-              </p>
-              <p v-if="locationFieldErrors.gps" class="mt-1 text-[11px] text-red-700">
-                {{ locationFieldErrors.gps }}
+              <p class="text-[11px] leading-[15px] text-[#505F76]">
+                พิกัด GPS จะถูกบันทึกจากการปักหมุดบนแผนที่ (คลิก/ลากหมุด หรือค้นหาบนแผนที่)
               </p>
               <p
                 v-if="locationForm.latitude && locationForm.longitude"
@@ -1658,7 +1547,7 @@ function goBack() {
                 <p class="text-[12px] font-medium text-[#181C1B]">แหล่งเงินภายใน</p>
                 <div
                   v-if="fundingSources.length"
-                  class="mt-2 grid gap-2 sm:grid-cols-2"
+                  class="mt-2 grid gap-1 sm:grid-cols-2"
                 >
                   <label
                     v-for="source in fundingSources"
@@ -1783,12 +1672,10 @@ function goBack() {
             </div>
 
             <div class="sm:col-span-2">
-              <label class="block text-[13px] font-medium text-[#181C1B]">
-                หน่วยงานภายนอก (จากข้อมูลพื้นฐาน)
-              </label>
+              <p class="text-[13px] font-medium text-[#181C1B]">หน่วยงานภายนอก (จากข้อมูลพื้นฐาน)</p>
               <div
                 v-if="agencies.filter((a) => a.agency_type === 'EXTERNAL').length"
-                class="mt-2 grid gap-2 rounded-[8px] border border-[#BFC9C3] bg-white px-3 py-3 sm:grid-cols-2"
+                class="mt-2 grid gap-2 sm:grid-cols-2"
               >
                 <label
                   v-for="agency in agencies.filter((a) => a.agency_type === 'EXTERNAL')"
@@ -1808,62 +1695,13 @@ function goBack() {
               </div>
               <p
                 v-else
-                class="mt-1 rounded-[8px] border border-[#E3E8E5] bg-[#F8FAFC] px-3 py-2 text-[12px] text-[#707974]"
+                class="mt-2 text-[12px] text-[#707974]"
               >
                 ยังไม่มีหน่วยงานภายนอกในข้อมูลพื้นฐาน
               </p>
             </div>
 
-            <div class="sm:col-span-2">
-              <label class="block text-[13px] font-medium text-[#181C1B]">
-                หน่วยงานภายนอกอื่น ๆ (ระบุเอง)
-              </label>
-
-              <div v-if="!isReadOnly" class="mt-1 flex flex-wrap gap-2">
-                <input
-                  v-model="externalAgencyInput"
-                  type="text"
-                  maxlength="200"
-                  placeholder="พิมพ์ชื่อหน่วยงานภายนอก เช่น อบจ.พะเยา"
-                  class="h-11 min-w-[220px] flex-1 rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none placeholder:text-[#707974] focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
-                  @keydown.enter.prevent="addExternalAgency"
-                  @input="externalAgencyError = ''"
-                />
-                <button
-                  type="button"
-                  class="h-11 shrink-0 rounded-[8px] border border-[#BFC9C3] bg-white px-4 text-[12px] text-[#181C1B] transition hover:bg-[#F1F4F2]"
-                  @click="addExternalAgency"
-                >
-                  เพิ่มรายการ
-                </button>
-              </div>
-              <p v-if="externalAgencyError" class="mt-1 text-[11px] text-red-700">
-                {{ externalAgencyError }}
-              </p>
-
-              <ul v-if="planForm.externalAgencies.length" class="mt-2 flex flex-wrap gap-2">
-                <li
-                  v-for="(name, index) in planForm.externalAgencies"
-                  :key="name"
-                  class="inline-flex items-center gap-1.5 rounded-full bg-[#EAF2EE] px-3 py-1.5 text-[12px] text-[#1D5C48]"
-                >
-                  <span class="max-w-[280px] truncate">{{ name }}</span>
-                  <button
-                    v-if="!isReadOnly"
-                    type="button"
-                    class="rounded-full px-1 text-[13px] leading-none text-[#1D5C48]/70 transition hover:text-[#B91C1C]"
-                    :aria-label="`ลบหน่วยงาน ${name}`"
-                    @click="removeExternalAgency(index)"
-                  >
-                    ✕
-                  </button>
-                </li>
-              </ul>
-              <p v-else class="mt-2 text-[12px] text-[#707974]">ยังไม่มีหน่วยงานภายนอกอื่น ๆ</p>
-              <p class="mt-1 text-[10px] leading-[15px] text-[#707974]">
-                พิมพ์ชื่อแล้วกด Enter หรือ "เพิ่มรายการ" — เก็บเฉพาะในโครงการนี้ (ถ้ามีชื่อซ้ำกับรายการจากข้อมูลพื้นฐานจะแจ้งเตือน)
-              </p>
-            </div>
+            <!-- ซ่อนส่วน "หน่วยงานภายนอกอื่น ๆ (ระบุเอง)" ไปก่อน ตามคำขอ (ยังคงข้อมูลเดิมใน DB ไม่ลบ) -->
           </div>
         </div>
 
