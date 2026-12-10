@@ -75,7 +75,6 @@ const starting = ref(false)
 const confirmDraft = ref(false)
 const confirmingDraft = ref(false)
 const confirmSaveProject = ref(false)
-const confirmCreateProject = ref(false)
 let toastTimer = null
 let saveTimer = null
 
@@ -878,7 +877,6 @@ async function confirmSaveRun() {
 async function handleCreate() {
   const ok = await persistAll()
   if (!ok) return
-  confirmCreateProject.value = false
   router.push({ path: '/admin/projects', query: { created: '1' } })
 }
 
@@ -888,13 +886,10 @@ function requestCreate() {
     showSaveMessage('กรุณากรอกข้อมูลในแท็บที่ยังไม่ครบให้ครบถ้วน (ระบบพาไปให้แล้ว)', true)
     return
   }
-  confirmCreateProject.value = true
+  handleCreate()
 }
 
-async function confirmCreateRun() {
-  if (saving.value) return
-  await handleCreate()
-}
+
 
 // ตรวจแท็บ 1 แล้วค่อยให้ยืนยัน จากนั้นจึงบันทึกและเปลี่ยนสถานะ
 function requestStart() {
