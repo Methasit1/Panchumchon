@@ -2284,6 +2284,17 @@ function goBack() {
       @confirm="confirmCreateRun"
     />
 
+    <!-- ยืนยันบันทึกการเปลี่ยนแปลง (โหมดแก้ไข) -->
+    <ConfirmDialog
+      v-if="confirmSaveProject"
+      title="ยืนยันการบันทึกการเปลี่ยนแปลง"
+      message="ยืนยันบันทึกการแก้ไขข้อมูลโครงการนี้ใช่หรือไม่?"
+      confirm-label="ยืนยันบันทึก"
+      :loading="saving"
+      @cancel="confirmSaveProject = false"
+      @confirm="confirmSaveRun"
+    />
+
     <!-- Toast notification -->
     <transition name="toast">
       <div
