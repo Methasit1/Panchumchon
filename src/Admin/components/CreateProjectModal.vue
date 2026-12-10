@@ -77,7 +77,7 @@ function validate() {
   errors.villageId = form.villageId ? '' : 'กรุณาเลือกหมู่บ้าน'
   errors.ranking = (() => {
     const text = String(form.ranking ?? '').trim()
-    if (!text) return 'กรุณากรอกลำดับโครงการ'
+    if (!text) return ''
     const value = Number(text)
     return Number.isInteger(value) && value >= 1 && value <= 99
       ? ''
@@ -102,7 +102,7 @@ function confirmSubmitRun() {
   if (!selectedPeriod.value) return
   emit('submit', {
     villageId: Number(form.villageId),
-    ranking: Number(form.ranking),
+    ranking: form.ranking === '' ? null : Number(form.ranking),
     name: form.name,
     infraTypeId: Number(form.infraTypeId),
     strategyId: Number(form.strategyId),
@@ -213,7 +213,8 @@ function confirmSubmitRun() {
             <!-- ลำดับโครงการ (Ranking) -->
             <div>
               <label for="project-ranking" class="block text-[13px] font-medium text-[#181C1B]">
-                ลำดับโครงการ (Ranking) <span class="text-[#B91C1C]">*</span>
+                ลำดับโครงการ (Ranking)
+                <span class="text-[11px] font-normal text-[#707974]">(ไม่บังคับ)</span>
               </label>
               <input
                 id="project-ranking"

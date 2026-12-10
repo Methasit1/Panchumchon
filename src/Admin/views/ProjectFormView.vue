@@ -264,7 +264,7 @@ function coreFieldMessages() {
     villageId: !isCreateMode.value || coreForm.villageId ? '' : 'กรุณาเลือกหมู่บ้าน',
     ranking: (() => {
       const text = String(coreForm.ranking ?? '').trim()
-      if (!text) return 'กรุณากรอกลำดับโครงการ'
+      if (!text) return ''
       const value = Number(text)
       return Number.isInteger(value) && value >= 1 && value <= 99
         ? ''
@@ -1329,7 +1329,8 @@ function goBack() {
 
             <div>
               <label class="block text-[13px] font-medium text-[#181C1B]">
-                ลำดับโครงการ (Ranking) <span class="text-[#B91C1C]">*</span>
+                ลำดับโครงการ (Ranking)
+                <span class="text-[11px] font-normal text-[#707974]">(ไม่บังคับ)</span>
               </label>
               <input
                 v-model="coreForm.ranking"
