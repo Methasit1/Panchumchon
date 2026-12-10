@@ -141,18 +141,102 @@ export async function updatePlanPeriod(id, { startYear, endYear, isActive }) {
   return normalizePeriod(data)
 }
 
-// นับโครงการที่ "บล็อกการลบช่วงปีแผน" = สถานะ ร่าง / รอดำเนินการ / กำลังดำเนินการ ที่อยู่ในช่วงปีแผน
-export async function countPlanPeriodProjects({ startYear, endYear, periodId: _periodId } = {}) {
-  const { count, error } = await supabase
-    .from('project')
-    .select('project_id', { count: 'exact', head: true })
-    .eq('is_deleted', false)
-    .gte('plan_year', startYear)
-    .lte('plan_year', endYear)
-    .in('progress_status', ['DRAFT', 'PENDING_APPROVAL', 'IN_PROGRESS'])
+// สถานะที่ถือว่า "ยังใช้งานอยู่" → นับเป็นโครงการและบล็อกการลบช่วงปีแผน
+const BLOCKING_PROJECT_STATUSES = ['DRAFT', 'PENDING_APPROVAL', 'IN_PROGRESS']
 
-  if (error) throw error
-  return count ?? 0
+function planYearRange(row) {
+  const start = toNumber(row.plan_year)
+  const end = toNumber(row.plan_end_year) || start
+  return { start, end }
+}
+
+function periodSpan(period) {
+  return period.endYear - period.startYear
+}
+
+// เลือกช่วงปีแผน "ช่วงเดียว" ของแต่ละโครงการ เพื่อไม่ให้นับซ้ำเมื่อหลายช่วงปีทับซ้อนกัน
+// ลำดับการเลือก: plan_period_id → ปีเริ่ม/สิ้นสุดตรงกัน → ช่วงที่ครอบคลุมทั้งช่วง → ช่วงที่เริ่มใกล้ปีโครงการที่สุด
+function resolvePeriodId(row, periods) {
+  const linkedId = row.plan_period_id != null ? String(row.plan_period_id) : ''
+  if (linkedId && periods.some((period) => period.id === linkedId)) return linkedId
+
+  const { start, end } = planYearRange(row)
+  if (!start) return ''
+
+  const exact = periods.filter(
+    (period) => period.startYear === start && period.endYear === end,
+  )
+  if (exact.length) {
+    return [...exact].sort(
+      (a, b) => periodSpan(a) - periodSpan(b) || b.startYear - a.startYear,
+    )[0].id
+  }
+
+  const containing = periods.filter(
+    (period) => period.startYear <= start && period.endYear >= end,
+  )
+  if (containing.length) {
+    return [...containing].sort(
+      (a, b) => periodSpan(a) - periodSpan(b) || b.startYear - a.startYear,
+    )[0].id
+  }
+
+  const started = periods.filter((period) => period.startYear <= start)
+  if (started.length) {
+    return [...started].sort(
+      (a, b) => b.startYear - a.startYear || periodSpan(a) - periodSpan(b),
+    )[0].id
+  }
+
+  return ''
+}
+
+async function fetchBlockingProjects() {
+  const baseSelect = 'project_id, plan_year, plan_end_year, progress_status'
+  const query = (select) =>
+    supabase
+      .from('project')
+      .select(select)
+      .eq('is_deleted', false)
+      .in('progress_status', BLOCKING_PROJECT_STATUSES)
+
+  let { data, error } = await query(`plan_period_id, ${baseSelect}`)
+
+  // environment ที่ยังไม่ได้รัน SQL เพิ่มคอลัมน์ → ถอยไปจับคู่ตามปีแทน
+  if (error) {
+    const retry = await query(baseSelect)
+    if (retry.error) throw retry.error
+    return retry.data ?? []
+  }
+
+  return data ?? []
+}
+
+// นับโครงการที่บล็อกการลบ แยกตามช่วงปีแผน (แต่ละโครงการถูกนับเพียงช่วงเดียว)
+async function loadBlockingProjectCounts() {
+  const [periods, rows] = await Promise.all([fetchPlanPeriods(), fetchBlockingProjects()])
+  const counts = new Map()
+
+  for (const row of rows) {
+    const periodId = resolvePeriodId(row, periods)
+    if (!periodId) continue
+    counts.set(periodId, (counts.get(periodId) || 0) + 1)
+  }
+
+  return { periods, counts }
+}
+
+// นับโครงการที่ "บล็อกการลบช่วงปีแผน" = สถานะ ร่าง / รอดำเนินการ / กำลังดำเนินการ ที่ผูกกับช่วงปีนั้น
+export async function countPlanPeriodProjects({ startYear, endYear, periodId } = {}) {
+  const { periods, counts } = await loadBlockingProjectCounts()
+  const target =
+    periods.find((period) => String(period.id) === String(periodId ?? '')) ??
+    periods.find(
+      (period) =>
+        period.startYear === toNumber(startYear) && period.endYear === toNumber(endYear),
+    )
+
+  return target ? counts.get(target.id) ?? 0 : 0
 }
 
 export async function setPlanPeriodActive(id, isActive) {
@@ -190,33 +274,12 @@ export async function deletePlanPeriod(period) {
 }
 
 // รายการช่วงปีแผนพร้อมจำนวนโครงการที่ "บล็อกการลบ" (ร่าง/รอดำเนินการ/กำลังดำเนินการ)
+// โครงการแต่ละตัวนับเพียงช่วงเดียว → ช่วงปีที่ทับซ้อนกันจะไม่ขึ้นจำนวนซ้ำ
 export async function fetchPlanPeriodsWithCounts() {
-  const [periods, projectRows] = await Promise.all([
-    fetchPlanPeriods(),
-    supabase
-      .from('project')
-      .select('plan_year, progress_status')
-      .eq('is_deleted', false)
-      .then(({ data, error }) => {
-        if (error) throw error
-        return data ?? []
-      }),
-  ])
-
-  const blockingYears = projectRows
-    .filter(
-      (row) =>
-        row.progress_status === 'DRAFT' ||
-        row.progress_status === 'PENDING_APPROVAL' ||
-        row.progress_status === 'IN_PROGRESS',
-    )
-    .map((row) => toNumber(row.plan_year))
-    .filter(Boolean)
+  const { periods, counts } = await loadBlockingProjectCounts()
 
   return periods.map((period) => ({
     ...period,
-    projectCount: blockingYears.filter(
-      (year) => year >= period.startYear && year <= period.endYear,
-    ).length,
+    projectCount: counts.get(period.id) ?? 0,
   }))
 }
