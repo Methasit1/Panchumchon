@@ -141,9 +141,6 @@ export async function updatePlanPeriod(id, { startYear, endYear, isActive }) {
   return normalizePeriod(data)
 }
 
-// สถานะที่ถือว่า "ยังใช้งานอยู่" → นับเป็นโครงการและบล็อกการลบช่วงปีแผน
-const BLOCKING_PROJECT_STATUSES = ['DRAFT', 'PENDING_APPROVAL', 'IN_PROGRESS']
-
 function planYearRange(row) {
   const start = toNumber(row.plan_year)
   const end = toNumber(row.plan_end_year) || start
@@ -191,14 +188,18 @@ function resolvePeriodId(row, periods) {
   return ''
 }
 
-async function fetchBlockingProjects() {
+function emptyProjectStats() {
+  return { draft: 0, pending: 0, inProgress: 0, completed: 0, cancelled: 0 }
+}
+
+function blockingCount(stats) {
+  return stats.draft + stats.pending + stats.inProgress
+}
+
+async function fetchProjects() {
   const baseSelect = 'project_id, plan_year, plan_end_year, progress_status'
   const query = (select) =>
-    supabase
-      .from('project')
-      .select(select)
-      .eq('is_deleted', false)
-      .in('progress_status', BLOCKING_PROJECT_STATUSES)
+    supabase.from('project').select(select).eq('is_deleted', false)
 
   let { data, error } = await query(`plan_period_id, ${baseSelect}`)
 
@@ -212,23 +213,30 @@ async function fetchBlockingProjects() {
   return data ?? []
 }
 
-// นับโครงการที่บล็อกการลบ แยกตามช่วงปีแผน (แต่ละโครงการถูกนับเพียงช่วงเดียว)
-async function loadBlockingProjectCounts() {
-  const [periods, rows] = await Promise.all([fetchPlanPeriods(), fetchBlockingProjects()])
-  const counts = new Map()
+// สรุปจำนวนโครงการแยกตามสถานะของแต่ละช่วงปีแผน (แต่ละโครงการถูกนับเพียงช่วงเดียว)
+async function loadProjectStats() {
+  const [periods, rows] = await Promise.all([fetchPlanPeriods(), fetchProjects()])
+  const statsByPeriod = new Map()
 
   for (const row of rows) {
     const periodId = resolvePeriodId(row, periods)
     if (!periodId) continue
-    counts.set(periodId, (counts.get(periodId) || 0) + 1)
+
+    const stats = statsByPeriod.get(periodId) ?? emptyProjectStats()
+    if (row.progress_status === 'DRAFT') stats.draft += 1
+    else if (row.progress_status === 'PENDING_APPROVAL') stats.pending += 1
+    else if (row.progress_status === 'IN_PROGRESS') stats.inProgress += 1
+    else if (row.progress_status === 'COMPLETED') stats.completed += 1
+    else if (row.progress_status === 'CANCELLED') stats.cancelled += 1
+    statsByPeriod.set(periodId, stats)
   }
 
-  return { periods, counts }
+  return { periods, statsByPeriod }
 }
 
 // นับโครงการที่ "บล็อกการลบช่วงปีแผน" = สถานะ ร่าง / รอดำเนินการ / กำลังดำเนินการ ที่ผูกกับช่วงปีนั้น
 export async function countPlanPeriodProjects({ startYear, endYear, periodId } = {}) {
-  const { periods, counts } = await loadBlockingProjectCounts()
+  const { periods, statsByPeriod } = await loadProjectStats()
   const target =
     periods.find((period) => String(period.id) === String(periodId ?? '')) ??
     periods.find(
@@ -236,7 +244,9 @@ export async function countPlanPeriodProjects({ startYear, endYear, periodId } =
         period.startYear === toNumber(startYear) && period.endYear === toNumber(endYear),
     )
 
-  return target ? counts.get(target.id) ?? 0 : 0
+  if (!target) return 0
+  const stats = statsByPeriod.get(target.id)
+  return stats ? blockingCount(stats) : 0
 }
 
 export async function setPlanPeriodActive(id, isActive) {
@@ -261,7 +271,7 @@ export async function deletePlanPeriod(period) {
 
   if (projectCount > 0) {
     throw new Error(
-      `ไม่สามารถลบช่วงปีแผน ${startYear}–${endYear} ได้ เนื่องจากยังมีโครงการที่ยังไม่เสร็จสิ้นหรือยังไม่ยกเลิกอยู่ ${projectCount} โครงการ`,
+      `ไม่สามารถลบช่วงปีแผน ${startYear}–${endYear} ได้ เนื่องจากยังมีโครงการสถานะ ร่าง/รอดำเนินการ/กำลังดำเนินการ อยู่ ${projectCount} โครงการ`,
     )
   }
 
@@ -273,13 +283,22 @@ export async function deletePlanPeriod(period) {
   if (error) throw error
 }
 
-// รายการช่วงปีแผนพร้อมจำนวนโครงการที่ "บล็อกการลบ" (ร่าง/รอดำเนินการ/กำลังดำเนินการ)
+// รายการช่วงปีแผนพร้อมจำนวนโครงการแยกตามสถานะ
+// projectCount = จำนวนที่บล็อกการลบ (ร่าง/รอดำเนินการ/กำลังดำเนินการ)
 // โครงการแต่ละตัวนับเพียงช่วงเดียว → ช่วงปีที่ทับซ้อนกันจะไม่ขึ้นจำนวนซ้ำ
 export async function fetchPlanPeriodsWithCounts() {
-  const { periods, counts } = await loadBlockingProjectCounts()
+  const { periods, statsByPeriod } = await loadProjectStats()
 
-  return periods.map((period) => ({
-    ...period,
-    projectCount: counts.get(period.id) ?? 0,
-  }))
+  return periods.map((period) => {
+    const stats = statsByPeriod.get(period.id) ?? emptyProjectStats()
+    return {
+      ...period,
+      projectCount: blockingCount(stats),
+      draftCount: stats.draft,
+      pendingCount: stats.pending,
+      inProgressCount: stats.inProgress,
+      completedCount: stats.completed,
+      cancelledCount: stats.cancelled,
+    }
+  })
 }

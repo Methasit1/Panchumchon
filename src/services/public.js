@@ -1,7 +1,7 @@
 ﻿import { supabase } from './supabase'
 
 const CACHE_TTL_MS = 60_000
-const STORAGE_KEY = 'pc:public:villages:v1'
+const STORAGE_KEY = 'pc:public:villages:v2'
 const PROJECTS_STORAGE_PREFIX = 'pc:public:village-projects:v3:'
 const PROJECT_DETAIL_STORAGE_PREFIX = 'pc:public:project-detail:v4:'
 const BUDGET_YEARS_STORAGE_KEY = 'pc:public:budget-years:v1'
@@ -9,6 +9,9 @@ const STORAGE_BUCKET = 'project-docs'
 
 // ตัวกรอง “ยังไม่ได้รับอนุมัติ” = ไม่มีแถวใน project_budget_year เลย
 export const UNAPPROVED_YEAR = '__unapproved__'
+
+// เผื่ออนาคต: สถานะที่ไม่ต้องแสดงฝั่งประชาชน (ปัจจุบันยังไม่มี DRAFT ในระบบ)
+const PUBLIC_HIDDEN_STATUSES = new Set(['DRAFT'])
 
 let cachedVillages = null
 let cachedAt = 0
@@ -105,17 +108,37 @@ export async function listBudgetYears({ force = false } = {}) {
   }
 }
 
-function normalizeVillage(row, projectCountMap) {
+function emptyVillageStats() {
+  return {
+    projectCount: 0,
+    budgetTotal: 0,
+    statusCounts: {
+      PENDING_APPROVAL: 0,
+      IN_PROGRESS: 0,
+      COMPLETED: 0,
+      CANCELLED: 0,
+    },
+    completedCount: 0,
+  }
+}
+
+function normalizeVillage(row, statsMap) {
   const id = String(row.village_id ?? '')
-  const mooNo = row.moo_no
+  const mooNo = row.moo_no == null ? null : Number(row.moo_no)
   const villageName = String(row.village_name ?? '').trim()
-  const mooLabel = mooNo == null ? '' : `หมู่ที่ ${mooNo}`
-  const projectCount = projectCountMap?.get(id)
+  const mooLabel = mooNo == null || !Number.isFinite(mooNo) ? '' : `หมู่ที่ ${mooNo}`
+  const stats = statsMap?.get(id) ?? null
+  const projectCount = stats ? stats.projectCount : null
 
   return {
     id,
+    no: Number.isFinite(mooNo) ? mooNo : null,
+    rawName: villageName,
     name: [mooLabel, villageName].filter(Boolean).join(' ').trim() || `หมู่บ้าน ${id}`,
-    projectCount: Number.isFinite(projectCount) ? projectCount : null,
+    projectCount,
+    budgetTotal: stats ? stats.budgetTotal : 0,
+    statusCounts: stats ? stats.statusCounts : emptyVillageStats().statusCounts,
+    completedCount: stats ? stats.completedCount : 0,
   }
 }
 
@@ -128,10 +151,10 @@ export function getCachedVillages() {
   return cachedVillages
 }
 
-async function fetchProjectCountMap() {
+async function fetchVillageStatsMap() {
   const { data, error } = await supabase
     .from('project')
-    .select('village_id')
+    .select('village_id, progress_status, project_location_budget(budget_amount)')
     .eq('is_deleted', false)
     .neq('progress_status', 'DRAFT')
 
@@ -141,7 +164,23 @@ async function fetchProjectCountMap() {
   for (const row of data ?? []) {
     const id = String(row.village_id ?? '')
     if (!id) continue
-    map.set(id, (map.get(id) ?? 0) + 1)
+    const status = String(row.progress_status ?? '').trim()
+    if (status === 'DRAFT') continue
+
+    const entry = map.get(id) ?? emptyVillageStats()
+    const budget = toNum(firstOf(row.project_location_budget)?.budget_amount)
+
+    if (status !== 'CANCELLED') {
+      entry.projectCount += 1
+      entry.budgetTotal += budget
+    }
+
+    if (Object.prototype.hasOwnProperty.call(entry.statusCounts, status)) {
+      entry.statusCounts[status] += 1
+    }
+    if (status === 'COMPLETED') entry.completedCount += 1
+
+    map.set(id, entry)
   }
   return map
 }
@@ -152,24 +191,24 @@ export async function listVillages({ force = false } = {}) {
   if (!force && inflight) return inflight
 
   inflight = (async () => {
-    const [villagesResult, countsResult] = await Promise.allSettled([
+    const [villagesResult, statsResult] = await Promise.allSettled([
       supabase
         .from('village')
         .select('village_id, village_name, moo_no')
         .eq('is_active', true)
         .order('moo_no', { ascending: true })
         .order('village_name', { ascending: true }),
-      fetchProjectCountMap(),
+      fetchVillageStatsMap(),
     ])
 
     if (villagesResult.status !== 'fulfilled') throw villagesResult.reason
     const { data, error } = villagesResult.value
     if (error) throw error
 
-    const projectCountMap = countsResult.status === 'fulfilled' ? countsResult.value : null
+    const statsMap = statsResult.status === 'fulfilled' ? statsResult.value : null
 
     cachedVillages = (data ?? [])
-      .map((row) => normalizeVillage(row, projectCountMap))
+      .map((row) => normalizeVillage(row, statsMap))
       .filter((village) => village.id)
     cachedAt = Date.now()
     writeStoredVillages(cachedVillages)
@@ -263,6 +302,12 @@ function normalizeProject(row) {
   const villageName = String(village?.village_name ?? '').trim()
   const mooLabel = mooNo == null ? '' : `หมู่ที่ ${mooNo}`
   const villageLabel = [mooLabel, villageName].filter(Boolean).join(' ').trim()
+  const budgetYears = Array.isArray(row.project_budget_year)
+    ? row.project_budget_year
+        .map((item) => Number(item?.fiscal_year))
+        .filter((year) => Number.isFinite(year))
+        .sort((a, b) => b - a)
+    : []
 
   return {
     id,
@@ -274,6 +319,8 @@ function normalizeProject(row) {
     planEndYear: row.plan_end_year == null ? null : Number(row.plan_end_year),
     infraType: String(infra?.type_name ?? '').trim(),
     strategyName: String(strategy?.strategy_name ?? '').trim(),
+    budgetYear: row.budget_year == null ? null : Number(row.budget_year),
+    budgetYears,
     budgetAmount: toNum(budget?.budget_amount),
     actualStart: plan?.actual_start ?? null,
     plannedStart: plan?.planned_start ?? null,
@@ -281,6 +328,7 @@ function normalizeProject(row) {
     fundingSources,
     villageId: row.village_id == null ? '' : String(row.village_id),
     villageName: villageLabel,
+    mooNo: mooNo == null ? null : Number(mooNo),
   }
 }
 
@@ -592,7 +640,7 @@ export function getCachedProjectDetail(projectId) {
 }
 
 
-const ALL_PROJECTS_STORAGE_PREFIX = 'pc:public:all-projects:v1:'
+const ALL_PROJECTS_STORAGE_PREFIX = 'pc:public:all-projects:v3:'
 
 function allProjectsKey(year) {
   return `${year == null ? 'all' : year}`
@@ -668,6 +716,7 @@ export async function listAllProjects({ force = false, year = null } = {}) {
         'infra_type:infra_type_id(type_name)',
         'strategy:strategy_id(strategy_name)',
         'project_location_budget(budget_amount)',
+        'project_budget_year(fiscal_year)',
         'project_agency(agency(agency_name))',
         'project_funding_source(funding_source:funding_source_id(source_name))',
         'project_external_funding_source(source_name)',
@@ -678,6 +727,7 @@ export async function listAllProjects({ force = false, year = null } = {}) {
         'village:village_id(village_id, village_name, moo_no)',
         'infra_type:infra_type_id(type_name)',
         'project_location_budget(budget_amount)',
+        'project_budget_year(fiscal_year)',
         'project_agency(agency(agency_name))',
         'project_funding_source(funding_source:funding_source_id(source_name))',
         'project_external_funding_source(source_name)',
@@ -689,6 +739,7 @@ export async function listAllProjects({ force = false, year = null } = {}) {
         'infra_type:infra_type_id(type_name)',
         'strategy:strategy_id(strategy_name)',
         'project_location_budget(budget_amount)',
+        'project_budget_year(fiscal_year)',
         'project_agency(agency(agency_name))',
         'project_funding_source(funding_source:funding_source_id(source_name))',
         'project_external_funding_source(source_name)',
@@ -698,6 +749,7 @@ export async function listAllProjects({ force = false, year = null } = {}) {
         'project_id, project_name, objective, progress_status, plan_year, village_id',
         'village:village_id(village_id, village_name, moo_no)',
         'project_location_budget(budget_amount)',
+        'project_budget_year(fiscal_year)',
         'project_agency(agency(agency_name))',
         'project_funding_source(funding_source:funding_source_id(source_name))',
         'project_external_funding_source(source_name)',

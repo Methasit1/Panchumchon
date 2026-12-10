@@ -187,7 +187,7 @@ const deleteMessage = computed(() => {
     'การลบไม่สามารถย้อนกลับได้',
   ]
   if (target.projectCount > 0) {
-    lines.push('', `ยังมีโครงการที่ยังไม่เสร็จสิ้นหรือยังไม่ยกเลิกอยู่ ${target.projectCount} โครงการ จึงลบช่วงนี้ไม่ได้`)
+    lines.push('', `ยังมีโครงการสถานะ ร่าง/รอดำเนินการ/กำลังดำเนินการ อยู่ ${target.projectCount} โครงการ จึงลบช่วงนี้ไม่ได้`)
   }
   return lines.join('\n')
 })
@@ -344,7 +344,40 @@ async function handleSubmit(payload) {
               </span>
             </div>
 
+            <template v-if="isPlanPeriod">
+              <p
+                :class="[
+                  'mt-[3px] text-[13px] leading-[19px]',
+                  isOptionActive(option) ? 'text-[#505F76]' : 'text-[#9AA5A0]',
+                ]"
+              >
+                ร่าง {{ option.draftCount ?? 0 }} ·
+                รอดำเนินการ {{ option.pendingCount ?? 0 }} ·
+                กำลังดำเนินการ {{ option.inProgressCount ?? 0 }} ·
+                เสร็จสิ้น {{ option.completedCount ?? 0 }} ·
+                ยกเลิก {{ option.cancelledCount ?? 0 }}
+              </p>
+              <p class="mt-[5px] flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] leading-[16px]">
+                <span
+                  :class="[
+                    'inline-flex items-center rounded-full border px-2 py-[2px] font-medium',
+                    option.projectCount > 0
+                      ? 'border-[#F3D9A4] bg-[#FDF6D8] text-[#8A6A00]'
+                      : 'border-[#B7DCC9] bg-[#EAF6EF] text-[#1D5C48]',
+                  ]"
+                  title="ลบได้เมื่อไม่มีโครงการสถานะ ร่าง/รอดำเนินการ/กำลังดำเนินการ"
+                >
+                  {{ option.projectCount > 0 ? 'ลบไม่ได้' : 'ลบได้' }}
+                </span>
+                <span :class="isOptionActive(option) ? 'text-[#707974]' : 'text-[#9AA5A0]'">
+                  {{ option.projectCount > 0
+                    ? `ติดโครงการที่ยังดำเนินการ ${option.projectCount} โครงการ`
+                    : 'ไม่มีโครงการที่ติดสถานะบล็อกการลบ' }}
+                </span>
+              </p>
+            </template>
             <p
+              v-else
               :class="[
                 'mt-[3px] text-[13px] leading-[19px]',
                 isOptionActive(option) ? 'text-[#505F76]' : 'text-[#9AA5A0]',
