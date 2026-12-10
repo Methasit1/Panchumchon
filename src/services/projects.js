@@ -39,6 +39,9 @@ const MANAGE_SELECT_NO_EXTERNAL_FUNDING = `${MANAGE_SELECT_BASE},
   project_external_agency ( agency_name )
 `
 
+// fallback ชั้นกลาง: ตารางเชื่อมบางตัวใช้ไม่ได้ แต่คอลัมน์ ranking มีแล้ว
+const MANAGE_SELECT_BASE_WITH_RANKING = `${MANAGE_SELECT_BASE}, ranking`
+
 function firstOf(value) {
   return Array.isArray(value) ? (value[0] ?? null) : value
 }
@@ -183,6 +186,9 @@ const PROJECT_DETAIL_SELECT_NO_EXTERNAL_FUNDING = `${PROJECT_DETAIL_SELECT_BASE}
   project_external_agency ( agency_name )
 `
 
+// fallback ชั้นกลาง: ตารางเชื่อมบางตัวใช้ไม่ได้ แต่คอลัมน์ ranking มีแล้ว
+const PROJECT_DETAIL_SELECT_BASE_WITH_RANKING = `${PROJECT_DETAIL_SELECT_BASE}, ranking`
+
 export async function fetchProject(projectId) {
   let { data, error } = await supabase
     .from('project')
@@ -202,13 +208,24 @@ export async function fetchProject(projectId) {
       data = retry.data
       error = null
     } else {
-      const base = await supabase
+      const baseWithRanking = await supabase
         .from('project')
-        .select(PROJECT_DETAIL_SELECT_BASE)
+        .select(PROJECT_DETAIL_SELECT_BASE_WITH_RANKING)
         .eq('project_id', projectId)
         .maybeSingle()
-      data = base.data
-      error = base.error
+
+      if (!baseWithRanking.error) {
+        data = baseWithRanking.data
+        error = null
+      } else {
+        const base = await supabase
+          .from('project')
+          .select(PROJECT_DETAIL_SELECT_BASE)
+          .eq('project_id', projectId)
+          .maybeSingle()
+        data = base.data
+        error = base.error
+      }
     }
   }
 
@@ -595,14 +612,39 @@ export async function fetchManageProjects({ planStartYear = 0, planEndYear = 0, 
       data = withoutExternalFunding.data
       error = null
     } else {
-      const base = await runQuery(MANAGE_SELECT_BASE)
-      data = base.data
-      error = base.error
+      const baseWithRanking = await runQuery(MANAGE_SELECT_BASE_WITH_RANKING)
+      if (!baseWithRanking.error) {
+        data = baseWithRanking.data
+        error = null
+      } else {
+        const base = await runQuery(MANAGE_SELECT_BASE)
+        data = base.data
+        error = base.error
+      }
     }
   }
   if (error) throw error
 
-  const all = (data ?? []).map(normalizeProject)
+  // กันกรณี fallback ไปใช้ select รุ่นเก่าที่ไม่มี ranking: ดึง ranking แยกแล้ว merge
+  let rows = data ?? []
+  if (rows.some((row) => !('ranking' in row))) {
+    const { data: rankingRows, error: rankingError } = await supabase
+      .from('project')
+      .select('project_id, ranking')
+      .eq('is_deleted', false)
+
+    if (!rankingError) {
+      const rankingById = new Map(
+        (rankingRows ?? []).map((row) => [String(row.project_id), row.ranking]),
+      )
+      rows = rows.map((row) => ({
+        ...row,
+        ranking: rankingById.get(String(row.project_id)) ?? null,
+      }))
+    }
+  }
+
+  const all = rows.map(normalizeProject)
   const noBudget = fiscalYear === FISCAL_YEAR_FILTER.UNAPPROVED
   const fy = noBudget ? 0 : Number(fiscalYear) || 0
 

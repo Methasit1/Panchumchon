@@ -572,6 +572,7 @@ export async function listProjectsByVillage(villageId, { force = false, year = n
         'project_external_funding_source(source_name)',
         'project_external_agency(agency_name)',
       ].join(', '),
+      'project_id, project_name, objective, progress_status, plan_year, ranking',
       'project_id, project_name, objective, progress_status, plan_year',
     ]
 
@@ -756,6 +757,7 @@ export async function listAllProjects({ force = false, year = null } = {}) {
         'project_external_funding_source(source_name)',
         'project_external_agency(agency_name)',
       ].join(', '),
+      'project_id, project_name, objective, progress_status, plan_year, village_id, ranking',
       'project_id, project_name, objective, progress_status, plan_year, village_id',
     ]
 
@@ -864,6 +866,8 @@ export async function getPublicProjectById(projectId, { force = false } = {}) {
         'project_external_funding_source(source_name)',
         'project_external_agency(agency_name)',
       ].join(', '),
+      'project_id, project_name, objective, progress_status, plan_year, village_id, cancel_reason, ranking',
+      'project_id, project_name, objective, progress_status, plan_year, village_id, ranking',
       'project_id, project_name, objective, progress_status, plan_year, village_id, cancel_reason',
       'project_id, project_name, objective, progress_status, plan_year, village_id',
     ]

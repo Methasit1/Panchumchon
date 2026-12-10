@@ -31,6 +31,9 @@ const PROJECT_SELECT_NO_EXTERNAL_FUNDING = `${PROJECT_SELECT_BASE},
   project_funding_source ( funding_source:funding_source_id ( source_name ) )
 `
 
+// fallback ชั้นกลาง: ตารางเชื่อมบางตัวใช้ไม่ได้ แต่คอลัมน์ ranking มีแล้ว
+const PROJECT_SELECT_BASE_WITH_RANKING = `${PROJECT_SELECT_BASE}, ranking`
+
 function firstOf(value) {
   return Array.isArray(value) ? (value[0] ?? null) : value
 }
@@ -110,9 +113,12 @@ export async function fetchDashboardData({ planStartYear = 0, planEndYear = 0, f
   // fallback เมื่อยังไม่มีตารางเชื่อมใหม่ — ถอยทีละขั้น
   if (projectResult.error) {
     const withoutExternalFunding = await runProjects(PROJECT_SELECT_NO_EXTERNAL_FUNDING)
-    projectResult = withoutExternalFunding.error
-      ? await runProjects(PROJECT_SELECT_BASE)
-      : withoutExternalFunding
+    if (!withoutExternalFunding.error) {
+      projectResult = withoutExternalFunding
+    } else {
+      const baseWithRanking = await runProjects(PROJECT_SELECT_BASE_WITH_RANKING)
+      projectResult = baseWithRanking.error ? await runProjects(PROJECT_SELECT_BASE) : baseWithRanking
+    }
   }
 
   const villageResult = await supabase
@@ -124,7 +130,27 @@ export async function fetchDashboardData({ planStartYear = 0, planEndYear = 0, f
   if (projectResult.error) throw projectResult.error
   if (villageResult.error) throw villageResult.error
 
-  const all = (projectResult.data ?? []).map(normalizeProject)
+  // กันกรณี fallback ไปใช้ select รุ่นเก่าที่ไม่มี ranking:
+  // ดึง ranking แยกแล้ว merge กลับ เพื่อให้แดชบอร์ดแสดงลำดับได้เสมอ
+  let projectRows = projectResult.data ?? []
+  if (projectRows.some((row) => !('ranking' in row))) {
+    const { data: rankingRows, error: rankingError } = await supabase
+      .from('project')
+      .select('project_id, ranking')
+      .eq('is_deleted', false)
+
+    if (!rankingError) {
+      const rankingById = new Map(
+        (rankingRows ?? []).map((row) => [String(row.project_id), row.ranking]),
+      )
+      projectRows = projectRows.map((row) => ({
+        ...row,
+        ranking: rankingById.get(String(row.project_id)) ?? null,
+      }))
+    }
+  }
+
+  const all = projectRows.map(normalizeProject)
   const s = Number(planStartYear) || 0
   const e = Number(planEndYear) || 0
   const noBudget = fiscalYear === FISCAL_YEAR_FILTER.UNAPPROVED
