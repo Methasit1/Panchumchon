@@ -36,7 +36,7 @@ const page = ref(1)
 const sortMode = ref('default')
 const sortOptions = [
   { value: 'default', label: 'ค่าเริ่มต้น (ยุทธศาสตร์)' },
-  { value: 'ranking', label: 'ลำดับ Ranking (ตามหมู่บ้าน)' },
+  { value: 'ranking', label: 'ลำดับ (ตามหมู่บ้าน)' },
   { value: 'village', label: 'หมู่บ้าน' },
   { value: 'status', label: 'สถานะ' },
 ]

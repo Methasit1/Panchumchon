@@ -81,7 +81,7 @@ function validate() {
     const value = Number(text)
     return Number.isInteger(value) && value >= 1 && value <= 99
       ? ''
-      : 'ลำดับต้องเป็นจำนวนเต็ม 1–99'
+      : 'ลำดับต้องเป็นเลข 1–99'
   })()
   errors.name = form.name.trim() ? '' : 'กรุณากรอกชื่อโครงการ'
   errors.infraTypeId = form.infraTypeId ? '' : 'กรุณาเลือกประเภทโครงสร้างพื้นฐาน'
@@ -96,6 +96,14 @@ function submit() {
   submitted.value = true
   if (!validate() || !selectedPeriod.value) return
   confirmSubmit.value = true
+}
+
+// ช่องลำดับรับเฉพาะตัวเลข (ตัดตัวอักษร/อักขระอื่นออกทันที)
+function onRankingInput(event) {
+  const digits = String(event.target?.value ?? '').replace(/\D/g, '').slice(0, 2)
+  form.ranking = digits
+  if (event.target && event.target.value !== digits) event.target.value = digits
+  if (digits) errors.ranking = ''
 }
 
 function confirmSubmitRun() {
@@ -210,26 +218,25 @@ function confirmSubmitRun() {
               </p>
             </div>
 
-            <!-- ลำดับโครงการ (Ranking) -->
+            <!-- ลำดับโครงการ -->
             <div>
               <label for="project-ranking" class="block text-[13px] font-medium text-[#181C1B]">
-                ลำดับโครงการ (Ranking)
-                <span class="text-[11px] font-normal text-[#707974]">(ไม่บังคับ)</span>
+                ลำดับโครงการ
               </label>
               <input
                 id="project-ranking"
                 v-model="form.ranking"
-                type="number"
-                min="1"
-                max="99"
-                step="1"
+                type="text"
                 inputmode="numeric"
+                maxlength="2"
+                pattern="[0-9]*"
                 placeholder="เช่น 1"
-                class="mt-1 h-11 w-full rounded-[8px] border bg-white px-3 text-[13px] text-[#181C1B] outline-none placeholder:text-[#707974] focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
+                class="mt-1 h-11 w-full rounded-[8px] border bg-white px-3 text-[13px] text-[#181C1B] outline-none placeholder:text-[#9AA5A0] focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
                 :class="submitted && errors.ranking ? 'border-[#B91C1C]' : 'border-[#BFC9C3]'"
+                @input="onRankingInput"
               />
               <p class="mt-[5px] text-[10px] leading-[15px] text-[#707974]">
-                ลำดับ 1, 2, 3… ภายในหมู่บ้านนี้
+                บอกว่าชาวบ้านอยากให้ทำโครงการไหนก่อน — เลข 1 คือทำก่อน
               </p>
               <p v-if="submitted && errors.ranking" class="mt-1 text-[11px] text-[#B91C1C]">
                 {{ errors.ranking }}

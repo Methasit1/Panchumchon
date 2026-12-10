@@ -46,7 +46,7 @@ function firstOf(value) {
 function toRankingOrNull(value) {
   if (value === null || value === undefined || value === '') return null
   const num = Number(value)
-  return Number.isFinite(num) && num >= 1 ? num : null
+  return Number.isInteger(num) && num >= 1 ? num : null
 }
 
 // แปลง error จาก unique index (หมู่บ้าน + ปีแผน + ranking) เป็นข้อความที่อ่านรู้เรื่อง

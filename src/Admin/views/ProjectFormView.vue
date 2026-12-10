@@ -268,7 +268,7 @@ function coreFieldMessages() {
       const value = Number(text)
       return Number.isInteger(value) && value >= 1 && value <= 99
         ? ''
-        : 'ลำดับต้องเป็นจำนวนเต็ม 1–99'
+        : 'ลำดับต้องเป็นเลข 1–99'
     })(),
     infraTypeId: coreForm.infraTypeId ? '' : 'กรุณาเลือกประเภทโครงสร้างพื้นฐาน',
     objective: coreForm.objective.trim() ? '' : 'กรุณากรอกวัตถุประสงค์',
@@ -294,6 +294,14 @@ function coreErrors() {
 
 function clearCoreError(field) {
   coreFieldErrors[field] = ''
+}
+
+// ช่องลำดับรับเฉพาะตัวเลข (ตัดตัวอักษร/อักขระอื่นออกทันที)
+function onRankingInput(event) {
+  const digits = String(event.target?.value ?? '').replace(/\D/g, '').slice(0, 2)
+  coreForm.ranking = digits
+  if (event.target && event.target.value !== digits) event.target.value = digits
+  clearCoreError('ranking')
 }
 
 
@@ -1329,22 +1337,21 @@ function goBack() {
 
             <div>
               <label class="block text-[13px] font-medium text-[#181C1B]">
-                ลำดับโครงการ (Ranking)
-                <span class="text-[11px] font-normal text-[#707974]">(ไม่บังคับ)</span>
+                ลำดับโครงการ
               </label>
               <input
                 v-model="coreForm.ranking"
-                type="number"
-                min="1"
-                max="99"
-                step="1"
+                type="text"
                 inputmode="numeric"
+                maxlength="2"
+                pattern="[0-9]*"
+                placeholder="เช่น 1"
                 :disabled="isReadOnly"
-                class="mt-1 h-11 w-full rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
-                @input="clearCoreError('ranking')"
+                class="mt-1 h-11 w-full rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none placeholder:text-[#9AA5A0] focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
+                @input="onRankingInput"
               />
               <p class="mt-1 text-[10px] leading-[15px] text-[#707974]">
-                ลำดับ 1, 2, 3… ภายในหมู่บ้านนี้
+                บอกว่าชาวบ้านอยากให้ทำโครงการไหนก่อน — เลข 1 คือทำก่อน
               </p>
               <p v-if="coreFieldErrors.ranking" class="mt-1 text-[11px] text-red-700">
                 {{ coreFieldErrors.ranking }}
