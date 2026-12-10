@@ -209,7 +209,7 @@ function confirmSubmitRun() {
     v-if="confirmSubmit"
     :title="isEdit ? 'ยืนยันการบันทึกการแก้ไข' : 'ยืนยันการเพิ่มหมู่บ้าน'"
     :message="isEdit ? 'ยืนยันบันทึกการแก้ไขข้อมูลหมู่บ้านนี้?' : 'ยืนยันบันทึกหมู่บ้านใหม่?'"
-    confirm-label="ยืนยันบันทึก"
+    confirm-label="ยืนยัน"
     :loading="submitting"
     @cancel="confirmSubmit = false"
     @confirm="confirmSubmitRun"

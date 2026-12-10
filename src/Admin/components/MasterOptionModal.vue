@@ -182,7 +182,7 @@ function confirmSubmitRun() {
     v-if="confirmSubmit"
     :title="isEdit ? 'ยืนยันการบันทึกการแก้ไข' : 'ยืนยันการเพิ่มข้อมูล'"
     :message="isEdit ? 'ยืนยันบันทึกการแก้ไขข้อมูลนี้?' : 'ยืนยันบันทึกข้อมูลใหม่?'"
-    confirm-label="ยืนยันบันทึก"
+    confirm-label="ยืนยัน"
     :loading="submitting"
     @cancel="confirmSubmit = false"
     @confirm="confirmSubmitRun"

@@ -359,7 +359,7 @@ function confirmSubmitRun() {
     v-if="confirmSubmit"
     title="ยืนยันการสร้างโครงการ"
     message="ยืนยันสร้างโครงการใหม่ด้วยข้อมูลที่กรอก?"
-    confirm-label="ยืนยันสร้าง"
+    confirm-label="ยืนยัน"
     :loading="submitting"
     @cancel="confirmSubmit = false"
     @confirm="confirmSubmitRun"
