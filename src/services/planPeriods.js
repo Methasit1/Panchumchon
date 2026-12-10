@@ -141,16 +141,21 @@ export async function updatePlanPeriod(id, { startYear, endYear, isActive }) {
   return normalizePeriod(data)
 }
 
-// นับโครงการที่ "บล็อกการลบช่วงปีแผน" = ยังไม่เสร็จสิ้น/ยังไม่ยกเลิก (progress_status ไม่ใช่ COMPLETED, CANCELLED)
-export async function countPlanPeriodProjects({ startYear, endYear }) {
-  const { count, error } = await supabase
+// นับโครงการที่ "บล็อกการลบช่วงปีแผน" โดยอิง plan_period_id (ถ้ามีคอลัมน์) หรือ fallback เป็นช่วงปี
+export async function countPlanPeriodProjects({ startYear, endYear, periodId } = {}) {
+  let query = supabase
     .from('project')
     .select('project_id', { count: 'exact', head: true })
     .eq('is_deleted', false)
-    .gte('plan_year', startYear)
-    .lte('plan_year', endYear)
     .not('progress_status', 'in', '(COMPLETED,CANCELLED)')
 
+  if (periodId != null && periodId !== '') {
+    query = query.eq('plan_period_id', periodId)
+  } else {
+    query = query.gte('plan_year', startYear).lte('plan_year', endYear)
+  }
+
+  const { count, error } = await query
   if (error) throw error
   return count ?? 0
 }
@@ -169,7 +174,11 @@ export async function setPlanPeriodActive(id, isActive) {
 
 export async function deletePlanPeriod(period) {
   const { startYear, endYear } = period
-  const projectCount = await countPlanPeriodProjects({ startYear, endYear })
+  const projectCount = await countPlanPeriodProjects({
+    startYear,
+    endYear,
+    periodId: period.planPeriodId ?? period.id,
+  })
 
   if (projectCount > 0) {
     throw new Error(
@@ -191,7 +200,7 @@ export async function fetchPlanPeriodsWithCounts() {
     fetchPlanPeriods(),
     supabase
       .from('project')
-      .select('plan_year, progress_status')
+      .select('plan_period_id, plan_year, progress_status')
       .eq('is_deleted', false)
       .then(({ data, error }) => {
         if (error) throw error
@@ -199,17 +208,26 @@ export async function fetchPlanPeriodsWithCounts() {
       }),
   ])
 
-  const blocking = projectRows
-    .map((row) => ({
-      year: toNumber(row.plan_year),
-      status: row.progress_status,
-    }))
-    .filter((r) => r.year && r.status !== 'COMPLETED' && r.status !== 'CANCELLED')
+  const blockingByPeriodId = new Map()
+  const blockingByYear = []
+  for (const row of projectRows) {
+    if (row.progress_status === 'COMPLETED' || row.progress_status === 'CANCELLED') continue
+    const pid = row.plan_period_id != null ? String(row.plan_period_id) : null
+    if (pid) {
+      blockingByPeriodId.set(pid, (blockingByPeriodId.get(pid) || 0) + 1)
+    } else {
+      const year = toNumber(row.plan_year)
+      if (year) blockingByYear.push(year)
+    }
+  }
 
-  return periods.map((period) => ({
-    ...period,
-    projectCount: blocking.filter(
-      (r) => r.year >= period.startYear && r.year <= period.endYear,
-    ).length,
-  }))
+  return periods.map((period) => {
+    const byId = blockingByPeriodId.get(String(period.id))
+    if (byId != null) return { ...period, projectCount: byId }
+    // fallback สำหรับข้อมูลเก่าที่ยังไม่มี plan_period_id
+    const count = blockingByYear.filter(
+      (year) => year >= period.startYear && year <= period.endYear,
+    ).length
+    return { ...period, projectCount: count }
+  })
 }

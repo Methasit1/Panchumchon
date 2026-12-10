@@ -10,6 +10,7 @@ const MANAGE_SELECT_BASE = `
   progress_status,
   plan_year,
   plan_end_year,
+  plan_period_id,
   strategy_id,
   cancel_reason,
   created_at,
@@ -76,6 +77,7 @@ function normalizeProject(row) {
     progress: 0,
     planYear: row.plan_year,
     planEndYear: row.plan_end_year ?? row.plan_year,
+    planPeriodId: row.plan_period_id ?? null,
     strategyId: row.strategy_id ?? null,
     strategyName: row.strategy?.strategy_name ?? '',
     cancelReason: row.cancel_reason ?? '',
@@ -135,6 +137,7 @@ const PROJECT_DETAIL_SELECT_BASE = `
   progress_status,
   plan_year,
   plan_end_year,
+  plan_period_id,
   strategy_id,
   cancel_reason,
   created_at,
@@ -222,17 +225,25 @@ export async function fetchProject(projectId) {
 }
 
 export async function updateProjectCore(projectId, payload) {
+  const planPeriodId =
+    payload.planPeriodId && payload.planPeriodId !== 'legacy'
+      ? Number(payload.planPeriodId)
+      : null
+  const updateData = {
+    project_name: payload.name.trim(),
+    infra_type_id: payload.infraTypeId,
+    objective: payload.objective.trim(),
+    structure_status: payload.structureStatus,
+    plan_year: payload.planYear,
+    plan_end_year: payload.planEndYear ?? payload.planYear,
+    strategy_id: payload.strategyId === '' || payload.strategyId === null ? null : Number(payload.strategyId),
+  }
+  if (payload.planPeriodId !== undefined) {
+    updateData.plan_period_id = Number.isFinite(planPeriodId) ? planPeriodId : null
+  }
   const { error } = await supabase
     .from('project')
-    .update({
-      project_name: payload.name.trim(),
-      infra_type_id: payload.infraTypeId,
-      objective: payload.objective.trim(),
-      structure_status: payload.structureStatus,
-      plan_year: payload.planYear,
-      plan_end_year: payload.planEndYear ?? payload.planYear,
-      strategy_id: payload.strategyId === '' || payload.strategyId === null ? null : Number(payload.strategyId),
-    })
+    .update(updateData)
     .eq('project_id', projectId)
 
   if (error) throw error
@@ -611,6 +622,10 @@ async function nextProjectCode(planYear) {
 // ชื่อ ประเภท วัตถุประสงค์ และปีแผนบังคับ; เริ่มที่สถานะฉบับร่าง (ยังไม่เผยแพร่)
 export async function createProject(payload) {
   const insert = async () => {
+    const planPeriodId =
+      payload.planPeriodId && payload.planPeriodId !== 'legacy'
+        ? Number(payload.planPeriodId)
+        : null
     const { data, error } = await supabase
       .from('project')
       .insert({
@@ -623,6 +638,7 @@ export async function createProject(payload) {
         plan_year: payload.planYear,
         plan_end_year: payload.planEndYear ?? payload.planYear,
         strategy_id: payload.strategyId === '' || payload.strategyId === null ? null : Number(payload.strategyId),
+        plan_period_id: Number.isFinite(planPeriodId) ? planPeriodId : null,
       })
       .select('project_id')
       .single()

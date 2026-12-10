@@ -439,26 +439,43 @@ async function loadProject() {
     coreForm.planEndYear = data.planEndYear ?? (data.planYear ? data.planYear + 4 : currentBuddhistYear())
     coreForm.strategyId = data.strategyId ? String(data.strategyId) : ''
 
-    // จับคู่ปีที่บันทึกไว้กับช่วงปีแผนในข้อมูลพื้นฐาน
-    const matchedPeriod = planPeriods.value.find(
-      (period) =>
-        period.startYear === Number(coreForm.planYear) &&
-        period.endYear === Number(coreForm.planEndYear),
-    )
-    if (matchedPeriod) {
-      selectedPlanPeriodId.value = String(matchedPeriod.id)
-      legacyPlan.value = null
-    } else if (coreForm.planYear) {
-      legacyPlan.value = {
-        id: LEGACY_PLAN_ID,
-        startYear: Number(coreForm.planYear),
-        endYear: Number(coreForm.planEndYear),
-        label: `${coreForm.planYear}–${coreForm.planEndYear} (ค่าเดิม)`,
+    // จับคู่ช่วงปีแผน: ถ้ามี planPeriodId ให้ใช้ก่อน
+    if (data.planPeriodId != null) {
+      const byId = planPeriods.value.find((p) => String(p.id) === String(data.planPeriodId))
+      if (byId) {
+        selectedPlanPeriodId.value = String(byId.id)
+        legacyPlan.value = null
+      } else {
+        // period อาจถูกลบหรือไม่อยู่ใน list
+        selectedPlanPeriodId.value = String(data.planPeriodId)
+        legacyPlan.value = {
+          id: LEGACY_PLAN_ID,
+          startYear: Number(coreForm.planYear),
+          endYear: Number(coreForm.planEndYear),
+          label: `${coreForm.planYear}–${coreForm.planEndYear} (ค่าเดิม)`,
+        }
       }
-      selectedPlanPeriodId.value = LEGACY_PLAN_ID
     } else {
-      selectedPlanPeriodId.value = ''
-      legacyPlan.value = null
+      const matchedPeriod = planPeriods.value.find(
+        (period) =>
+          period.startYear === Number(coreForm.planYear) &&
+          period.endYear === Number(coreForm.planEndYear),
+      )
+      if (matchedPeriod) {
+        selectedPlanPeriodId.value = String(matchedPeriod.id)
+        legacyPlan.value = null
+      } else if (coreForm.planYear) {
+        legacyPlan.value = {
+          id: LEGACY_PLAN_ID,
+          startYear: Number(coreForm.planYear),
+          endYear: Number(coreForm.planEndYear),
+          label: `${coreForm.planYear}–${coreForm.planEndYear} (ค่าเดิม)`,
+        }
+        selectedPlanPeriodId.value = LEGACY_PLAN_ID
+      } else {
+        selectedPlanPeriodId.value = ''
+        legacyPlan.value = null
+      }
     }
 
     locationForm.latitude = data.location?.latitude ?? ''
@@ -747,6 +764,7 @@ async function persistAll({ requireAll = true } = {}) {
         structureStatus: coreForm.structureStatus,
         planYear: Number(coreForm.planYear),
         planEndYear: Number(coreForm.planEndYear),
+        planPeriodId: selectedPlanPeriodId.value,
       })
       id = created.project_id
       // จำ id ไว้ ถ้าขั้นตอนถัดไปพังจะได้ไม่สร้างโครงการซ้ำ
@@ -760,6 +778,7 @@ async function persistAll({ requireAll = true } = {}) {
         planYear: Number(coreForm.planYear),
         planEndYear: Number(coreForm.planEndYear),
         strategyId: coreForm.strategyId,
+        planPeriodId: selectedPlanPeriodId.value,
       })
     }
 
