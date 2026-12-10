@@ -141,7 +141,7 @@ export async function updatePlanPeriod(id, { startYear, endYear, isActive }) {
   return normalizePeriod(data)
 }
 
-// นับโครงการที่ "บล็อกการลบช่วงปีแผน" = ยังไม่เสร็จสิ้น/ยังไม่ยกเลิก (status ไม่ใช่ COMPLETED, CANCELLED)
+// นับโครงการที่ "บล็อกการลบช่วงปีแผน" = ยังไม่เสร็จสิ้น/ยังไม่ยกเลิก (progress_status ไม่ใช่ COMPLETED, CANCELLED)
 export async function countPlanPeriodProjects({ startYear, endYear }) {
   const { count, error } = await supabase
     .from('project')
@@ -149,7 +149,7 @@ export async function countPlanPeriodProjects({ startYear, endYear }) {
     .eq('is_deleted', false)
     .gte('plan_year', startYear)
     .lte('plan_year', endYear)
-    .not('status', 'in', '(COMPLETED,CANCELLED)')
+    .not('progress_status', 'in', '(COMPLETED,CANCELLED)')
 
   if (error) throw error
   return count ?? 0
@@ -191,7 +191,7 @@ export async function fetchPlanPeriodsWithCounts() {
     fetchPlanPeriods(),
     supabase
       .from('project')
-      .select('plan_year, status')
+      .select('plan_year, progress_status')
       .eq('is_deleted', false)
       .then(({ data, error }) => {
         if (error) throw error
@@ -202,7 +202,7 @@ export async function fetchPlanPeriodsWithCounts() {
   const blocking = projectRows
     .map((row) => ({
       year: toNumber(row.plan_year),
-      status: row.status,
+      status: row.progress_status,
     }))
     .filter((r) => r.year && r.status !== 'COMPLETED' && r.status !== 'CANCELLED')
 
