@@ -141,7 +141,7 @@ export async function updatePlanPeriod(id, { startYear, endYear, isActive }) {
   return normalizePeriod(data)
 }
 
-// นับโครงการที่อยู่ในช่วงปีนี้ (ใช้ plan_year ให้ตรงกับตัวกรองจริง)
+// นับโครงการที่ "บล็อกการลบช่วงปีแผน" = ยังไม่เสร็จสิ้น/ยังไม่ยกเลิก (status ไม่ใช่ COMPLETED, CANCELLED)
 export async function countPlanPeriodProjects({ startYear, endYear }) {
   const { count, error } = await supabase
     .from('project')
@@ -149,6 +149,7 @@ export async function countPlanPeriodProjects({ startYear, endYear }) {
     .eq('is_deleted', false)
     .gte('plan_year', startYear)
     .lte('plan_year', endYear)
+    .not('status', 'in', '(COMPLETED,CANCELLED)')
 
   if (error) throw error
   return count ?? 0
@@ -172,7 +173,7 @@ export async function deletePlanPeriod(period) {
 
   if (projectCount > 0) {
     throw new Error(
-      `ไม่สามารถลบช่วงปีแผน ${startYear}–${endYear} ได้ เนื่องจากมีโครงการใช้งานอยู่ ${projectCount} โครงการ`,
+      `ไม่สามารถลบช่วงปีแผน ${startYear}–${endYear} ได้ เนื่องจากยังมีโครงการที่ยังไม่เสร็จสิ้นหรือยังไม่ยกเลิกอยู่ ${projectCount} โครงการ`,
     )
   }
 
@@ -184,13 +185,13 @@ export async function deletePlanPeriod(period) {
   if (error) throw error
 }
 
-// รายการช่วงปีแผนพร้อมจำนวนโครงการ (ใช้ในหน้าข้อมูลพื้นฐาน)
+// รายการช่วงปีแผนพร้อมจำนวนโครงการที่ "บล็อกการลบ" (ยังไม่เสร็จสิ้น/ยังไม่ยกเลิก)
 export async function fetchPlanPeriodsWithCounts() {
   const [periods, projectRows] = await Promise.all([
     fetchPlanPeriods(),
     supabase
       .from('project')
-      .select('plan_year')
+      .select('plan_year, status')
       .eq('is_deleted', false)
       .then(({ data, error }) => {
         if (error) throw error
@@ -198,12 +199,17 @@ export async function fetchPlanPeriodsWithCounts() {
       }),
   ])
 
-  const years = projectRows.map((row) => toNumber(row.plan_year)).filter(Boolean)
+  const blocking = projectRows
+    .map((row) => ({
+      year: toNumber(row.plan_year),
+      status: row.status,
+    }))
+    .filter((r) => r.year && r.status !== 'COMPLETED' && r.status !== 'CANCELLED')
 
   return periods.map((period) => ({
     ...period,
-    projectCount: years.filter(
-      (year) => year >= period.startYear && year <= period.endYear,
+    projectCount: blocking.filter(
+      (r) => r.year >= period.startYear && r.year <= period.endYear,
     ).length,
   }))
 }

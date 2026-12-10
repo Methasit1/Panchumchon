@@ -187,7 +187,7 @@ const deleteMessage = computed(() => {
     'การลบไม่สามารถย้อนกลับได้',
   ]
   if (target.projectCount > 0) {
-    lines.push('', `ข้อมูลนี้ถูกใช้งานใน ${target.projectCount} โครงการ จึงจะลบไม่ได้`)
+    lines.push('', `ยังมีโครงการที่ยังไม่เสร็จสิ้นหรือยังไม่ยกเลิกอยู่ ${target.projectCount} โครงการ จึงลบช่วงนี้ไม่ได้`)
   }
   return lines.join('\n')
 })
