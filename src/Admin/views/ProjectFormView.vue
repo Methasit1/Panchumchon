@@ -75,6 +75,7 @@ const starting = ref(false)
 const confirmDraft = ref(false)
 const confirmingDraft = ref(false)
 const confirmSaveProject = ref(false)
+const confirmCreateProject = ref(false)
 let toastTimer = null
 let saveTimer = null
 
@@ -886,7 +887,13 @@ function requestCreate() {
     showSaveMessage('กรุณากรอกข้อมูลในแท็บที่ยังไม่ครบให้ครบถ้วน (ระบบพาไปให้แล้ว)', true)
     return
   }
-  handleCreate()
+  confirmCreateProject.value = true
+}
+
+async function confirmCreateRun() {
+  if (saving.value) return
+  confirmCreateProject.value = false
+  await handleCreate()
 }
 
 
@@ -2264,6 +2271,17 @@ function goBack() {
       :loading="confirmingDraft"
       @cancel="confirmDraft = false"
       @confirm="confirmDraftRun"
+    />
+
+    <!-- ยืนยันสร้างโครงการใหม่ -->
+    <ConfirmDialog
+      v-if="confirmCreateProject"
+      title="ยืนยันการสร้างโครงการ"
+      message="ยืนยันสร้างโครงการใหม่ตามข้อมูลที่กรอกใช่หรือไม่?"
+      confirm-label="ยืนยันสร้าง"
+      :loading="saving"
+      @cancel="confirmCreateProject = false"
+      @confirm="confirmCreateRun"
     />
 
     <!-- Toast notification -->
