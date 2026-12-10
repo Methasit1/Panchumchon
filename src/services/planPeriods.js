@@ -101,7 +101,16 @@ export async function createPlanPeriod({ startYear, endYear, isActive = true }) 
     .select('plan_period_id, plan_start_year, plan_end_year, is_active')
     .single()
 
-  if (error) throw error
+  if (error) {
+    if (error.code === '23505') {
+      const msg = `${error.message || ''} ${error.details || ''} ${error.constraint || ''}`
+      if (msg.includes('plan_period_one_active') || (error.constraint && String(error.constraint).includes('one_active'))) {
+        throw new Error('ไม่สามารถตั้งให้เปิดใช้งานหลายช่วงปีแผนพร้อมกันได้ตามเงื่อนไขฐานข้อมูลปัจจุบัน หากต้องการเปิดหลายช่วง ให้ลบข้อจำกัด "plan_period_one_active" ใน Supabase SQL Editor ก่อน')
+      }
+      throw new Error('ข้อมูลช่วงปีแผนซ้ำกับที่มีอยู่แล้ว กรุณาตรวจสอบปีเริ่มต้นและปีสิ้นสุด')
+    }
+    throw error
+  }
   return normalizePeriod(data)
 }
 
@@ -119,7 +128,16 @@ export async function updatePlanPeriod(id, { startYear, endYear, isActive }) {
     .select('plan_period_id, plan_start_year, plan_end_year, is_active')
     .single()
 
-  if (error) throw error
+  if (error) {
+    if (error.code === '23505') {
+      const msg = `${error.message || ''} ${error.details || ''} ${error.constraint || ''}`
+      if (msg.includes('plan_period_one_active') || (error.constraint && String(error.constraint).includes('one_active'))) {
+        throw new Error('ไม่สามารถตั้งให้เปิดใช้งานหลายช่วงปีแผนพร้อมกันได้ตามเงื่อนไขฐานข้อมูลปัจจุบัน หากต้องการเปิดหลายช่วง ให้ลบข้อจำกัด "plan_period_one_active" ใน Supabase SQL Editor ก่อน')
+      }
+      throw new Error('ข้อมูลช่วงปีแผนซ้ำกับที่มีอยู่แล้ว กรุณาตรวจสอบปีเริ่มต้นและปีสิ้นสุด')
+    }
+    throw error
+  }
   return normalizePeriod(data)
 }
 
