@@ -10,7 +10,7 @@ src/
 │  ├─ layouts/   AdminLayout.vue — header + sidebar ใช้ร่วมทุกหน้า admin
 │  ├─ views/     LoginView.vue (F02), DashboardView.vue (ภาพรวม),
 │  │             ManageProjectsView.vue (F06 หน้าจัดการโครงการ),
-│  │             ProjectFormView.vue (F04/F05 ฟอร์มโครงการ / สร้างการ์ดแบบ 3 แท็บ),
+│  │             ProjectFormView.vue (F04/F05 ฟอร์มโครงการ / สร้างการ์ดแบบ 4 แท็บ),
 │  │             ManageVillagesView.vue (F01 หน้าหมู่บ้าน),
 │  │             MasterDataView.vue (F10 ข้อมูลพื้นฐาน 6 แท็บ)
 │  └─ components/ Sidebar, StatCard, StatusBadge, FilterBar, ProjectTable,
@@ -22,7 +22,8 @@ src/
 ├─ Public/    หน้าฝั่งประชาชน (เลือกหมู่บ้าน / โครงการทั้งหมด / รายหมู่บ้าน / รายละเอียด)
 ├─ shared/    constants/ (สถานะ, สีสถานะ, ตัวเลือกสถานะสิ่งก่อสร้าง, ข้อมูลพื้นฐาน)
 │             composables/ (useTheme — สว่าง/มืด/ตามระบบ, useAppUpdate — ตรวจ deploy ใหม่)
-│             utils/ (ตัวเลข, ปี พ.ศ., วันที่ไทย, ชื่อหมู่บ้าน, GPS, ค้นหาโครงการ)
+│             utils/ (ตัวเลข, ปี พ.ศ., วันที่ไทย, ชื่อหมู่บ้าน, GPS, ค้นหาโครงการ,
+│                     ranking — เรียงหมู่บ้าน + ลำดับโครงการ)
 │             components/ (แบนเนอร์แจ้งอัปเดต)
 ├─ store/     auth store
 ├─ services/  Supabase client, auth, dashboard (query + สรุปยอด),
@@ -32,6 +33,7 @@ src/
 │             geocoding (แปลงพิกัด → ที่อยู่), public (หน้าฝั่งประชาชน + cache)
 ├─ router/    เส้นทาง /public/* และ /admin/* (nested ใต้ AdminLayout) + guard ADMIN
 └─ assets/    Tailwind CSS + ฟอนต์ + โลโก้
+supabase/migrations/   ไฟล์ SQL เรียงตามลำดับการรัน (ดู docs/SQL_MIGRATIONS.md)
 ```
 
 ## สาขาที่ใช้ working
@@ -47,30 +49,38 @@ git pull origin main   # อัปเดตฐานจาก main ก่อน�
 
 ## ตั้งค่า Supabase
 
-1. สร้าง project ใน Supabase แล้วรัน SQL ตามลำดับ:
-   `supabase_tables.sql` → `supabase_policies.sql` → `supabase_migration_v2.sql`
-   → `supabase_migration_strategy_delete.sql` → `supabase_migration_master_data_delete.sql`
-   → `supabase_migration_storage_policy.sql`
-   หรือใช้ไฟล์รวม `sql_panchumchun.sql` ครั้งเดียว (ล้าง+สร้างใหม่ทั้งหมด)
-   ไฟล์รวมนี้เก็บไว้ที่ `C:\Users\bonme\Downloads\sql_panchumchun.sql` (ไม่ได้ commit ใน repo)
-   และมี policy สำหรับ storage จำเป็นคือ `admin_all_project_docs` บน bucket `project-docs`
-   (ต้องรันเพิ่มถ้า recreate DB — ไม่งั้นลบไฟล์แนบจะไม่ได้)
-   - **DB ที่เคยรัน v2 แล้ว**: ให้รัน `supabase_migration_strategy_delete.sql`
-     และ `supabase_migration_master_data_delete.sql` เพื่อคืนสิทธิ์ลบข้อมูลพื้นฐาน
-     และ `supabase_migration_storage_policy.sql` เพื่อให้ลบไฟล์แนบใน bucket ได้จริง
-     (ไม่งั้นจะขึ้น `permission denied for table ...` หรือไฟล์ยังค้างใน bucket)
-   - **เปิด audit log**: รัน SQL สร้างตาราง `audit_log` + trigger บน Supabase เอง
-     (ไฟล์ SQL ไม่เก็บใน repo) — ตารางนี้ปิด RLS ไม่ให้ anon/authenticated
-     อ่าน/เขียนผ่าน API และดูได้จาก Dashboard เท่านั้น
-   - **สถานะฉบับร่าง (`DRAFT`)**: ฐานข้อมูลเดิมต้องรัน SQL เพิ่ม `DRAFT` ใน
-     check constraint `project.progress_status` ก่อนใช้งาน (ไม่เก็บไฟล์ SQL ใน repo)
-     ไม่งั้นการสร้าง/ยืนยันฉบับร่างจะ error
-   - **ช่วงปีแผน**: ใช้ตาราง `plan_period` ที่มีอยู่ — เพิ่ม/แก้ไขได้ที่
-     หน้าข้อมูลพื้นฐาน และต้องมีอย่างน้อย 1 ช่วงก่อนสร้างโครงการ
-    - **แหล่งเงินหลายรายการ + หน่วยงานภายนอก/แหล่งเงินอื่น ๆ**: ต้องมีตารางเชื่อม
-      `project_funding_source`, `project_external_agency` และ `project_external_funding_source`
-      (สร้างผ่าน Supabase SQL Editor — **ไม่เก็บไฟล์ SQL ใน repo**) พร้อม policy สำหรับอ่าน/เขียน
-      ถ้ายังไม่มีตาราง โค้ดจะ fallback อ่านเฉพาะข้อมูลเดิมและบันทึกส่วนใหม่ไม่ได้
+1. สร้าง project ใน Supabase แล้วรัน migration ตามลำดับใน `supabase/migrations/`
+   (index และคำอธิบายอยู่ที่ [`docs/SQL_MIGRATIONS.md`](docs/SQL_MIGRATIONS.md)):
+
+   | ลำดับ | ไฟล์ | เนื้อหา |
+   |---|---|---|
+   | 0001 | `0001_schema_v2.sql` | เพิ่มโครงสร้าง v2 (ต้องมีตารางฐานเดิมอยู่ก่อน) |
+   | 0002 | `0002_strategy_delete.sql` | คืนสิทธิ์ลบยุทธศาสตร์ |
+   | 0003 | `0003_master_data_delete.sql` | hard delete ข้อมูลพื้นฐาน 5 ตาราง |
+   | 0004 | `0004_storage_policy.sql` | สิทธิ์ลบไฟล์ใน bucket `project-docs` |
+   | 0005 | `0005_village_moo_unique.sql` | เลขหมู่ห้ามซ้ำ |
+   | 0006 | `0006_plan_period_backfill.sql` | เพิ่ม `project.plan_period_id` + เติมข้อมูลเก่า |
+   | 0007 | `0007_project_ranking.sql` | ลำดับโครงการ + unique index |
+   | 0008 | `0008_project_status_draft.sql` | เพิ่มสถานะ `DRAFT` ใน check constraint |
+   | 0009 | `0009_external_funding_tables.sql` | ตารางแหล่งเงิน/หน่วยงานภายนอกที่พิมพ์เอง |
+
+   ทุกไฟล์เขียนให้รันซ้ำได้ (idempotent) ยกเว้น 0001 ที่เป็นชุดสร้างฐานใหม่
+
+   > หมายเหตุ: 0001 ไม่ใช่สคริปต์สร้างฐานตั้งแต่ศูนย์ — ต้องมีตารางฐานเดิม
+   > (จาก `supabase_tables.sql` รุ่นแรก หรือ backup) อยู่ก่อน
+   > **project ใหม่ที่ยังว่าง ให้ใช้ไฟล์ backup v2 บน Desktop แทนการรัน 0001**
+   > แล้วจึงรันเฉพาะ migration ที่ backup ยังไม่มี (ถ้ามี)
+
+   - **audit_log**: สร้างตาราง + trigger ผ่าน Supabase SQL Editor เท่านั้น
+     (ไม่เก็บไฟล์ใน repo) — ปิด RLS ไม่ให้ anon/authenticated อ่านผ่าน API
+   - **ทางลัดสำหรับ project ใหม่**: ใช้ไฟล์ backup เต็มบน Desktop
+     `panchumchun_full_backup.pgsql` (ฉบับ v2, 11 ธ.ค. 2569)
+     พร้อมคู่มือ `panchumchun_restore_README.md` — restore ได้ในครั้งเดียว
+     (ไฟล์อยู่ในเครื่อง ไม่ได้ commit ใน repo เพราะมีข้อมูลจริง)
+   - **แหล่งเงินหลายรายการ + หน่วยงานภายนอก**: ต้องมีตารางเชื่อม
+     `project_funding_source`, `project_external_agency` และ `project_external_funding_source`
+     (migration 0009) พร้อม policy สำหรับอ่าน/เขียน
+     ถ้ายังไม่มีตาราง โค้ดจะ fallback อ่านเฉพาะข้อมูลเดิมและบันทึกส่วนใหม่ไม่ได้
 2. สร้าง auth user สำหรับพี่เอ็มใน **Authentication → Users** (ใช้ email/password)
 3. เพิ่มแถวใน `user_account` ด้วย `user_id` = id ของ auth user, `username`, `display_name`
    และ `role_id` ของแถว `ADMIN` ในตาราง `role` (ต้อง `is_active = true`)
@@ -103,6 +113,9 @@ npm run preview
 - หน้า **แดชบอร์ดภาพรวม** (`src/Admin/views/DashboardView.vue`) พร้อมใช้งาน
   KPI 6 การ์ด, ตัวกรองหมู่บ้าน/แผนงาน/ปีงบประมาณ/สถานะ/ค้นหา, ตารางทะเบียนโครงการ (แบ่งหน้า),
   และการ์ดสรุปสถานะรายหมู่บ้าน
+  - **ตัวเลือก "เรียงตาม"**: ค่าเริ่มต้น (ตามยุทธศาสตร์) / ลำดับ (ตามหมู่บ้าน) / หมู่บ้าน / สถานะ
+  - การ์ดสรุปหมู่บ้านแยก 4 สถานะพร้อมวงเงินของแต่ละสถานะเป็นตัวเลขสีเทา
+    และงบประมาณรวมไม่นับโครงการที่ยกเลิก
   - ค่าเริ่มต้น = "ทุกแผน"; เลขปีงบประมาณจะแสดงก็ต่อเมื่อเลือกช่วงปีแผนแล้ว
   - **ไม่นับโครงการฉบับร่าง** (DRAFT) ใน KPI/สถิติ/การ์ดสรุป และไม่แสดงฝั่งประชาชน
   - ค้นหาได้ทั้งชื่อโครงการ ชื่อหมู่บ้าน (พิมพ์ "บ้าน" หรือไม่ก็ได้) เลขหมู่
@@ -114,6 +127,10 @@ npm run preview
   - โครงการใหม่เริ่มที่สถานะ **ฉบับร่าง (DRAFT)** — ยังไม่เผยแพร่และไม่นับสถิติ
   - **ลบได้เฉพาะฉบับร่าง** (soft delete); สถานะอื่นให้ใช้ "ยกเลิกโครงการ" แทน
   - ใช้ `FilterBar` ชุดเดียวกับแดชบอร์ด และหน้านี้แสดง/กรองฉบับร่างได้ (ต่างจากแดชบอร์ด)
+- **ลำดับโครงการ (Ranking)** — เลข 1–99 ภายในหมู่บ้าน + ช่วงปีแผนเดียวกัน, ไม่บังคับกรอก;
+  เลข 1 = ควรทำก่อน, ห้ามซ้ำ (unique partial index), ถ้าเว้นว่างจะแสดง "-" และอยู่ท้ายลิสต์;
+  ทั้งฝั่งเจ้าหน้าที่และประชาชนเรียงหมู่บ้านก่อนแล้วจึงเรียงตามลำดับ
+  (ฝั่งประชาชนมีป้าย "ลำดับที่ N" บนการ์ดโครงการ)
 - หน้า **หมู่บ้าน** (`src/Admin/views/ManageVillagesView.vue`) พร้อมใช้งาน (F01)
   การ์ดรายชื่อหมู่บ้าน + จำนวนโครงการ, modal เพิ่ม/แก้ไข (โหมดแก้ไขมีสวิตช์เปิด/ปิดใช้งาน),
   ลบจริงพร้อมตรวจว่าไม่มีโครงการใช้งาน
@@ -161,12 +178,29 @@ npm run preview
 ## เอกสารประกอบ
 
 - [`docs/DATABASE.md`](docs/DATABASE.md) — อธิบายฐานข้อมูลทุกตาราง ความสัมพันธ์ RLS,
-  Storage, ตัวอย่าง query และข้อควรระวัง (อ้างอิง backup 3 ธ.ค. 2569)
+  Storage, ตัวอย่าง query และข้อควรระวัง (อ้างอิง backup v2, 11 ธ.ค. 2569)
 - [`docs/PROJECT_STRUCTURE.md`](docs/PROJECT_STRUCTURE.md) — อธิบายว่าโปรเจกต์คืออะไร
   ไฟล์แต่ละไฟล์ทำหน้าที่อะไร เส้นทางทั้งหมด ลำดับการทำงานของข้อมูล และข้อจำกัดที่ยังมีอยู่
+- [`docs/SQL_MIGRATIONS.md`](docs/SQL_MIGRATIONS.md) — index ของไฟล์ SQL ทั้งหมดใน
+  `supabase/migrations/` ลำดับการรัน และสิ่งที่ตรวจสอบได้/ไม่ได้
 
 ## ประวัติการเปลี่ยนแปลง
 
+- **2026-12-11**
+  - **ลำดับโครงการ (Ranking)**: เพิ่มช่อง "ลำดับโครงการ" ในแท็บ 1 (ไม่บังคับ, 1–99),
+    กันเลขซ้ำด้วย unique partial index `(village_id, plan_year, ranking)`;
+    แดชบอร์ดมีคอลัมน์ "ลำดับ" + ตัวเลือก "เรียงตาม"; ฝั่งประชาชนเรียงหมู่บ้าน → ลำดับ
+    และแสดงป้าย "ลำดับที่ N"; โครงการที่ยังไม่ระบุจะแสดง "-" และอยู่ท้ายลิสต์
+  - **การ์ดสรุปหมู่บ้าน**: เพิ่มสถานะ "ยกเลิก" และแสดงวงเงินของแต่ละสถานะเป็นสีเทา
+    (งบประมาณรวมยังไม่นับโครงการที่ยกเลิก)
+  - **โหมดมืดสมบูรณ์**: ครอบคลุมกราฟสถิติ (ใช้ CSS variables), แผนที่ Leaflet
+    (กลับสีเฉพาะชั้นถนน + controls/popup) และหน้าเข้าสู่ระบบ/ตั้งรหัสผ่านใหม่
+  - **เอกสาร**: เพิ่ม `docs/SQL_MIGRATIONS.md`, ย้าย SQL ทั้งหมดไป `supabase/migrations/`
+    และอัปเดตคู่มือใช้งานเป็นฉบับ 1.3 พร้อม backup ฐานข้อมูล v2
+- **2026-12-10**
+  - นับโครงการของช่วงปีแผนเพียงครั้งเดียวต่อช่วง (ไม่นับซ้ำเมื่อปีทับกัน)
+    พร้อม SQL backfill `plan_period_id`
+  - แก้ dashboard ให้ ranking ไม่หายเมื่อ query fallback (select หลายชั้น)
 - **2026-12-09**
   - **แหล่งเงินหลายรายการ**: เปลี่ยน dropdown เป็นติ๊กเลือกได้หลายแหล่ง และบันทึกลงตารางเชื่อม
     `project_funding_source` (เลิกใช้ `project_location_budget.funding_source_id` ในโค้ดใหม่)
@@ -252,13 +286,13 @@ npm run preview
   - ฟอร์มโครงการ: กรอกปีเริ่มต้นแล้วคำนวณปีสิ้นสุด (+4) ทันที
   - แสดง error ใต้แต่ละช่องของแท็บ 1 แทนข้อความรวม (แท็บ 3–4 ไม่บังคับ)
   - ลบไฟล์แนบ: ตรวจผลลบใน storage จริงก่อนลบแถว `project_attachment`
-    และเพิ่ม `supabase_migration_storage_policy.sql` คืนสิทธิ์ DELETE ของ bucket `project-docs`
-  - ข้อมูลพื้นฐานทุกหน้า: hard delete ครบ 5 ตาราง พร้อม grant/policy ใน `supabase_migration_master_data_delete.sql`
+    และเพิ่ม `supabase/migrations/0004_storage_policy.sql` คืนสิทธิ์ DELETE ของ bucket `project-docs`
+  - ข้อมูลพื้นฐานทุกหน้า: hard delete ครบ 5 ตาราง พร้อม grant/policy ใน `supabase/migrations/0003_master_data_delete.sql`
   - modal แก้ไขเพิ่มสวิตช์เปิด/ปิดใช้งาน (หมู่บ้านและข้อมูลพื้นฐาน) และกันชื่อซ้ำทุกตาราง
   - ลบโค้ด ไฟล์ และ migration ของฟีเจอร์ audit log ที่ไม่ได้ใช้งานออกจากโปรเจกต์
   - ลบคำอ้างอิงรหัสข้อกำหนดออกจากข้อความบนหน้าจอ คอมเมนต์ในโค้ด และ README ทั้งหมด
   - แก้จำนวนโครงการของยุทธศาสตร์ให้อ่านจาก `project.strategy_id` (เดิมเผลอนับจากแหล่งเงิน)
-  - คืนสิทธิ์ `delete` บนตาราง `strategy` ผ่าน `supabase_migration_strategy_delete.sql`
+  - คืนสิทธิ์ `delete` บนตาราง `strategy` ผ่าน `supabase/migrations/0002_strategy_delete.sql`
     → ลบยุทธศาสตร์ที่ไม่ถูกใช้งานได้จริง (hard delete) และยังบล็อกถ้ามีโครงการอ้างอิง
 - **2026-12-02**
   - เพิ่ม `MasterDataTabs` ใช้ร่วมกันระหว่างหน้าหมู่บ้านและข้อมูลพื้นฐาน
@@ -453,7 +487,12 @@ npm run dev
   - สีที่ใช้ซ้ำทั่วแอป (พื้นหลัง/ตัวอักษร/ขอบ/focus ring/badge/toast/ตาราง/modal) ถูก override ผ่าน `.dark`
   - `color-scheme` และ `accent-color` ทำให้ scrollbar, date picker, dropdown, checkbox/radio เป็นโหมดมืด
   - ปุ่มแบรนด์ในโหมดมืดใช้พื้น `#25795F` เพื่อให้ตัวอักษรขาวอ่านชัด (contrast 5.28:1)
-  - จุดที่คงสีเดิม: โลโก้/รูปภาพ, badge สีสถานะ, แผนที่
+  - **กราฟสถิติ** ใช้ `var(--border-soft)` / `var(--text-muted)` / `var(--brand-accent)`
+    แทน hex ตรง ๆ เพื่อให้เปลี่ยนตามธีม
+  - **แผนที่ Leaflet**: กลับสีเฉพาะชั้นถนน OSM (`.pc-map-street-tiles`) และปรับสี
+    controls / popup / attribution / scale ให้เข้ากับโหมดมืด (ชั้นดาวเทียมคงสีเดิม)
+  - **หน้า Login / ตั้งรหัสผ่านใหม่** มีปุ่มเลือกธีมบน header ด้วย
+  - จุดที่คงสีเดิม: โลโก้/รูปภาพ, badge สีสถานะ (คงความหมายของสี)
 
 ## งานที่ต้องทำต่อ
 

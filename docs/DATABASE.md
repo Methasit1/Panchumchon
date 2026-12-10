@@ -4,10 +4,10 @@
 > ว่าแต่ละตารางเก็บอะไร มีความสัมพันธ์กันอย่างไร ถูกใช้โดยส่วนไหนของเว็บ
 > และมีกฎ/ข้อควรระวังอะไรบ้าง
 >
-> **อ้างอิงจาก:** ไฟล์ backup `panchumchun_full_backup.pgsql`
-> (สร้างจากฐานข้อมูลจริงเมื่อ **3 ธันวาคม 2569 / 2026-12-03**, PostgreSQL 17.12)
-> ฐานข้อมูลจริงบน Supabase อาจมีข้อมูลมากกว่าที่อยู่ใน backup (เช่น จำนวนหมู่บ้าน/โครงการ)
-> แต่ **โครงสร้างตาราง (schema) ตรงกัน**
+> **อ้างอิงจาก:** ไฟล์ backup `panchumchun_full_backup.pgsql` **ฉบับ v2**
+> (ฐานเดิม 3 ธันวาคม 2569 + อัปเดตโครงสร้าง/ข้อมูลถึง **11 ธันวาคม 2569**, PostgreSQL 17.12)
+> ฐานข้อมูลจริงบน Supabase อาจมีข้อมูลมากกว่าที่อยู่ใน backup
+> แต่ **โครงสร้างตาราง (schema) ตรงกัน 21 ตาราง** ณ 11 ธ.ค. 2569
 
 ---
 
@@ -70,6 +70,9 @@ erDiagram
     funding_source ||--o{ project_funding_source : "ถูกใช้"
 
     project ||--o{ project_external_agency : "หน่วยงานภายนอก"
+    project ||--o{ project_external_funding_source : "แหล่งเงินอื่น"
+
+    plan_period ||--o{ project : "ช่วงปีแผน"
 
     project ||--o{ project_budget_year : "งบรายปี"
     project ||--|| project_plan : "แผน/เวลาจริง"
@@ -104,8 +107,8 @@ erDiagram
     }
 ```
 
-> หมายเหตุ: `plan_period`, `project_code_counter` และ `audit_log` ไม่ได้เชื่อม FK กับตารางอื่น
-> (เป็นตารางเดี่ยว/ตาราง log)
+> หมายเหตุ: `project_code_counter` และ `audit_log` ไม่ได้เชื่อม FK กับตารางอื่น
+> (เป็นตารางเดี่ยว/ตาราง log) ส่วน `plan_period` เชื่อมกับ `project.plan_period_id` แล้ว (migration 0006)
 
 ---
 
@@ -212,6 +215,8 @@ erDiagram
 | `plan_year` | `integer` | NOT NULL, default ปีปัจจุบัน+543 | ปีเริ่มต้นของแผน |
 | `plan_end_year` | `integer` | NULL ได้, ต้อง ≥ `plan_year` | ปีสิ้นสุดของแผน |
 | `strategy_id` | `smallint` | NULL ได้, FK → `strategy` | ยุทธศาสตร์เทศบาล |
+| `plan_period_id` | `integer` | NULL ได้, FK → `plan_period` | ช่วงปีแผนที่โครงการสังกัด |
+| `ranking` | `integer` | NULL ได้, 1–99 | ลำดับโครงการภายในหมู่บ้าน (เลข 1 = ทำก่อน) |
 | `cancel_reason` | `text` | NULL ได้ | เหตุผลยกเลิก (บังคับเมื่อสถานะ `CANCELLED`) |
 | `is_deleted` | `boolean` | NOT NULL, default `false` | ถูกลบแบบ soft delete |
 | `created_by` | `uuid` | FK → `user_account.user_id` | ผู้สร้าง |
@@ -221,16 +226,22 @@ erDiagram
 **กฎที่บังคับใน DB**
 
 - `project_check`: ชื่อโครงการและวัตถุประสงค์ต้องไม่เป็นค่าว่าง
-- `project_progress_status_check`: สถานะต้องเป็น 1 ใน 4 ค่า
+- `project_progress_status_check`: สถานะต้องเป็น 1 ใน 5 ค่า
+  (`DRAFT`, `PENDING_APPROVAL`, `IN_PROGRESS`, `COMPLETED`, `CANCELLED`)
 - `project_structure_status_check`: สภาพต้องเป็น 1 ใน 5 ค่า
 - `project_check1` / `project_check2`: ถ้าไม่ใช่ `CANCELLED` ต้องไม่มี `cancel_reason`
   และถ้าเป็น `CANCELLED` ต้องมี `cancel_reason`
 - `project_plan_end_year_check`: `plan_end_year` ต้องไม่น้อยกว่า `plan_year`
+- `project_ranking_range_check`: `ranking` เป็น NULL หรืออยู่ระหว่าง 1–99
 
 ** Index**
 
 - PK `project_pkey`
 - FK index ตามคอลัมน์ `village_id`, `infra_type_id`, `strategy_id` (Postgres สร้างให้บางส่วนผ่าน constraint)
+- `project_ranking_village_unique` — unique **partial** บน
+  `(village_id, plan_year, ranking)` เฉพาะแถวที่ `ranking is not null and is_deleted = false`
+  → กันลำดับซ้ำภายในหมู่บ้านและช่วงปีเดียวกัน โดยไม่บล็อกโครงการที่ยังไม่ระบุลำดับ
+- `project_ranking_lookup_idx` — `(village_id, ranking)` ช่วยเรียง/กรองตามลำดับในหมู่บ้าน
 
 **ใช้โดย** — เกือบทุกไฟล์
 
@@ -367,6 +378,24 @@ erDiagram
 - `services/public.js` / `ProjectDocumentView.vue` → แสดงรวมกับหน่วยงานผู้รับผิดชอบ
 
 > กันชื่อซ้ำในโครงการเดียวกันด้วย PK `(project_id, agency_name)` และตัดช่องว่างหัวท้ายก่อนบันทึก
+
+---
+
+### 4.6.3 `project_external_funding_source` — แหล่งเงินอื่น ๆ ที่พิมพ์เอง
+
+**หน้าที่:** เก็บชื่อแหล่งเงินนอกเหนือจากข้อมูลพื้นฐาน `funding_source` เป็นข้อความเฉพาะโครงการ
+
+| คอลัมน์ | ชนิด | ข้อกำหนด | ความหมาย |
+|---|---|---|---|
+| `project_id` | `bigint` | PK (คอมโพสิต), FK → `project` ON DELETE CASCADE | โครงการ |
+| `source_name` | `text` | PK (คอมโพสิต), NOT NULL | ชื่อแหล่งเงินที่พิมพ์เอง |
+
+**ใช้โดย**
+
+- `services/projects.js` → `setProjectExternalFundingSources()` (ลบทั้งหมดแล้ว insert ใหม่)
+- `services/public.js` / `ProjectDocumentView.vue` → แสดงรวมกับแหล่งเงินจากข้อมูลพื้นฐาน
+
+> กันชื่อซ้ำในโครงการเดียวกันด้วย PK `(project_id, source_name)` และตัดช่องว่างหัวท้ายก่อนบันทึก
 
 ---
 
@@ -665,6 +694,7 @@ $$;
 | `project_agency` | `public_read` | โครงการไม่ถูกลบ และหมู่บ้านยัง active |
 | `project_funding_source` | `public_read` | อยู่ในโครงการที่ไม่ถูกลบ |
 | `project_external_agency` | `public_read` | อยู่ในโครงการที่ไม่ถูกลบ |
+| `project_external_funding_source` | `public_read` | อยู่ในโครงการที่ไม่ถูกลบ |
 | `project_location_budget` | `public_read` | โครงการไม่ถูกลบ และหมู่บ้านยัง active |
 | `project_note` | `public_read` | อยู่ในโครงการที่ไม่ถูกลบ |
 | `project_plan` | `public_read` | อยู่ในโครงการที่ไม่ถูกลบ |
@@ -844,35 +874,39 @@ order by updated_at desc;
 
 ## 14. ภาคผนวก: ข้อมูลตั้งต้นใน backup
 
-ณ วันที่ backup (2026-12-03) มีข้อมูลดังนี้
+ณ วันที่อัปเดต **11 ธันวาคม 2569 (backup v2)** มีข้อมูลดังนี้
 
-| ตาราง | จำนวนแถว |
-|---|---|
-| `village` | 4 |
-| `project` | 6 |
-| `project_agency` | 9 |
-| `project_attachment` | 5 |
-| `project_budget_year` | 12 |
-| `project_location_budget` | 6 |
-| `project_note` | 3 |
-| `project_plan` | 6 |
-| `agency` | 9 |
-| `doc_type` | 5 |
-| `funding_source` | 2 |
-| `infra_type` | 4 |
-| `strategy` | 6 |
-| `plan_period` | 1 |
-| `role` | 1 (`ADMIN`) |
-| `user_account` | 1 |
-| `audit_log` | 1 (ตัวอย่าง) |
+| ตาราง | จำนวนแถว | หมายเหตุ |
+|---|---|---|
+| `village` | 7 | |
+| `project` | 5 | รวมที่ soft delete 1 รายการ |
+| `project_agency` | 7 | |
+| `project_attachment` | 5 | |
+| `project_budget_year` | 0 | อ่านด้วย anon key ไม่ได้ จึงไม่มีในไฟล์ v2 |
+| `project_location_budget` | 5 | |
+| `project_note` | 3 | |
+| `project_plan` | 4 | |
+| `project_funding_source` | 4 | ตารางใหม่ |
+| `project_external_agency` | 1 | ตารางใหม่ |
+| `project_external_funding_source` | 1 | ตารางใหม่ |
+| `agency` | 9 | |
+| `doc_type` | 5 | |
+| `funding_source` | 2 | ใช้ข้อมูล 3 ธ.ค. (อ่านสดไม่ได้) |
+| `infra_type` | 3 | |
+| `strategy` | 6 | |
+| `plan_period` | 2 | |
+| `role` | 1 (`ADMIN`) | ใช้ข้อมูล 3 ธ.ค. |
+| `user_account` | 1 | ใช้ข้อมูล 3 ธ.ค. |
+| `audit_log` | 1 (ตัวอย่าง) | ใช้ข้อมูล 3 ธ.ค. |
 
 **ข้อมูลพื้นฐานที่มีให้แล้ว**
 
-- ประเภทโครงสร้างพื้นฐาน: ไฟฟ้า/แสงสว่าง, ถนนและทางเดิน, การประปา, ถนนและทางดิน
+- ประเภทโครงสร้างพื้นฐาน: ไฟฟ้า/แสงสว่าง, ถนนและทางเดิน, การประปา
 - แหล่งเงิน: เงินสะสม, งบประมาณรายจ่ายประจำปี
 - ยุทธศาสตร์ 6 ด้าน (สาธารณสุข, เศรษฐกิจ/ท่องเที่ยว, โครงสร้างพื้นฐาน, สังคม/การศึกษา, ทรัพยากรธรรมชาติ, การเมืองการบริหาร)
 - ประเภทเอกสาร: ปร.4, ปร.5, เอกสารอื่นๆ, ภาพถ่ายก่อนทำ, ภาพถ่ายหลังทำ
 - หน่วยงาน: สำนักปลัด, งานการศึกษา, งานพัฒนาชุมชน, งานป้องกันฯ, กองสาธารณสุข ฯลฯ
 
-> ข้อมูลจริงบน Supabase ปัจจุบันอาจมีหมู่บ้าน/โครงการมากกว่านี้
-> (เช่น 7 หมู่บ้าน และมีโครงการตัวอย่างชื่อ "test") — ให้ยึดฐานข้อมูลจริงเป็นหลัก
+> ข้อมูลจริงบน Supabase อาจมีมากกว่านี้หากมีการเพิ่มหลังวันที่สำรอง
+> — ให้ยึดฐานข้อมูลจริงเป็นหลัก และทำ `pg_dump` ใหม่ถ้าต้องการความครบถ้วน 100%
+> (ดู `panchumchun_restore_README.md` ข้อ 7)

@@ -1,0 +1,110 @@
+# SQL Migrations — ระบบแผนชุมชน
+
+เอกสารนี้เป็น **index ของไฟล์ SQL ทั้งหมด** ใน `supabase/migrations/`
+อธิบายว่าแต่ละไฟล์ทำอะไร ต้องรันเมื่อไร และตรวจผลอย่างไร
+
+> ไฟล์ทั้งหมดเป็น SQL สำหรับ **Supabase SQL Editor** (ต้องมี schema `auth`,
+> `storage` และ role `anon` / `authenticated` อยู่แล้ว)
+
+---
+
+## 1. ลำดับการรัน
+
+| ลำดับ | ไฟล์ | เนื้อหา | รันซ้ำได้ |
+|---|---|---|---|
+| 0001 | `0001_schema_v2.sql` | เพิ่มโครงสร้าง v2: `strategy`, `agency_type`, `agency_role`, `plan_end_year`, `strategy_id`, `project_budget_year` + RLS | บางส่วน (ใช้ `if not exists`) |
+| 0002 | `0002_strategy_delete.sql` | คืนสิทธิ์ DELETE ของตาราง `strategy` ให้แอดมิน | ใช่ |
+| 0003 | `0003_master_data_delete.sql` | hard delete ข้อมูลพื้นฐาน 5 ตาราง + policy | ใช่ |
+| 0004 | `0004_storage_policy.sql` | policy ลบไฟล์ใน bucket `project-docs` | ใช่ |
+| 0005 | `0005_village_moo_unique.sql` | unique index `village_moo_no_unique` | ใช่ |
+| 0006 | `0006_plan_period_backfill.sql` | เพิ่ม `project.plan_period_id` + FK + เติมค่าจากปีของโครงการ | ใช่ |
+| 0007 | `0007_project_ranking.sql` | `project.ranking` + CHECK 1–99 + unique partial index + lookup index | ใช่ |
+| 0008 | `0008_project_status_draft.sql` | เพิ่ม `DRAFT` ใน `project_progress_status_check` | ใช่ |
+| 0009 | `0009_external_funding_tables.sql` | ตาราง `project_funding_source` / `project_external_agency` / `project_external_funding_source` + policy + grants | ใช่ |
+
+**สำคัญ:** 0001 **ไม่ใช่**สคริปต์สร้างฐานตั้งแต่ศูนย์
+ต้องมีตารางฐานเดิม (`supabase_tables.sql` รุ่นแรก) อยู่ก่อน
+
+- **project ใหม่ที่ยังว่าง** → ใช้ `panchumchun_full_backup.pgsql` (ฉบับ v2)
+  บน Desktop ซึ่งมี schema + ข้อมูล + migration ทั้งหมดรวมอยู่แล้ว
+- **ฐานเดิมที่มีข้อมูล** → รันเฉพาะไฟล์ที่ยังไม่เคยรัน ตามลำดับ 0002 → 0009
+
+---
+
+## 2. สิ่งที่แต่ละไฟล์แตะ
+
+| ไฟล์ | ตาราง/วัตถุ |
+|---|---|
+| 0001 | `strategy`, `agency`, `project_agency`, `project`, `project_budget_year` |
+| 0002 | policy บน `strategy` |
+| 0003 | policy/grant ของ `infra_type`, `agency`, `funding_source`, `strategy`, `village` |
+| 0004 | `storage.objects` (bucket `project-docs`) |
+| 0005 | index บน `village` |
+| 0006 | `project.plan_period_id` + FK |
+| 0007 | `project.ranking` + 2 index |
+| 0008 | check constraint ของ `project.progress_status` |
+| 0009 | 3 ตารางเชื่อม + 6 policy |
+
+---
+
+## 3. ตรวจผลหลังรัน
+
+```sql
+-- โครงสร้างที่ควรมี (21 ตาราง)
+select table_name from information_schema.tables
+where table_schema = 'public' order by table_name;
+
+-- ลำดับโครงการ + index
+select column_name, data_type, is_nullable from information_schema.columns
+where table_schema = 'public' and table_name = 'project' and column_name = 'ranking';
+
+select indexname from pg_indexes
+where schemaname = 'public'
+  and indexname in ('project_ranking_village_unique', 'project_ranking_lookup_idx');
+
+-- สถานะ DRAFT ต้องอยู่ใน constraint
+select pg_get_constraintdef(oid)
+from pg_constraint
+where conrelid = 'public.project'::regclass
+  and conname = 'project_progress_status_check';
+
+-- ตาราง + policy ของแหล่งเงิน/หน่วยงานภายนอก
+select tablename, policyname from pg_policies
+where schemaname = 'public'
+  and tablename like 'project_%'
+order by tablename, policyname;
+```
+
+---
+
+## 4. สิ่งที่ตรวจผ่าน anon key ไม่ได้
+
+anon key ของแอปอ่านตารางเหล่านี้ไม่ได้ (permission denied) จึงต้องตรวจผ่าน
+Dashboard / SQL Editor เท่านั้น:
+
+- `audit_log`
+- `funding_source`
+- `project_budget_year`
+- `project_code_counter`
+- `role`
+- `user_account`
+
+รวมถึง **policy / grant / trigger** ทั้งหมด (pg_catalog ไม่เปิดผ่าน PostgREST)
+
+---
+
+## 5. ลบไฟล์ SQL ได้ไหม
+
+**ลบได้** เมื่อครบทุกข้อต่อไปนี้:
+
+1. รัน migration ทั้ง 9 ไฟล์บน Supabase ครบแล้ว และตรวจผลตามข้อ 3 ผ่าน
+2. มี backup ที่กู้คืนได้จริง (เช่น `panchumchun_full_backup.pgsql` ฉบับ v2)
+3. ไม่ได้ใช้ไฟล์เหล่านี้เป็นแหล่งอ้างอิงเดียวของประวัติ schema
+
+**ยังไม่ควรลบ** ถ้า:
+
+- ยังไม่มี backup ฉบับใหม่ที่ครบ 100% (`pg_dump` เท่านั้นที่ได้ครบ)
+- ยังมีเครื่อง/dev environment ที่ต้องตั้งฐานใหม่จากไฟล์ชุดนี้
+
+แนวทางที่แนะนำ: **เก็บไว้ใน `supabase/migrations/`** ตามที่ทำอยู่
+เพราะไฟล์มีขนาดเล็ก ไม่กระทบ runtime และช่วยให้ตั้งฐานใหม่/ตรวจย้อนหลังได้

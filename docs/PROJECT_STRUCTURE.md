@@ -46,15 +46,17 @@
 - หน้าโครงการทั้งหมด (ทุกหมู่บ้านในหน้าเดียว กรองปี/สถานะ/ค้นหาได้)
 - หน้าโครงการรายหมู่บ้าน (กรองตามปีงบประมาณ)
 - หน้ารายละเอียดโครงการ: ข้อมูล, สถานะ, งบประมาณ, กำหนดการ, หน่วยงาน, ไฟล์แนบ (ดูรูป/ดาวน์โหลด)
-- ธีมสว่าง/มืด/ตามระบบ
+- เรียงโครงการตามหมู่บ้าน → **ลำดับโครงการ** และแสดงป้าย "ลำดับที่ N"
+- ธีมสว่าง/มืด/ตามระบบ (ครอบคลุมทุกหน้า รวมกราฟ/แผนที่)
 - Responsive รองรับมือถือ
 
 ### ฝั่งเจ้าหน้าที่
 - Login ด้วยอีเมล/รหัสผ่าน (Supabase Auth) + ตรวจ role `ADMIN`
 - ตั้งรหัสผ่านใหม่จากลิงก์อีเมล (`/reset-password`)
-- แดชบอร์ด: KPI, ตัวกรองแผน/ปี/หมู่บ้าน/สถานะ/ค้นหา, ตารางโครงการ, การ์ดสรุปรายหมู่บ้าน
+- แดชบอร์ด: KPI, ตัวกรองแผน/ปี/หมู่บ้าน/สถานะ/ค้นหา, ตารางโครงการ (คอลัมน์ "ลำดับ" + ตัวเลือก "เรียงตาม"), การ์ดสรุปรายหมู่บ้าน (4 สถานะ + วงเงินแยกสถานะ)
 - กดการ์ดหมู่บ้าน → เปิดหน้าจัดการโครงการพร้อมกรองหมู่บ้านนั้น
 - จัดการโครงการ: การ์ด, สร้าง (เริ่มเป็นฉบับร่าง), แก้ไข, ยืนยันฉบับร่าง, เปลี่ยนสถานะ (เริ่ม/เสร็จ/ยกเลิก), soft delete เฉพาะฉบับร่าง
+- กำหนด **ลำดับโครงการ** 1–99 ต่อหมู่บ้าน + ช่วงปีแผน (ไม่บังคับ, ห้ามซ้ำ)
 - ฟอร์มโครงการ 4 ส่วน: ข้อมูลหลัก / พื้นที่+งบ / แผนดำเนินงาน / เอกสารแนบ + หมายเหตุ
 - อัปโหลดไฟล์ชื่อภาษาไทย, ดูตัวอย่าง, ดาวน์โหลดด้วยชื่อเดิม
 - จัดการหมู่บ้าน (เพิ่ม/แก้ไข/เปิด-ปิด/ลบเมื่อไม่มีโครงการ)
@@ -118,8 +120,10 @@ npm run preview   # เปิด preview ของ build
 ### 4.5 ฐานข้อมูล
 
 ดูรายละเอียดทั้งหมดที่ [`docs/DATABASE.md`](./DATABASE.md)
-ไฟล์ SQL migration บางส่วนอยู่ใน repo (`supabase_migration_*.sql`)
-แต่ไฟล์ schema หลัก/ไฟล์รวม **ไม่เก็บใน repo** ตามข้อตกลงของทีม
+ไฟล์ SQL migration ทั้งหมดอยู่ใน [`supabase/migrations/`](../supabase/migrations)
+(ลำดับการรันดูที่ [`docs/SQL_MIGRATIONS.md`](./SQL_MIGRATIONS.md))
+ส่วนไฟล์ schema หลัก/ไฟล์รวมรุ่นแรก **ไม่เก็บใน repo** — project ใหม่ให้ใช้
+`panchumchun_full_backup.pgsql` ฉบับ v2 บนเครื่องผู้ดูแล
 
 ---
 
@@ -173,13 +177,10 @@ Panchumchon/
 | `.gitignore` | ไฟล์ที่ไม่ commit | `node_modules`, `dist`, `.env*` (ยกเว้น `.env.example`) |
 | `.nvmrc` | ระบุ Node version | `22` |
 | `README.md` | เอกสารหลักของโปรเจกต์ | สถานะ, วิธีรัน, ทดสอบ, changelog |
-| `docs/DATABASE.md` | เอกสารฐานข้อมูล | ตาราง/ความสัมพันธ์/RLS/ตัวอย่าง query |
+| `docs/DATABASE.md` | เอกสารฐานข้อมูล | ตาราง/ความสัมพันธ์/RLS/ตัวอย่าง query (อ้างอิง backup v2) |
 | `docs/PROJECT_STRUCTURE.md` | เอกสารนี้ | อธิบายทุกไฟล์/เส้นทาง/data flow |
-| `supabase_migration_v2.sql` | migration ปรับโครงสร้างรอบ v2 | ใช้กับ DB ที่เคยรัน schema เดิม |
-| `supabase_migration_strategy_delete.sql` | คืนสิทธิ์ลบยุทธศาสตร์ | กัน error `permission denied` |
-| `supabase_migration_master_data_delete.sql` | คืนสิทธิ์ลบข้อมูลพื้นฐาน | เช่นเดียวกับข้างบน |
-| `supabase_migration_storage_policy.sql` | policy ให้ลบไฟล์ใน bucket ได้ | ต้องรันถ้า recreate DB |
-| `supabase_migration_village_moo_unique.sql` | unique ชื่อหมู่บ้าน + หมู่ | กันข้อมูลซ้ำ |
+| `docs/SQL_MIGRATIONS.md` | index ของ SQL migration | ลำดับการรัน + สิ่งที่ตรวจสอบได้ |
+| `supabase/migrations/*.sql` | migration ทั้งหมด (0001–0009) | ใช้กับ DB ที่มีฐานเดิมอยู่แล้ว / project ใหม่ใช้ backup v2 |
 
 > ไฟล์ schema หลัก (`supabase_tables.sql`, `supabase_policies.sql`) และไฟล์รวม
 > **ไม่ได้อยู่ใน repo** — เก็บไว้ที่เครื่องผู้ดูแล
@@ -206,9 +207,9 @@ Panchumchon/
 |---|---|---|---|
 | `supabase.js` | สร้าง Supabase client | — | อ่าน env, ตั้ง auth storage ตาม "จดจำการล็อกอิน", export `supabase`, `REMEMBER_LOGIN_KEY` |
 | `auth.js` | ล็อกอิน/ออก/รีเซ็ตรหัสผ่าน/โปรไฟล์ | `user_account` (+ `auth.users`) | `signIn`, `signOut`, `getSession`, `fetchAdminProfile`, `hasAdminRole`, `requestPasswordReset`, `updatePassword`, `setRememberLogin` |
-| `projects.js` | หัวใจฝั่งเจ้าหน้าที่ | `project`, `project_location_budget`, `project_plan`, `project_budget_year`, `project_agency`, `project_funding_source`, `project_external_agency`, `project_attachment`, `project_note`, `project_code_counter` | `fetchManageProjects`, `fetchProject`, `createProject`, `updateProjectCore`, `upsertProjectLocationBudget`, `upsertProjectPlan`, `setProjectAgencies`, `setProjectFundingSources`, `setProjectExternalAgencies`, `upsertProjectBudgetYears`, `uploadProjectAttachment`, `deleteProjectAttachment`, `getAttachmentSignedUrl`, `addProjectNote`, `startProject`, `completeProject`, `cancelProject`, `softDeleteProject`, `getStartBlockers`, `fetchPlanYears` |
+| `projects.js` | หัวใจฝั่งเจ้าหน้าที่ | `project`, `project_location_budget`, `project_plan`, `project_budget_year`, `project_agency`, `project_funding_source`, `project_external_funding_source`, `project_external_agency`, `project_attachment`, `project_note`, `project_code_counter` | `fetchManageProjects`, `fetchProject`, `createProject`, `updateProjectCore`, `upsertProjectLocationBudget`, `upsertProjectPlan`, `setProjectAgencies`, `setProjectFundingSources`, `setProjectExternalFundingSources`, `setProjectExternalAgencies`, `upsertProjectBudgetYears`, `uploadProjectAttachment`, `deleteProjectAttachment`, `getAttachmentSignedUrl`, `addProjectNote`, `startProject`, `completeProject`, `cancelProject`, `softDeleteProject`, `getStartBlockers`, `fetchPlanYears` |
 | `public.js` | อ่านข้อมูลฝั่งประชาชน + cache | `village`, `project`, `project_attachment`, `project_budget_year`, `project_note` | `listVillages`, `prefetchVillages`, `listProjectsByVillage`, `listAllProjects`, `getPublicProjectById`, `getVillage`, `listBudgetYears`, `getPublicAttachmentUrl` |
-| `dashboard.js` | ดึงข้อมูลแดชบอร์ด + สรุปยอด | `project`, `village`, `project_budget_year` | `fetchDashboardData`, `fetchPlanYears`, `summarize` |
+| `dashboard.js` | ดึงข้อมูลแดชบอร์ด + สรุปยอด | `project`, `village`, `project_budget_year` | `fetchDashboardData`, `fetchPlanYears`, `summarize` (คำนวณ `statusCounts` + `statusBudgets` ต่อหมู่บ้าน และงบรวมไม่นับยกเลิก) |
 | `villages.js` | CRUD หมู่บ้าน | `village`, `project` | `fetchVillagesWithCounts`, `createVillage`, `updateVillage`, `countVillageUsage`, `deleteVillage` |
 | `masterData.js` | CRUD ข้อมูลพื้นฐาน 5 ชนิด + นับการใช้ (ช่วงปีแผนใช้ `planPeriods.js`) | `infra_type`, `agency`, `funding_source`, `strategy`, `project`, `project_agency`, `project_funding_source`, `plan_period` | `fetchMasterOptions`, `fetchMasterCounts`, `createMasterOption`, `updateMasterOption`, `deleteMasterOption`, `countMasterOptionUsage` |
 | `lookups.js` | ดึงตัวเลือกสำหรับ dropdown (อ่านอย่างเดียว) | `village`, `infra_type`, `agency`, `strategy`, `funding_source`, `doc_type` | `fetchVillageOptions`, `fetchInfraTypeOptions`, `fetchAgencyOptions`, `fetchStrategyOptions`, `fetchFundingSourceOptions`, `fetchDocTypeOptions` |
@@ -265,7 +266,7 @@ Panchumchon/
 | `FilterBar.vue` | แถบตัวกรอง (แผน/ปี/หมู่บ้าน/สถานะ/ค้นหา) | แดชบอร์ด, จัดการโครงการ |
 | `ProjectTable.vue` | ตารางโครงการ + แบ่งหน้า | แดชบอร์ด |
 | `PaginationBar.vue` | ปุ่มแบ่งหน้า | ตาราง/การ์ด |
-| `VillageSummaryCard.vue` | การ์ดสรุปสถานะรายหมู่บ้าน | แดชบอร์ด |
+| `VillageSummaryCard.vue` | การ์ดสรุปสถานะรายหมู่บ้าน (4 สถานะ + วงเงินแยกสถานะสีเทา, งบรวมไม่นับยกเลิก) | แดชบอร์ด |
 | `ProjectManageCard.vue` | การ์ดโครงการพร้อมเมนูจัดการ | หน้าจัดการโครงการ |
 | `CreateProjectModal.vue` | modal สร้างโครงการด่วน (ชื่อ/ประเภท/หมู่บ้าน/วัตถุประสงค์/ช่วงปีแผน) | หน้าจัดการโครงการ |
 | `PlanPeriodModal.vue` | modal เพิ่ม/แก้ไขช่วงปีแผน (ปีเริ่ม–ปีสิ้นสุด) | หน้าข้อมูลพื้นฐาน |
@@ -278,7 +279,9 @@ Panchumchon/
 | `MasterOptionModal.vue` | modal เพิ่ม/แก้ไขข้อมูลพื้นฐาน | หน้าข้อมูลพื้นฐาน |
 | `MasterDataTabs.vue` | แท็บสลับชนิดข้อมูลพื้นฐาน | หน้าหมู่บ้าน/ข้อมูลพื้นฐาน |
 | `ProjectDocumentView.vue` | แสดงรายละเอียดโครงการแบบเอกสาร + ไฟล์แนบ/ตัวอย่างรูป/ดาวน์โหลด | ฟอร์มโครงการ |
-| `LocationPickerMap.vue` | แผนที่ Leaflet + OpenStreetMap สำหรับปัก/ลากหมุด GPS, ค้นหาสถานที่ (Nominatim), ซูมด้วยลูกกลิ้ง, สลับชั้นแผนที่/ดาวเทียม (Esri) | ฟอร์มโครงการ (แท็บ 2) |
+| `LocationPickerMap.vue` | แผนที่ Leaflet + OpenStreetMap สำหรับปัก/ลากหมุด GPS, ค้นหาสถานที่ (Nominatim), ซูมด้วยลูกกลิ้ง, สลับชั้นแผนที่/ดาวเทียม (Esri); ชั้นถนนกลับสีในโหมดมืด | ฟอร์มโครงการ (แท็บ 2) |
+| `charts/StatusDonutChart.vue` | กราฟโดนัทสัดส่วนสถานะ (ใช้ CSS variables ตามธีม) | หน้าสถิติ |
+| `charts/VerticalBudgetBarChart.vue` | กราฟแท่งงบประมาณรายปี (ใช้ CSS variables ตามธีม) | หน้าสถิติ |
 
 ---
 
@@ -331,6 +334,7 @@ Panchumchon/
 | `village.js` | ชื่อหมู่บ้าน | `villageLabel('ปงสนุก')` → `บ้านปงสนุก`; `normalizeVillageName` ตัดคำซ้ำ |
 | `gps.js` | แปลง/ตรวจพิกัดและลิงก์แผนที่ | `parseGpsInput`, `parseMapInput`, `isShortMapLink`, `extractPlaceName` |
 | `projectSearch.js` | ค้นหาโครงการแบบฉลาด | รองรับชื่อโครงการ, ชื่อหมู่บ้าน, `หมู่ 3`/`ม.3`, ชื่อสถานะ |
+| `ranking.js` | เรียงหมู่บ้าน + ลำดับโครงการ | `compareByVillageRanking` (หมู่บ้านก่อน แล้วค่อย ranking, ค่าว่างไปท้าย), `compareByVillage`, `compareByVillageMoo` |
 
 #### views
 
@@ -491,7 +495,11 @@ VillageSelectView
 - `index.html` มี inline script ตั้ง class `dark` และ `color-scheme` **ก่อน paint**
   เพื่อไม่ให้จอแวบขาวตอนเปิดโหมดมืด
 - สีในโหมดมืดถูก override ผ่าน `.dark` ใน `main.css` และปรับให้ผ่าน WCAG AA
-- `ThemeToggle` แสดงที่ header ทั้งฝั่ง public และ admin
+- `ThemeToggle` แสดงที่ header ฝั่ง public/admin และบนหน้า `LoginView` / `ResetPasswordView`
+  (สองหน้าเป็น standalone layout ที่ไม่มี header กลาง)
+- **กราฟ** ใช้ `var(--border-soft)` / `var(--text-muted)` / `var(--brand-accent)` แทน hex
+- **แผนที่ Leaflet** กลับสีเฉพาะชั้นถนน (`.pc-map-street-tiles`) และปรับสี controls/popup/attribution
+- จุดที่คงสีเดิม: โลโก้/รูปภาพ และ badge สีสถานะ
 
 ---
 
