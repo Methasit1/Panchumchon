@@ -3,12 +3,13 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import PublicNavbar from '@/Public/components/PublicNavbar.vue'
 import { PROJECT_STATUS, STATUS_LABEL } from '@/shared/constants/status'
+import { ALL_PLANS, planPeriodLabel } from '@/services/planPeriods'
+import { formatNumber } from '@/shared/utils/format'
 import {
   UNAPPROVED_YEAR,
   getCachedProjects,
   getCachedVillage,
   getVillage,
-  listBudgetYears,
   listProjectsByVillage,
 } from '@/services/public'
 
@@ -62,7 +63,12 @@ const FILTERS = [
   { id: PROJECT_STATUS.CANCELLED, label: STATUS_LABEL[PROJECT_STATUS.CANCELLED] },
 ]
 
-const activeFilter = ref('ALL')
+function parseStatusQuery(raw) {
+  const value = String(raw ?? '').trim()
+  return FILTERS.some((item) => item.id === value) ? value : 'ALL'
+}
+
+const activeFilter = ref(parseStatusQuery(route.query.status))
 const village = ref(null)
 const projects = ref([])
 const loading = ref(true)
@@ -70,8 +76,9 @@ const errorMessage = ref('')
 const page = ref(1)
 const PAGE_SIZE = 6
 
-const years = ref([])
 const selectedYear = ref(yearFromQuery())
+const selectedPlan = ref(route.query.plan ? String(route.query.plan) : ALL_PLANS)
+const searchQuery = ref(String(route.query.q ?? ''))
 
 const activeYear = computed(() => {
   const value = selectedYear.value
@@ -80,31 +87,110 @@ const activeYear = computed(() => {
   return Number(value)
 })
 
+const selectedPlanRange = computed(() => {
+  if (selectedPlan.value === ALL_PLANS) return null
+  const [start, end] = String(selectedPlan.value).split('-').map((value) => Number(value))
+  if (!Number.isFinite(start) || start <= 0) return null
+  return { start, end: Number.isFinite(end) && end >= start ? end : start }
+})
+
+// เหมือนฝั่งเจ้าหน้าที่: เลือกช่วงปีแผนแล้ว → แสดงทุกปีในช่วงนั้น
+// ถ้ายังไม่เลือกแผน ("ทุกแผน") → ไม่แสดงรายการปี
 const yearOptions = computed(() => {
-  const fromQuery = yearFromQuery()
-  const merged = [
-    ...years.value,
-    ...(Number.isFinite(fromQuery) && fromQuery > 0 ? [fromQuery] : []),
-    ...(Number.isFinite(Number(selectedYear.value)) && Number(selectedYear.value) > 0
-      ? [Number(selectedYear.value)]
-      : []),
-  ]
-  return [...new Set(merged.map(Number).filter((y) => Number.isFinite(y) && y > 0))].sort((a, b) => b - a)
+  const range = selectedPlanRange.value
+  if (!range) return []
+
+  const list = []
+  for (let value = range.end; value >= range.start; value -= 1) list.push(value)
+  return list
 })
 
 const villageName = computed(() => village.value?.name || 'หมู่บ้าน')
 
-const filterCounts = computed(() => {
-  const counts = { ALL: projects.value.length }
-  for (const p of projects.value) {
-    counts[p.status] = (counts[p.status] || 0) + 1
+const planOptions = computed(() => {
+  const map = new Map()
+  for (const project of projects.value) {
+    const start = Number(project.planYear) || 0
+    if (!start) continue
+    const end = Number(project.planEndYear) || start
+    const id = `${start}-${end}`
+    if (!map.has(id)) {
+      map.set(id, {
+        id,
+        startYear: start,
+        endYear: end,
+        label: planPeriodLabel({ startYear: start, endYear: end }),
+      })
+    }
   }
-  return counts
+  // ให้ช่วงปีแผนที่กำลังเลือกอยู่ในลิสต์เสมอ (แม้ปีที่กรองอยู่จะไม่มีโครงการ)
+  if (selectedPlan.value !== ALL_PLANS && !map.has(selectedPlan.value)) {
+    const range = selectedPlanRange.value
+    if (range) {
+      map.set(selectedPlan.value, {
+        id: selectedPlan.value,
+        startYear: range.start,
+        endYear: range.end,
+        label: planPeriodLabel({ startYear: range.start, endYear: range.end }),
+      })
+    }
+  }
+
+  return [...map.values()].sort((a, b) => b.startYear - a.startYear || b.endYear - a.endYear)
+})
+
+const planFilteredProjects = computed(() => {
+  if (selectedPlan.value === ALL_PLANS) return projects.value
+  const [start, end] = String(selectedPlan.value).split('-').map((value) => Number(value))
+  if (!Number.isFinite(start)) return projects.value
+  const planEnd = Number.isFinite(end) ? end : start
+  return projects.value.filter((project) => {
+    const projectStart = Number(project.planYear) || 0
+    if (!projectStart) return false
+    const projectEnd = Number(project.planEndYear) || projectStart
+    return projectStart <= planEnd && projectEnd >= start
+  })
+})
+
+const searchedProjects = computed(() => {
+  const query = searchQuery.value.trim().toLowerCase()
+  if (!query) return planFilteredProjects.value
+  return planFilteredProjects.value.filter((project) =>
+    String(project.name ?? '').toLowerCase().includes(query),
+  )
 })
 
 const visibleProjects = computed(() => {
-  if (activeFilter.value === 'ALL') return projects.value
-  return projects.value.filter((project) => project.status === activeFilter.value)
+  if (activeFilter.value === 'ALL') return searchedProjects.value
+  return searchedProjects.value.filter((project) => project.status === activeFilter.value)
+})
+
+// การ์ดสถิติ: ตัวเลขเปลี่ยนตามตัวกรอง (ตัดยกเลิก; ถ้าเลือก "ยกเลิก" นับเฉพาะยกเลิก)
+const summary = computed(() => {
+  const list = visibleProjects.value
+  const budgetTotal = list.reduce((sum, project) => {
+    if (project.status === PROJECT_STATUS.CANCELLED) return sum
+    return sum + (Number(project.budgetAmount) || 0)
+  }, 0)
+  const cancelledCount = list.filter((project) => project.status === PROJECT_STATUS.CANCELLED).length
+  const nonCancelled = list.length - cancelledCount
+  const count = activeFilter.value === PROJECT_STATUS.CANCELLED ? cancelledCount : nonCancelled
+
+  const statusCount = (status) => list.filter((project) => project.status === status).length
+  const statusItems = [
+    { status: PROJECT_STATUS.PENDING_APPROVAL, label: STATUS_LABEL[PROJECT_STATUS.PENDING_APPROVAL] },
+    { status: PROJECT_STATUS.IN_PROGRESS, label: STATUS_LABEL[PROJECT_STATUS.IN_PROGRESS] },
+    { status: PROJECT_STATUS.COMPLETED, label: STATUS_LABEL[PROJECT_STATUS.COMPLETED] },
+  ].map((item) => ({ ...item, dot: statusStyle(item.status).dot, count: statusCount(item.status) }))
+
+  statusItems.push({
+    status: PROJECT_STATUS.CANCELLED,
+    label: STATUS_LABEL[PROJECT_STATUS.CANCELLED],
+    dot: statusStyle(PROJECT_STATUS.CANCELLED).dot,
+    count: cancelledCount,
+  })
+
+  return { budgetTotal, count, statusItems }
 })
 
 const totalPages = computed(() => Math.max(1, Math.ceil(visibleProjects.value.length / PAGE_SIZE)))
@@ -150,6 +236,13 @@ function formatBudget(value) {
   return `${num.toLocaleString('th-TH', { maximumFractionDigits: 2 })} บาท`
 }
 
+// ใช้ในการ์ดสถิติ: ไม่มีข้อมูลแสดง '-' แบบหน้าหมู่บ้าน
+function formatSummaryBudget(value) {
+  const amount = Number(value) || 0
+  if (amount <= 0) return '-'
+  return `${formatNumber(amount)} บาท`
+}
+
 function planRange(project) {
   const start = project?.planYear
   if (start == null) return ''
@@ -163,24 +256,45 @@ function isValidYearSelection(value) {
   return yearOptions.value.includes(Number(value))
 }
 
-async function loadYears() {
-  try {
-    const list = await listBudgetYears()
-    years.value = list
-  } catch (error) {
-    // ตาราง project_budget_year ยังไม่พร้อม → ยังมีตัวเลือก 2566–2570 ให้ใช้ต่อได้
-    console.warn('Failed to load budget years', error)
-    years.value = []
-  }
-  // กันเคส URL ใส่ปีที่ไม่มีจริง; แต่ “ยังไม่ได้รับอนุมัติ” ต้องรอดแม้ query ปีพัง
+function sanitizeYearSelection() {
+  // กันเคส URL ใส่ปีที่ไม่มีจริง/อยู่นอกช่วงแผน; แต่ “ยังไม่ได้รับอนุมัติ” ต้องรอดแม้ query ปีพัง
   if (!isValidYearSelection(selectedYear.value)) selectedYear.value = ''
 }
 
-function syncYearQuery() {
-  const query = { ...route.query }
-  if (selectedYear.value === '') delete query.year
-  else query.year = String(selectedYear.value)
-  router.replace({ query })
+const currentFiltersQuery = computed(() => {
+  const query = {}
+  if (searchQuery.value.trim()) query.q = searchQuery.value.trim()
+  if (selectedPlan.value !== ALL_PLANS) query.plan = selectedPlan.value
+  if (selectedYear.value !== '') {
+    query.year = selectedYear.value === UNAPPROVED_YEAR ? 'none' : String(selectedYear.value)
+  }
+  if (activeFilter.value !== 'ALL') query.status = activeFilter.value
+  return query
+})
+
+const backLink = computed(() => ({ name: 'public-villages', query: currentFiltersQuery.value }))
+
+const hasActiveFilters = computed(
+  () =>
+    !!searchQuery.value.trim() ||
+    selectedPlan.value !== ALL_PLANS ||
+    selectedYear.value !== '' ||
+    activeFilter.value !== 'ALL',
+)
+
+function resetFilters() {
+  searchQuery.value = ''
+  selectedPlan.value = ALL_PLANS
+  selectedYear.value = ''
+  activeFilter.value = 'ALL'
+}
+
+function syncFiltersQuery() {
+  const next = currentFiltersQuery.value
+  const same = ['q', 'plan', 'year', 'status'].every(
+    (key) => String(route.query[key] ?? '') === String(next[key] ?? ''),
+  )
+  if (!same) router.replace({ query: next })
 }
 
 async function loadData({ force = false } = {}) {
@@ -226,11 +340,20 @@ async function loadData({ force = false } = {}) {
     if (!hasData) projects.value = []
   } finally {
     loading.value = false
+    // กัน URL ที่ใส่ช่วงปีแผนไม่มีจริง
+    if (
+      selectedPlan.value !== ALL_PLANS &&
+      !planOptions.value.some((plan) => plan.id === selectedPlan.value)
+    ) {
+      selectedPlan.value = ALL_PLANS
+    }
   }
 }
 
 watch(villageId, () => {
   activeFilter.value = 'ALL'
+  selectedPlan.value = ALL_PLANS
+  searchQuery.value = ''
   page.value = 1
   village.value = getCachedVillage(villageId.value)
   projects.value = getCachedProjects(villageId.value, activeYear.value) ?? []
@@ -239,22 +362,41 @@ watch(villageId, () => {
 
 watch(selectedYear, () => {
   page.value = 1
-  syncYearQuery()
+  syncFiltersQuery()
   projects.value = getCachedProjects(villageId.value, activeYear.value) ?? []
   loadData()
 })
 
+watch(selectedPlan, () => {
+  page.value = 1
+  // เปลี่ยนช่วงปีแผน → ปีงบประมาณที่เลือกต้องอยู่ในช่วงใหม่
+  if (
+    selectedYear.value !== '' &&
+    selectedYear.value !== UNAPPROVED_YEAR &&
+    !yearOptions.value.includes(Number(selectedYear.value))
+  ) {
+    selectedYear.value = ''
+  }
+  syncFiltersQuery()
+})
+
+watch(searchQuery, () => {
+  page.value = 1
+  syncFiltersQuery()
+})
+
 watch(activeFilter, () => {
   page.value = 1
+  syncFiltersQuery()
 })
 
 watch(totalPages, (total) => {
   if (page.value > total) page.value = total
 })
 
-onMounted(async () => {
-  await loadYears()
-  await loadData()
+onMounted(() => {
+  sanitizeYearSelection()
+  loadData()
 })
 </script>
 
@@ -263,78 +405,183 @@ onMounted(async () => {
     <!-- <PublicNavbar /> -->
 
     <main class="mx-auto w-full max-w-6xl px-4 pb-10 pt-5 sm:px-6 sm:pt-8 lg:px-8">
-      <div class="flex flex-col items-start gap-4">
-        <RouterLink
-          to="/public/villages"
-          class="inline-flex items-center gap-2 rounded-md text-[15px] font-medium text-[#004432] transition hover:text-[#1D5C48] focus:outline-none focus:ring-2 focus:ring-[#1D5C48]/20"
-        >
-          <svg viewBox="0 0 24 24" class="h-5 w-5 shrink-0" fill="none" aria-hidden="true">
-            <path
-              d="M19 12H5m0 0l6 6m-6-6l6-6"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          </svg>
-          <span>กลับไปหน้าหมู่บ้าน</span>
-        </RouterLink>
+      <RouterLink
+        :to="backLink"
+        class="inline-flex items-center gap-2 rounded-md text-[15px] font-medium text-[#004432] transition hover:text-[#1D5C48] focus:outline-none focus:ring-2 focus:ring-[#1D5C48]/20"
+      >
+        <svg viewBox="0 0 24 24" class="h-5 w-5 shrink-0" fill="none" aria-hidden="true">
+          <path
+            d="M19 12H5m0 0l6 6m-6-6l6-6"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        </svg>
+        <span>กลับไปหน้าหมู่บ้าน</span>
+      </RouterLink>
 
-        <h1 class="w-full truncate text-[24px] font-semibold leading-tight text-[#181C1B] sm:text-[30px]">
-          {{ villageName }}
-        </h1>
+      <div class="mt-3 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+        <div class="min-w-0">
+          <h1 class="mt-1 truncate text-[24px] font-semibold leading-tight text-[#181C1B] sm:text-[30px]">
+            {{ villageName }}
+          </h1>
+          <p class="mt-2 max-w-2xl text-[14px] leading-6 text-[#64748B] sm:text-[15px]">
+            รายการโครงการและความคืบหน้าการดำเนินงานของหมู่บ้าน
+          </p>
+        </div>
       </div>
 
-      <div class="mt-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div class="flex gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible">
+      <!-- แถบตัวกรอง -->
+      <div class="mt-5 rounded-[14px] border border-[#DCE5E1] bg-white p-4 shadow-[0_8px_20px_rgba(17,24,39,0.03)] sm:p-5">
+        <div class="flex flex-col gap-3">
+          <div class="flex items-center justify-between gap-3">
+            <span class="text-[12px] font-medium text-[#6B7280]">ตัวกรองโครงการ</span>
+            <button
+              v-if="hasActiveFilters"
+              type="button"
+              class="rounded text-[12px] font-medium text-[#1D5C48] transition hover:text-[#174C3B] hover:underline focus:outline-none focus:ring-2 focus:ring-[#1D5C48]/20"
+              @click="resetFilters"
+            >
+              ล้างตัวกรอง
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)]">
+            <label class="flex flex-col gap-1.5">
+              <span class="text-[12px] font-medium text-[#5F6B68]">ค้นหาชื่อโครงการ</span>
+              <div class="relative">
+                <svg
+                  class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8A9692]"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  aria-hidden="true"
+                >
+                  <circle cx="11" cy="11" r="7" />
+                  <path d="m20 20-3.5-3.5" stroke-linecap="round" />
+                </svg>
+                <input
+                  v-model="searchQuery"
+                  type="search"
+                  placeholder="พิมพ์ชื่อโครงการ..."
+                  class="h-[42px] w-full rounded-[10px] border border-[#D3DDDA] bg-[#FCFDFD] py-2 pl-9 pr-3 text-[13px] text-[#1F2937] outline-none transition placeholder:text-[#9AA5A1] focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
+                />
+              </div>
+            </label>
+
+            <label class="flex flex-col gap-1.5">
+              <span class="text-[12px] font-medium text-[#5F6B68]">ช่วงปีแผน</span>
+              <select
+                v-model="selectedPlan"
+                class="h-[42px] w-full rounded-[10px] border border-[#D3DDDA] bg-[#FCFDFD] px-3 text-[13px] text-[#1F2937] outline-none transition focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
+              >
+                <option :value="ALL_PLANS">ทุกแผน</option>
+                <option v-for="plan in planOptions" :key="plan.id" :value="plan.id">
+                  {{ plan.label }}
+                </option>
+              </select>
+            </label>
+
+            <label class="flex flex-col gap-1.5">
+              <span class="text-[12px] font-medium text-[#5F6B68]">ปีงบประมาณ</span>
+              <select
+                v-model="selectedYear"
+                class="h-[42px] w-full rounded-[10px] border border-[#D3DDDA] bg-[#FCFDFD] px-3 text-[13px] text-[#1F2937] outline-none transition focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
+              >
+                <option value="">ทุกปีงบประมาณ</option>
+                <option :value="UNAPPROVED_YEAR">ยังไม่ได้รับอนุมัติ</option>
+                <option v-for="year in yearOptions" :key="year" :value="year">{{ year }}</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="flex flex-col gap-2">
+            <span class="text-[12px] font-medium text-[#5F6B68]">สถานะโครงการ</span>
+            <div class="-mx-1 overflow-x-auto px-1 pb-1">
+              <div class="flex min-w-max gap-2">
+                <button
+                  v-for="filter in FILTERS"
+                  :key="filter.id"
+                  type="button"
+                  class="inline-flex h-[34px] shrink-0 items-center rounded-full border px-3 text-[12px] font-medium transition"
+                  :class="
+                    activeFilter === filter.id
+                      ? 'border-[#1D5C48] bg-[#1D5C48] text-white'
+                      : 'border-[#D6E1DC] bg-white text-[#4B5B57] hover:border-[#BFD0C9] hover:bg-[#F7FAF9]'
+                  "
+                  @click="activeFilter = filter.id"
+                >
+                  {{ filter.label }}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between gap-3 sm:hidden">
+            <p class="text-[12px] text-[#6B7280]">พบ {{ formatNumber(visibleProjects.length) }} โครงการ</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- สถิติภาพรวม -->
+      <div class="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
+        <div class="rounded-[14px] border border-[#DCE5E1] bg-white p-4 shadow-[0_8px_20px_rgba(17,24,39,0.03)]">
+          <p class="text-[12px] font-medium text-[#6B7280]">งบประมาณรวม (บาท)</p>
+          <p class="mt-2 text-[28px] font-semibold leading-none tracking-[-0.02em] text-[#111827]">
+            {{ formatSummaryBudget(summary.budgetTotal) }}
+          </p>
+          <p class="mt-2 text-[12px] text-[#6B7280]">คำนวณเฉพาะโครงการที่ไม่ถูกยกเลิก</p>
+        </div>
+
+        <div class="rounded-[14px] border border-[#DCE5E1] bg-white p-4 shadow-[0_8px_20px_rgba(17,24,39,0.03)]">
+          <p class="text-[12px] font-medium text-[#6B7280]">จำนวนโครงการทั้งหมด</p>
+          <p class="mt-2 text-[28px] font-semibold leading-none tracking-[-0.02em] text-[#111827]">
+            {{ formatNumber(summary.count) }}
+            <span class="ml-1 text-[14px] font-medium text-[#6B7280]">โครงการ</span>
+          </p>
+          <p class="mt-2 text-[12px] text-[#6B7280]">
+            {{ activeFilter === PROJECT_STATUS.CANCELLED ? 'แสดงตามตัวกรองที่เลือก' : 'ไม่นับโครงการที่ยกเลิก' }}
+          </p>
+        </div>
+
+        <div class="rounded-[14px] border border-[#DCE5E1] bg-white p-4 shadow-[0_8px_20px_rgba(17,24,39,0.03)]">
+          <p class="text-[12px] font-medium text-[#6B7280]">สัดส่วนความคืบหน้า</p>
+          <div class="mt-3 flex flex-wrap gap-x-4 gap-y-2">
+            <div
+              v-for="item in summary.statusItems"
+              :key="item.status"
+              class="inline-flex items-center gap-2 text-[13px] text-[#374151]"
+            >
+              <span class="h-2.5 w-2.5 rounded-full" :class="item.dot"></span>
+              <span class="text-[#6B7280]">{{ item.label }}</span>
+              <span class="font-semibold text-[#111827]">{{ formatNumber(item.count) }}</span>
+            </div>
+          </div>
+          <p class="mt-3 text-[12px] text-[#6B7280]">อัปเดตตามตัวกรองที่เลือก</p>
+        </div>
+      </div>
+
+      <div class="mt-6 flex items-center justify-between gap-3">
+        <div>
+          <h2 class="text-[18px] font-semibold text-[#111827]">รายการโครงการ</h2>
+          <p class="mt-0.5 text-[12px] text-[#6B7280]">แสดงข้อมูลตามตัวกรองด้านบน</p>
+        </div>
+        <div class="flex items-center gap-3">
+          <p class="text-[12px] text-[#6B7280]">
+            <span v-if="loading">กำลังโหลดโครงการ...</span>
+            <span v-else>พบ {{ formatNumber(visibleProjects.length) }} โครงการ</span>
+          </p>
           <button
-            v-for="filter in FILTERS"
-            :key="filter.id"
+            v-if="!loading"
             type="button"
-            class="shrink-0 rounded-full border px-3 py-1.5 text-[12px] font-medium transition focus:outline-none focus:ring-2 focus:ring-[#1D5C48]/20 sm:text-[13px]"
-            :class="
-              activeFilter === filter.id
-                ? 'border-[#1D5C48] bg-[#E8F0EA] text-[#1D5C48]'
-                : 'border-[#BFC9C3] bg-white text-[#505F76] hover:border-[#1D5C48]/40 hover:text-[#1D5C48]'
-            "
-            @click="activeFilter = filter.id"
+            class="rounded-[8px] border border-[#D8E2DD] px-3 py-1.5 text-[12px] font-medium text-[#4B5563] hover:bg-[#F8FAFC]"
+            @click="loadData({ force: true })"
           >
-            {{ filter.label }} ({{ filterCounts[filter.id] ?? 0 }})
+            รีเฟรช
           </button>
         </div>
-
-        <div class="flex shrink-0 items-center gap-2">
-          <label
-            for="approved-year-filter"
-            class="whitespace-nowrap text-[12px] font-medium text-[#505F76] sm:text-[13px]"
-          >
-            ปีที่อนุมัติ
-          </label>
-          <select
-            id="approved-year-filter"
-            v-model="selectedYear"
-            class="max-w-[200px] rounded-full border border-[#BFC9C3] bg-white px-3 py-1.5 text-[12px] font-medium text-[#1D5C48] focus:outline-none focus:ring-2 focus:ring-[#1D5C48]/20 sm:text-[13px]"
-          >
-            <option value="">ทุกปี</option>
-            <option v-for="year in yearOptions" :key="year" :value="year">{{ year }}</option>
-            <option :value="UNAPPROVED_YEAR">ยังไม่ได้รับอนุมัติ</option>
-          </select>
-        </div>
-      </div>
-
-      <div class="mt-4 flex items-center justify-between gap-3">
-        <p class="text-[13px] text-[#505F76]">
-          <span v-if="loading">กำลังโหลดโครงการ...</span>
-          <span v-else>พบ {{ visibleProjects.length }} โครงการ</span>
-        </p>
-        <button
-          v-if="!loading"
-          type="button"
-          class="text-[13px] font-medium text-[#1D5C48] hover:underline"
-          @click="loadData({ force: true })"
-        >
-          รีเฟรช
-        </button>
       </div>
 
       <div

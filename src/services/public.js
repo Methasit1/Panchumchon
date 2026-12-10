@@ -10,6 +10,9 @@ const STORAGE_BUCKET = 'project-docs'
 // ตัวกรอง “ยังไม่ได้รับอนุมัติ” = ไม่มีแถวใน project_budget_year เลย
 export const UNAPPROVED_YEAR = '__unapproved__'
 
+// เผื่ออนาคต: สถานะที่ไม่ต้องแสดงฝั่งประชาชน (ปัจจุบันยังไม่มี DRAFT ในระบบ)
+const PUBLIC_HIDDEN_STATUSES = new Set(['DRAFT'])
+
 let cachedVillages = null
 let cachedAt = 0
 let inflight = null
@@ -279,6 +282,12 @@ function normalizeProject(row) {
   const villageName = String(village?.village_name ?? '').trim()
   const mooLabel = mooNo == null ? '' : `หมู่ที่ ${mooNo}`
   const villageLabel = [mooLabel, villageName].filter(Boolean).join(' ').trim()
+  const budgetYears = Array.isArray(row.project_budget_year)
+    ? row.project_budget_year
+        .map((item) => Number(item?.fiscal_year))
+        .filter((year) => Number.isFinite(year))
+        .sort((a, b) => b - a)
+    : []
 
   return {
     id,
@@ -290,12 +299,15 @@ function normalizeProject(row) {
     planEndYear: row.plan_end_year == null ? null : Number(row.plan_end_year),
     infraType: String(infra?.type_name ?? '').trim(),
     strategyName: String(strategy?.strategy_name ?? '').trim(),
+    budgetYear: row.budget_year == null ? null : Number(row.budget_year),
+    budgetYears,
     budgetAmount: toNum(budget?.budget_amount),
     actualStart: plan?.actual_start ?? null,
     plannedStart: plan?.planned_start ?? null,
     agencies,
     villageId: row.village_id == null ? '' : String(row.village_id),
     villageName: villageLabel,
+    mooNo: mooNo == null ? null : Number(mooNo),
   }
 }
 
@@ -592,7 +604,7 @@ export function getCachedProjectDetail(projectId) {
 }
 
 
-const ALL_PROJECTS_STORAGE_PREFIX = 'pc:public:all-projects:v1:'
+const ALL_PROJECTS_STORAGE_PREFIX = 'pc:public:all-projects:v3:'
 
 function allProjectsKey(year) {
   return `${year == null ? 'all' : year}`
@@ -668,6 +680,7 @@ export async function listAllProjects({ force = false, year = null } = {}) {
         'infra_type:infra_type_id(type_name)',
         'strategy:strategy_id(strategy_name)',
         'project_location_budget(budget_amount)',
+        'project_budget_year(fiscal_year)',
         'project_agency(agency(agency_name))',
       ].join(', '),
       [
@@ -675,6 +688,7 @@ export async function listAllProjects({ force = false, year = null } = {}) {
         'village:village_id(village_id, village_name, moo_no)',
         'infra_type:infra_type_id(type_name)',
         'project_location_budget(budget_amount)',
+        'project_budget_year(fiscal_year)',
         'project_agency(agency(agency_name))',
       ].join(', '),
       [
@@ -683,12 +697,14 @@ export async function listAllProjects({ force = false, year = null } = {}) {
         'infra_type:infra_type_id(type_name)',
         'strategy:strategy_id(strategy_name)',
         'project_location_budget(budget_amount)',
+        'project_budget_year(fiscal_year)',
         'project_agency(agency(agency_name))',
       ].join(', '),
       [
         'project_id, project_name, objective, progress_status, plan_year, village_id',
         'village:village_id(village_id, village_name, moo_no)',
         'project_location_budget(budget_amount)',
+        'project_budget_year(fiscal_year)',
         'project_agency(agency(agency_name))',
       ].join(', '),
       'project_id, project_name, objective, progress_status, plan_year, village_id',
