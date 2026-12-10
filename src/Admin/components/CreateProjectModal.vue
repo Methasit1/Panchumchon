@@ -228,7 +228,7 @@ function confirmSubmitRun() {
                 :class="submitted && errors.ranking ? 'border-[#B91C1C]' : 'border-[#BFC9C3]'"
               />
               <p class="mt-[5px] text-[10px] leading-[15px] text-[#707974]">
-                ลำดับ 1, 2, 3… ภายในหมู่บ้านนี้ (ปกติไม่เกิน 10)
+                ลำดับ 1, 2, 3… ภายในหมู่บ้านนี้
               </p>
               <p v-if="submitted && errors.ranking" class="mt-1 text-[11px] text-[#B91C1C]">
                 {{ errors.ranking }}
