@@ -5,7 +5,7 @@ import PublicNavbar from '@/Public/components/PublicNavbar.vue'
 import { PROJECT_STATUS, STATUS_LABEL } from '@/shared/constants/status'
 import { ALL_PLANS, planPeriodLabel } from '@/services/planPeriods'
 import { formatNumber } from '@/shared/utils/format'
-import { compareByRanking } from '@/shared/utils/projectRanking'
+import { compareByVillageRanking } from '@/shared/utils/ranking'
 import {
   UNAPPROVED_YEAR,
   getCachedProjects,
@@ -162,12 +162,8 @@ const searchedProjects = computed(() => {
 })
 
 const visibleProjects = computed(() => {
-  const filtered =
-    activeFilter.value === 'ALL'
-      ? searchedProjects.value
-      : searchedProjects.value.filter((project) => project.status === activeFilter.value)
-  // เรียงตามลำดับความสำคัญ (Ranking) 1, 2, 3, … — โครงการที่ยังไม่ระบุลำดับอยู่ท้ายสุด
-  return [...filtered].sort(compareByRanking)
+  if (activeFilter.value === 'ALL') return searchedProjects.value
+  return searchedProjects.value.filter((project) => project.status === activeFilter.value)
 })
 
 // การ์ดสถิติ: ตัวเลขเปลี่ยนตามตัวกรอง (ตัดยกเลิก; ถ้าเลือก "ยกเลิก" นับเฉพาะยกเลิก)
@@ -198,12 +194,17 @@ const summary = computed(() => {
   return { budgetTotal, count, statusItems }
 })
 
-const totalPages = computed(() => Math.max(1, Math.ceil(visibleProjects.value.length / PAGE_SIZE)))
+// เรียงการ์ดตาม Ranking ภายในหมู่บ้าน (โครงการที่ยังไม่มี Ranking อยู่ท้าย)
+const orderedProjects = computed(() =>
+  [...visibleProjects.value].sort(compareByVillageRanking),
+)
+
+const totalPages = computed(() => Math.max(1, Math.ceil(orderedProjects.value.length / PAGE_SIZE)))
 
 const pagedProjects = computed(() => {
   const safePage = Math.min(Math.max(1, page.value), totalPages.value)
   const start = (safePage - 1) * PAGE_SIZE
-  return visibleProjects.value.slice(start, start + PAGE_SIZE)
+  return orderedProjects.value.slice(start, start + PAGE_SIZE)
 })
 
 const pageItems = computed(() => {
@@ -630,6 +631,12 @@ onMounted(() => {
           <div class="p-4 sm:p-5">
             <div class="flex items-start justify-between gap-3 border-b border-[#E5E7EB] pb-4">
               <div class="min-w-0">
+                <span
+                  v-if="project.ranking != null"
+                  class="mb-1 inline-flex items-center rounded-full bg-[#EAF2EE] px-2 py-[3px] text-[11px] font-medium leading-none text-[#1D5C48]"
+                >
+                  ลำดับที่ {{ project.ranking }}
+                </span>
                 <h2 class="text-[16px] font-semibold leading-snug text-[#181C1B]">
                   {{ project.name }}
                 </h2>
@@ -646,7 +653,7 @@ onMounted(() => {
                   </span>
                 </p>
 
-                <div class="mt-1.5 flex flex-wrap items-center gap-2">
+                <div class="mt-1.5">
                   <span
                   class=" mt-1 inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[12px] font-medium leading-none"
                   :class="statusStyle(project.status).chip"
@@ -657,12 +664,6 @@ onMounted(() => {
                     aria-hidden="true"
                   />
                     {{ statusLabel(project.status) }}
-                  </span>
-                  <span
-                    v-if="project.ranking != null"
-                    class="mt-1 inline-flex shrink-0 items-center rounded-full bg-[#F1F4F2] px-2.5 py-1 text-[12px] font-medium leading-none text-[#505F76]"
-                  >
-                    ลำดับที่ {{ project.ranking }}
                   </span>
                 </div>
               </div>

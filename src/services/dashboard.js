@@ -27,6 +27,7 @@ const PROJECT_SELECT = `${PROJECT_SELECT_BASE},
 `
 
 const PROJECT_SELECT_NO_EXTERNAL_FUNDING = `${PROJECT_SELECT_BASE},
+  ranking,
   project_funding_source ( funding_source:funding_source_id ( source_name ) )
 `
 

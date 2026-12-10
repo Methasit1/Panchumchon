@@ -5,8 +5,8 @@ import { fetchDashboardData, summarize } from '@/services/dashboard'
 import { ALL_PLANS, fetchPlanPeriods, planPeriodLabel } from '@/services/planPeriods'
 import { FISCAL_YEAR_FILTER, STATUS_SORT_ORDER } from '@/shared/constants/project'
 import { formatNumber } from '@/shared/utils/format'
-import { compareByRanking, compareByVillage } from '@/shared/utils/projectRanking'
 import { matchesProjectSearch } from '@/shared/utils/projectSearch'
+import { compareByVillage, compareByVillageRanking } from '@/shared/utils/ranking'
 import { PROJECT_STATUS, STATUS_LABEL } from '@/shared/constants/status'
 import { STATUS_DOT } from '@/shared/constants/colors'
 import AdminIcon from '@/Admin/components/icons/AdminIcon.vue'
@@ -32,6 +32,14 @@ const villageId = ref('')
 const status = ref('')
 const search = ref('')
 const page = ref(1)
+
+const sortMode = ref('default')
+const sortOptions = [
+  { value: 'default', label: 'ค่าเริ่มต้น (ยุทธศาสตร์)' },
+  { value: 'ranking', label: 'ลำดับ Ranking (ตามหมู่บ้าน)' },
+  { value: 'village', label: 'หมู่บ้าน' },
+  { value: 'status', label: 'สถานะ' },
+]
 
 const stats = computed(() => summarize(projects.value, villages.value))
 
@@ -128,24 +136,28 @@ const filteredProjects = computed(() => {
     return true
   })
 
-  // เรียงตามลำดับความสำคัญ (Ranking) ก่อน → หมู่บ้าน → สถานะ
-  // โครงการที่ยังไม่ระบุลำดับจะอยู่ท้ายสุด และใช้การเรียงเดิมเป็นตัวตัดสิน
-  return list.sort((a, b) => {
-    const rankingDiff = compareByRanking(a, b)
-    if (rankingDiff !== 0) return rankingDiff
-
-    const villageDiff = compareByVillage(a, b)
-    if (villageDiff !== 0) return villageDiff
-
-    const statusDiff = (STATUS_SORT_ORDER[a.status] ?? 9) - (STATUS_SORT_ORDER[b.status] ?? 9)
-    if (statusDiff !== 0) return statusDiff
-
-    const aFirst = a.strategyName === INFRA_STRATEGY ? 0 : 1
-    const bFirst = b.strategyName === INFRA_STRATEGY ? 0 : 1
-    if (aFirst !== bFirst) return aFirst - bFirst
-
-    return String(a.createdAt ?? '').localeCompare(String(b.createdAt ?? ''))
-  })
+  // เรียงตามตัวเลือก: ค่าเริ่มต้น (ยุทธศาสตร์), Ranking, หมู่บ้าน หรือสถานะ
+  const sorted = [...list]
+  if (sortMode.value === 'ranking') {
+    sorted.sort(compareByVillageRanking)
+  } else if (sortMode.value === 'village') {
+    sorted.sort(compareByVillage)
+  } else if (sortMode.value === 'status') {
+    sorted.sort((a, b) => {
+      const statusDiff =
+        (STATUS_SORT_ORDER[a.status] ?? 9) - (STATUS_SORT_ORDER[b.status] ?? 9)
+      if (statusDiff !== 0) return statusDiff
+      return compareByVillageRanking(a, b)
+    })
+  } else {
+    // ให้โครงการกลุ่มยุทธศาสตร์ "พัฒนาโครงสร้างพื้นฐาน" ขึ้นก่อนเสมอ
+    sorted.sort((a, b) => {
+      const aFirst = a.strategyName === INFRA_STRATEGY ? 0 : 1
+      const bFirst = b.strategyName === INFRA_STRATEGY ? 0 : 1
+      return aFirst - bFirst
+    })
+  }
+  return sorted
 })
 
 async function loadDashboard() {
@@ -199,6 +211,10 @@ watch(selectedFiscalYear, async () => {
 })
 
 watch([villageId, status, search], () => {
+  page.value = 1
+})
+
+watch(sortMode, () => {
   page.value = 1
 })
 </script>
@@ -256,11 +272,25 @@ watch([villageId, status, search], () => {
     </div>
 
     <section class="mt-4 rounded-[14px] border border-[#BFC9C3]/70 bg-white">
-      <header class="flex items-center gap-2 px-4 py-3">
-        <AdminIcon name="table" class="h-4 w-4 text-[#1D5C48]" />
-        <h2 class="text-[15px] font-semibold leading-[20px]">
-          ทะเบียนโครงการแผนชุมชน {{ scopeLabel }}
-        </h2>
+      <header class="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+        <div class="flex items-center gap-2">
+          <AdminIcon name="table" class="h-4 w-4 text-[#1D5C48]" />
+          <h2 class="text-[15px] font-semibold leading-[20px]">
+            ทะเบียนโครงการแผนชุมชน {{ scopeLabel }}
+          </h2>
+        </div>
+
+        <label class="flex items-center gap-2 text-[12px] text-[#505F76]">
+          เรียงตาม
+          <select
+            v-model="sortMode"
+            class="h-8 rounded-[7px] border border-[#BFC9C3] bg-white px-2 text-[12px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
+          >
+            <option v-for="option in sortOptions" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </option>
+          </select>
+        </label>
       </header>
 
       <ProjectTable

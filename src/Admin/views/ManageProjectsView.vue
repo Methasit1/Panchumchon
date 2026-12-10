@@ -2,8 +2,8 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { matchesProjectSearch } from '@/shared/utils/projectSearch'
-import { MANAGE_PAGE_SIZE, STATUS_SORT_ORDER } from '@/shared/constants/project'
-import { compareByRanking, compareByVillage } from '@/shared/utils/projectRanking'
+import { compareByVillageRanking } from '@/shared/utils/ranking'
+import { MANAGE_PAGE_SIZE } from '@/shared/constants/project'
 import { PROJECT_STATUS } from '@/shared/constants/status'
 import {
   cancelProject,
@@ -104,19 +104,10 @@ const filteredProjects = computed(() => {
   })
 })
 
-// เรียงตามลำดับความสำคัญ (Ranking) → หมู่บ้าน → ลำดับสถานะ แล้วตามวันที่สร้าง
+// เรียงตามหมู่บ้านก่อน (หมู่ 1 → หมู่ 2 …) แล้วค่อยเรียง Ranking ภายในหมู่บ้าน
+// โครงการที่ยังไม่มี Ranking จะอยู่ท้ายของหมู่บ้านนั้น
 const sortedProjects = computed(() =>
-  [...filteredProjects.value].sort((a, b) => {
-    const rankingDiff = compareByRanking(a, b)
-    if (rankingDiff !== 0) return rankingDiff
-
-    const villageDiff = compareByVillage(a, b)
-    if (villageDiff !== 0) return villageDiff
-
-    const statusDiff = (STATUS_SORT_ORDER[a.status] ?? 9) - (STATUS_SORT_ORDER[b.status] ?? 9)
-    if (statusDiff !== 0) return statusDiff
-    return String(a.createdAt ?? '').localeCompare(String(b.createdAt ?? ''))
-  }),
+  [...filteredProjects.value].sort(compareByVillageRanking),
 )
 
 const lastPage = computed(() => Math.max(1, Math.ceil(sortedProjects.value.length / MANAGE_PAGE_SIZE)))

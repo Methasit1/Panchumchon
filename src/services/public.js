@@ -2,7 +2,7 @@
 
 const CACHE_TTL_MS = 60_000
 const STORAGE_KEY = 'pc:public:villages:v2'
-const PROJECTS_STORAGE_PREFIX = 'pc:public:village-projects:v4:'
+const PROJECTS_STORAGE_PREFIX = 'pc:public:village-projects:v5:'
 const PROJECT_DETAIL_STORAGE_PREFIX = 'pc:public:project-detail:v4:'
 const BUDGET_YEARS_STORAGE_KEY = 'pc:public:budget-years:v1'
 const STORAGE_BUCKET = 'project-docs'
@@ -641,7 +641,7 @@ export function getCachedProjectDetail(projectId) {
 }
 
 
-const ALL_PROJECTS_STORAGE_PREFIX = 'pc:public:all-projects:v4:'
+const ALL_PROJECTS_STORAGE_PREFIX = 'pc:public:all-projects:v5:'
 
 function allProjectsKey(year) {
   return `${year == null ? 'all' : year}`

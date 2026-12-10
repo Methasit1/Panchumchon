@@ -74,13 +74,15 @@ const missingPrerequisites = computed(() => {
 })
 
 function validate() {
-  const rankingText = String(form.ranking ?? '').trim()
-  const rankingNumber = Number(rankingText)
   errors.villageId = form.villageId ? '' : 'กรุณาเลือกหมู่บ้าน'
-  errors.ranking =
-    rankingText === '' || (Number.isInteger(rankingNumber) && rankingNumber >= 1 && rankingNumber <= 99)
+  errors.ranking = (() => {
+    const text = String(form.ranking ?? '').trim()
+    if (!text) return 'กรุณากรอกลำดับโครงการ'
+    const value = Number(text)
+    return Number.isInteger(value) && value >= 1 && value <= 99
       ? ''
       : 'ลำดับต้องเป็นจำนวนเต็ม 1–99'
+  })()
   errors.name = form.name.trim() ? '' : 'กรุณากรอกชื่อโครงการ'
   errors.infraTypeId = form.infraTypeId ? '' : 'กรุณาเลือกประเภทโครงสร้างพื้นฐาน'
   errors.strategyId = form.strategyId ? '' : 'กรุณาเลือกประเภทยุทธศาสตร์'
@@ -100,13 +102,14 @@ function confirmSubmitRun() {
   if (!selectedPeriod.value) return
   emit('submit', {
     villageId: Number(form.villageId),
-    ranking: form.ranking === '' ? null : Number(form.ranking),
+    ranking: Number(form.ranking),
     name: form.name,
     infraTypeId: Number(form.infraTypeId),
     strategyId: Number(form.strategyId),
     objective: form.objective,
     planYear: selectedPeriod.value.startYear,
     planEndYear: selectedPeriod.value.endYear,
+    planPeriodId: selectedPeriod.value.id,
   })
 }
 </script>
@@ -207,10 +210,10 @@ function confirmSubmitRun() {
               </p>
             </div>
 
-            <!-- ลำดับความสำคัญ (Ranking) -->
+            <!-- ลำดับโครงการ (Ranking) -->
             <div>
               <label for="project-ranking" class="block text-[13px] font-medium text-[#181C1B]">
-                ลำดับความสำคัญ (Ranking)
+                ลำดับโครงการ (Ranking) <span class="text-[#B91C1C]">*</span>
               </label>
               <input
                 id="project-ranking"
@@ -223,10 +226,9 @@ function confirmSubmitRun() {
                 placeholder="เช่น 1"
                 class="mt-1 h-11 w-full rounded-[8px] border bg-white px-3 text-[13px] text-[#181C1B] outline-none placeholder:text-[#707974] focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
                 :class="submitted && errors.ranking ? 'border-[#B91C1C]' : 'border-[#BFC9C3]'"
-                @input="errors.ranking = ''"
               />
-              <p class="mt-[4px] text-[10px] leading-[15px] text-[#707974]">
-                ลำดับโครงการภายในหมู่บ้าน (ปกติ 1–10) — ถ้าไม่ระบุจะแสดงเป็น “-”
+              <p class="mt-[5px] text-[10px] leading-[15px] text-[#707974]">
+                ลำดับ 1, 2, 3… ภายในหมู่บ้านนี้ (ปกติไม่เกิน 10)
               </p>
               <p v-if="submitted && errors.ranking" class="mt-1 text-[11px] text-[#B91C1C]">
                 {{ errors.ranking }}

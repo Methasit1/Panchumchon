@@ -258,16 +258,18 @@ function isTabDisabled(tabKey) {
 function coreFieldMessages() {
   const start = Number(coreForm.planYear)
   const end = Number(coreForm.planEndYear)
-  const rankingText = String(coreForm.ranking ?? '').trim()
-  const rankingNumber = Number(rankingText)
 
   return {
     name: coreForm.name.trim() ? '' : 'กรุณากรอกชื่อโครงการ',
     villageId: !isCreateMode.value || coreForm.villageId ? '' : 'กรุณาเลือกหมู่บ้าน',
-    ranking:
-      rankingText === '' || (Number.isInteger(rankingNumber) && rankingNumber >= 1 && rankingNumber <= 99)
+    ranking: (() => {
+      const text = String(coreForm.ranking ?? '').trim()
+      if (!text) return 'กรุณากรอกลำดับโครงการ'
+      const value = Number(text)
+      return Number.isInteger(value) && value >= 1 && value <= 99
         ? ''
-        : 'ลำดับต้องเป็นจำนวนเต็ม 1–99',
+        : 'ลำดับต้องเป็นจำนวนเต็ม 1–99'
+    })(),
     infraTypeId: coreForm.infraTypeId ? '' : 'กรุณาเลือกประเภทโครงสร้างพื้นฐาน',
     objective: coreForm.objective.trim() ? '' : 'กรุณากรอกวัตถุประสงค์',
     strategyId: coreForm.strategyId ? '' : 'กรุณาเลือกยุทธศาสตร์',
@@ -767,7 +769,7 @@ async function persistAll({ requireAll = true } = {}) {
       const created = await createProject({
         name: coreForm.name,
         villageId: Number(coreForm.villageId),
-        ranking: coreForm.ranking === '' ? null : Number(coreForm.ranking),
+        ranking: coreForm.ranking,
         infraTypeId: Number(coreForm.infraTypeId),
         strategyId: coreForm.strategyId,
         objective: coreForm.objective,
@@ -782,7 +784,7 @@ async function persistAll({ requireAll = true } = {}) {
     } else {
       await updateProjectCore(id, {
         name: coreForm.name,
-        ranking: coreForm.ranking === '' ? null : Number(coreForm.ranking),
+        ranking: coreForm.ranking,
         infraTypeId: Number(coreForm.infraTypeId),
         objective: coreForm.objective,
         structureStatus: coreForm.structureStatus,
@@ -1327,7 +1329,7 @@ function goBack() {
 
             <div>
               <label class="block text-[13px] font-medium text-[#181C1B]">
-                ลำดับความสำคัญ (Ranking)
+                ลำดับโครงการ (Ranking) <span class="text-[#B91C1C]">*</span>
               </label>
               <input
                 v-model="coreForm.ranking"
@@ -1337,12 +1339,11 @@ function goBack() {
                 step="1"
                 inputmode="numeric"
                 :disabled="isReadOnly"
-                placeholder="เช่น 1"
-                class="mt-1 h-11 w-full rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none placeholder:text-[#707974] focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
+                class="mt-1 h-11 w-full rounded-[8px] border border-[#BFC9C3] bg-white px-3 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
                 @input="clearCoreError('ranking')"
               />
               <p class="mt-1 text-[10px] leading-[15px] text-[#707974]">
-                ลำดับโครงการภายในหมู่บ้าน (ปกติ 1–10) — ถ้าไม่ระบุจะแสดงเป็น “-”
+                ลำดับ 1, 2, 3… ภายในหมู่บ้านนี้ (ปกติไม่เกิน 10)
               </p>
               <p v-if="coreFieldErrors.ranking" class="mt-1 text-[11px] text-red-700">
                 {{ coreFieldErrors.ranking }}

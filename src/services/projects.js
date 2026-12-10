@@ -34,12 +34,28 @@ const MANAGE_SELECT = `${MANAGE_SELECT_BASE},
 
 // ใช้เมื่อมีตารางแหล่งเงิน/หน่วยงานแล้ว แต่ยังไม่มีตารางแหล่งเงินอื่น ๆ
 const MANAGE_SELECT_NO_EXTERNAL_FUNDING = `${MANAGE_SELECT_BASE},
+  ranking,
   project_funding_source ( funding_source_id, funding_source:funding_source_id ( funding_source_id, source_name ) ),
   project_external_agency ( agency_name )
 `
 
 function firstOf(value) {
   return Array.isArray(value) ? (value[0] ?? null) : value
+}
+
+function toRankingOrNull(value) {
+  if (value === null || value === undefined || value === '') return null
+  const num = Number(value)
+  return Number.isFinite(num) ? num : null
+}
+
+// แปลง error จาก unique index (หมู่บ้าน + ปีแผน + ranking) เป็นข้อความที่อ่านรู้เรื่อง
+function rethrowProjectSaveError(error) {
+  const detail = `${error?.message ?? ''} ${error?.details ?? ''}`
+  if (error?.code === '23505' && detail.includes('project_ranking_village_unique')) {
+    throw new Error('ลำดับนี้ถูกใช้แล้วในหมู่บ้านนี้สำหรับช่วงปีแผนเดียวกัน กรุณากรอกลำดับอื่น')
+  }
+  throw error
 }
 
 function normalizeProject(row) {
@@ -78,8 +94,8 @@ function normalizeProject(row) {
     progress: 0,
     planYear: row.plan_year,
     planEndYear: row.plan_end_year ?? row.plan_year,
-    ranking: row.ranking == null ? null : Number(row.ranking),
     planPeriodId: row.plan_period_id ?? null,
+    ranking: row.ranking == null ? null : Number(row.ranking),
     strategyId: row.strategy_id ?? null,
     strategyName: row.strategy?.strategy_name ?? '',
     cancelReason: row.cancel_reason ?? '',
@@ -162,6 +178,7 @@ const PROJECT_DETAIL_SELECT = `${PROJECT_DETAIL_SELECT_BASE},
 `
 
 const PROJECT_DETAIL_SELECT_NO_EXTERNAL_FUNDING = `${PROJECT_DETAIL_SELECT_BASE},
+  ranking,
   project_funding_source ( funding_source_id, funding_source:funding_source_id ( funding_source_id, source_name ) ),
   project_external_agency ( agency_name )
 `
@@ -245,18 +262,14 @@ export async function updateProjectCore(projectId, payload) {
     updateData.plan_period_id = Number.isFinite(planPeriodId) ? planPeriodId : null
   }
   if (payload.ranking !== undefined) {
-    const ranking = Number(payload.ranking)
-    updateData.ranking =
-      payload.ranking === '' || payload.ranking === null || !Number.isFinite(ranking) || ranking <= 0
-        ? null
-        : ranking
+    updateData.ranking = toRankingOrNull(payload.ranking)
   }
   const { error } = await supabase
     .from('project')
     .update(updateData)
     .eq('project_id', projectId)
 
-  if (error) throw error
+  if (error) rethrowProjectSaveError(error)
 }
 
 export async function upsertProjectLocationBudget(projectId, payload) {
@@ -649,10 +662,7 @@ export async function createProject(payload) {
         plan_end_year: payload.planEndYear ?? payload.planYear,
         strategy_id: payload.strategyId === '' || payload.strategyId === null ? null : Number(payload.strategyId),
         plan_period_id: Number.isFinite(planPeriodId) ? planPeriodId : null,
-        ranking:
-          payload.ranking === '' || payload.ranking === null || payload.ranking === undefined
-            ? null
-            : Number(payload.ranking) || null,
+        ranking: toRankingOrNull(payload.ranking),
       })
       .select('project_id')
       .single()
@@ -664,7 +674,7 @@ export async function createProject(payload) {
   try {
     return await insert(null)
   } catch (error) {
-    throw error
+    rethrowProjectSaveError(error)
   }
 }
 

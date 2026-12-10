@@ -64,10 +64,6 @@ function run(action) {
         </span>
         <span class="text-[#BFC9C3]" aria-hidden="true">•</span>
         <span class="flex items-center gap-[5px] text-[#505F76]">
-          ลำดับ: <span class="font-medium text-[#181C1B]">{{ project.ranking ?? '-' }}</span>
-        </span>
-        <span class="text-[#BFC9C3]" aria-hidden="true">•</span>
-        <span class="flex items-center gap-[5px] text-[#505F76]">
           <AdminIcon name="layers" class="h-[13px] w-[13px]" />
           ประเภท: {{ project.typeName || '—' }}
         </span>
@@ -78,6 +74,12 @@ function run(action) {
       </div>
 
       <div class="flex flex-wrap items-center gap-1.5">
+        <span
+          v-if="project.ranking != null"
+          class="inline-flex items-center rounded-full bg-[#EAF2EE] px-[10px] py-[5px] text-[10px] font-medium leading-none text-[#1D5C48]"
+        >
+          ลำดับ {{ project.ranking }}
+        </span>
         <span
           v-if="isLate"
           class="inline-flex items-center rounded-full bg-[#FEE2E2] px-[10px] py-[5px] text-[10px] font-medium leading-none text-[#B91C1C]"
