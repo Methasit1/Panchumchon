@@ -26,6 +26,7 @@ const MANAGE_SELECT_BASE = `
 
 // ตารางเชื่อมใหม่อาจยังไม่มีใน environment ที่ยังไม่รัน SQL → ถ้า select พังให้ถอยไปใช้ชุดเดิม
 const MANAGE_SELECT = `${MANAGE_SELECT_BASE},
+  ranking,
   project_funding_source ( funding_source_id, funding_source:funding_source_id ( funding_source_id, source_name ) ),
   project_external_agency ( agency_name ),
   project_external_funding_source ( source_name )
@@ -77,6 +78,7 @@ function normalizeProject(row) {
     progress: 0,
     planYear: row.plan_year,
     planEndYear: row.plan_end_year ?? row.plan_year,
+    ranking: row.ranking == null ? null : Number(row.ranking),
     planPeriodId: row.plan_period_id ?? null,
     strategyId: row.strategy_id ?? null,
     strategyName: row.strategy?.strategy_name ?? '',
@@ -153,6 +155,7 @@ const PROJECT_DETAIL_SELECT_BASE = `
 `
 
 const PROJECT_DETAIL_SELECT = `${PROJECT_DETAIL_SELECT_BASE},
+  ranking,
   project_funding_source ( funding_source_id, funding_source:funding_source_id ( funding_source_id, source_name ) ),
   project_external_agency ( agency_name ),
   project_external_funding_source ( source_name )
@@ -240,6 +243,13 @@ export async function updateProjectCore(projectId, payload) {
   }
   if (payload.planPeriodId !== undefined) {
     updateData.plan_period_id = Number.isFinite(planPeriodId) ? planPeriodId : null
+  }
+  if (payload.ranking !== undefined) {
+    const ranking = Number(payload.ranking)
+    updateData.ranking =
+      payload.ranking === '' || payload.ranking === null || !Number.isFinite(ranking) || ranking <= 0
+        ? null
+        : ranking
   }
   const { error } = await supabase
     .from('project')
@@ -639,6 +649,10 @@ export async function createProject(payload) {
         plan_end_year: payload.planEndYear ?? payload.planYear,
         strategy_id: payload.strategyId === '' || payload.strategyId === null ? null : Number(payload.strategyId),
         plan_period_id: Number.isFinite(planPeriodId) ? planPeriodId : null,
+        ranking:
+          payload.ranking === '' || payload.ranking === null || payload.ranking === undefined
+            ? null
+            : Number(payload.ranking) || null,
       })
       .select('project_id')
       .single()

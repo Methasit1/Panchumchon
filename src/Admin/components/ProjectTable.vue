@@ -31,6 +31,7 @@ const rows = computed(() => {
       <table class="w-full min-w-[760px] border-collapse text-left">
         <thead class="bg-[#F1F4F2] text-[13px] font-medium text-[#505F76]">
           <tr>
+            <th scope="col" class="w-[72px] px-4 py-[10px] text-center font-medium">ลำดับ</th>
             <th scope="col" class="px-4 py-[10px] font-medium">ชื่อโครงการ / วัตถุประสงค์</th>
             <th scope="col" class="w-[180px] px-4 py-[10px] font-medium">พื้นที่ดำเนินงาน</th>
             <th scope="col" class="w-[150px] px-4 py-[10px] text-right font-medium">
@@ -46,6 +47,10 @@ const rows = computed(() => {
             :key="project.id"
             class="border-t border-[#E3E8E5] align-top transition hover:bg-[#F8FAFC]"
           >
+            <td class="px-4 py-[14px] text-center text-[14px] font-semibold text-[#181C1B]">
+              {{ project.ranking != null ? project.ranking : '-' }}
+            </td>
+
             <td class="px-4 py-[14px]">
               <p class="text-[15px] font-semibold leading-[19px] text-[#181C1B]">
                 {{ project.name }}
@@ -86,7 +91,7 @@ const rows = computed(() => {
           </tr>
 
           <tr v-if="rows.length === 0">
-            <td colspan="4" class="border-t border-[#E3E8E5] px-4 py-12 text-center">
+            <td colspan="5" class="border-t border-[#E3E8E5] px-4 py-12 text-center">
               <p class="text-[14px] text-[#505F76]">ไม่พบโครงการตามเงื่อนไขที่เลือก</p>
             </td>
           </tr>

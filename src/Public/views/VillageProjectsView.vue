@@ -5,6 +5,7 @@ import PublicNavbar from '@/Public/components/PublicNavbar.vue'
 import { PROJECT_STATUS, STATUS_LABEL } from '@/shared/constants/status'
 import { ALL_PLANS, planPeriodLabel } from '@/services/planPeriods'
 import { formatNumber } from '@/shared/utils/format'
+import { compareByRanking } from '@/shared/utils/projectRanking'
 import {
   UNAPPROVED_YEAR,
   getCachedProjects,
@@ -161,8 +162,12 @@ const searchedProjects = computed(() => {
 })
 
 const visibleProjects = computed(() => {
-  if (activeFilter.value === 'ALL') return searchedProjects.value
-  return searchedProjects.value.filter((project) => project.status === activeFilter.value)
+  const filtered =
+    activeFilter.value === 'ALL'
+      ? searchedProjects.value
+      : searchedProjects.value.filter((project) => project.status === activeFilter.value)
+  // เรียงตามลำดับความสำคัญ (Ranking) 1, 2, 3, … — โครงการที่ยังไม่ระบุลำดับอยู่ท้ายสุด
+  return [...filtered].sort(compareByRanking)
 })
 
 // การ์ดสถิติ: ตัวเลขเปลี่ยนตามตัวกรอง (ตัดยกเลิก; ถ้าเลือก "ยกเลิก" นับเฉพาะยกเลิก)
@@ -641,7 +646,7 @@ onMounted(() => {
                   </span>
                 </p>
 
-                <div class="mt-1.5">
+                <div class="mt-1.5 flex flex-wrap items-center gap-2">
                   <span
                   class=" mt-1 inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[12px] font-medium leading-none"
                   :class="statusStyle(project.status).chip"
@@ -652,6 +657,12 @@ onMounted(() => {
                     aria-hidden="true"
                   />
                     {{ statusLabel(project.status) }}
+                  </span>
+                  <span
+                    v-if="project.ranking != null"
+                    class="mt-1 inline-flex shrink-0 items-center rounded-full bg-[#F1F4F2] px-2.5 py-1 text-[12px] font-medium leading-none text-[#505F76]"
+                  >
+                    ลำดับที่ {{ project.ranking }}
                   </span>
                 </div>
               </div>

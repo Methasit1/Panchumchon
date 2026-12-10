@@ -2,7 +2,7 @@
 
 const CACHE_TTL_MS = 60_000
 const STORAGE_KEY = 'pc:public:villages:v2'
-const PROJECTS_STORAGE_PREFIX = 'pc:public:village-projects:v3:'
+const PROJECTS_STORAGE_PREFIX = 'pc:public:village-projects:v4:'
 const PROJECT_DETAIL_STORAGE_PREFIX = 'pc:public:project-detail:v4:'
 const BUDGET_YEARS_STORAGE_KEY = 'pc:public:budget-years:v1'
 const STORAGE_BUCKET = 'project-docs'
@@ -317,6 +317,7 @@ function normalizeProject(row) {
     planYear: row.plan_year == null ? null : Number(row.plan_year),
     // plan_end_year อาจไม่ถูก select ในทุก query; ถ้า DB ไม่มีคอลัมน์นี้จะ fallback ตอน select
     planEndYear: row.plan_end_year == null ? null : Number(row.plan_end_year),
+    ranking: row.ranking == null ? null : Number(row.ranking),
     infraType: String(infra?.type_name ?? '').trim(),
     strategyName: String(strategy?.strategy_name ?? '').trim(),
     budgetYear: row.budget_year == null ? null : Number(row.budget_year),
@@ -526,7 +527,7 @@ export async function listProjectsByVillage(villageId, { force = false, year = n
     // ไม่ select project_plan แล้ว เพราะหน้าการ์ดไม่ได้โชว์วันที่เริ่มแล้ว
     const selects = [
       [
-        'project_id, project_name, objective, progress_status, plan_year, plan_end_year',
+        'project_id, project_name, objective, progress_status, plan_year, plan_end_year, ranking',
         'infra_type:infra_type_id(type_name)',
         'strategy:strategy_id(strategy_name)',
         'project_location_budget(budget_amount)',
@@ -640,7 +641,7 @@ export function getCachedProjectDetail(projectId) {
 }
 
 
-const ALL_PROJECTS_STORAGE_PREFIX = 'pc:public:all-projects:v3:'
+const ALL_PROJECTS_STORAGE_PREFIX = 'pc:public:all-projects:v4:'
 
 function allProjectsKey(year) {
   return `${year == null ? 'all' : year}`
@@ -711,7 +712,7 @@ export async function listAllProjects({ force = false, year = null } = {}) {
 
     const selects = [
       [
-        'project_id, project_name, objective, progress_status, plan_year, plan_end_year, village_id',
+        'project_id, project_name, objective, progress_status, plan_year, plan_end_year, village_id, ranking',
         'village:village_id(village_id, village_name, moo_no)',
         'infra_type:infra_type_id(type_name)',
         'strategy:strategy_id(strategy_name)',
@@ -810,7 +811,7 @@ export async function getPublicProjectById(projectId, { force = false } = {}) {
   const request = (async () => {
     const selects = [
       [
-        'project_id, project_name, objective, progress_status, plan_year, plan_end_year, village_id, cancel_reason',
+        'project_id, project_name, objective, progress_status, plan_year, plan_end_year, village_id, cancel_reason, ranking',
         'village:village_id(village_id, village_name, moo_no)',
         'infra_type:infra_type_id(type_name)',
         'strategy:strategy_id(strategy_name)',

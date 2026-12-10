@@ -3,8 +3,9 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { fetchDashboardData, summarize } from '@/services/dashboard'
 import { ALL_PLANS, fetchPlanPeriods, planPeriodLabel } from '@/services/planPeriods'
-import { FISCAL_YEAR_FILTER } from '@/shared/constants/project'
+import { FISCAL_YEAR_FILTER, STATUS_SORT_ORDER } from '@/shared/constants/project'
 import { formatNumber } from '@/shared/utils/format'
+import { compareByRanking, compareByVillage } from '@/shared/utils/projectRanking'
 import { matchesProjectSearch } from '@/shared/utils/projectSearch'
 import { PROJECT_STATUS, STATUS_LABEL } from '@/shared/constants/status'
 import { STATUS_DOT } from '@/shared/constants/colors'
@@ -127,12 +128,23 @@ const filteredProjects = computed(() => {
     return true
   })
 
-  // ให้โครงการกลุ่มยุทธศาสตร์ "พัฒนาโครงสร้างพื้นฐาน" ขึ้นก่อนเสมอ
-  // ภายในกลุ่มเดียวกันคงลำดับเดิมจาก query (created_at ascending)
+  // เรียงตามลำดับความสำคัญ (Ranking) ก่อน → หมู่บ้าน → สถานะ
+  // โครงการที่ยังไม่ระบุลำดับจะอยู่ท้ายสุด และใช้การเรียงเดิมเป็นตัวตัดสิน
   return list.sort((a, b) => {
+    const rankingDiff = compareByRanking(a, b)
+    if (rankingDiff !== 0) return rankingDiff
+
+    const villageDiff = compareByVillage(a, b)
+    if (villageDiff !== 0) return villageDiff
+
+    const statusDiff = (STATUS_SORT_ORDER[a.status] ?? 9) - (STATUS_SORT_ORDER[b.status] ?? 9)
+    if (statusDiff !== 0) return statusDiff
+
     const aFirst = a.strategyName === INFRA_STRATEGY ? 0 : 1
     const bFirst = b.strategyName === INFRA_STRATEGY ? 0 : 1
-    return aFirst - bFirst
+    if (aFirst !== bFirst) return aFirst - bFirst
+
+    return String(a.createdAt ?? '').localeCompare(String(b.createdAt ?? ''))
   })
 })
 

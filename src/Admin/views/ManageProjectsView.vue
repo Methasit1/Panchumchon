@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { matchesProjectSearch } from '@/shared/utils/projectSearch'
 import { MANAGE_PAGE_SIZE, STATUS_SORT_ORDER } from '@/shared/constants/project'
+import { compareByRanking, compareByVillage } from '@/shared/utils/projectRanking'
 import { PROJECT_STATUS } from '@/shared/constants/status'
 import {
   cancelProject,
@@ -103,12 +104,18 @@ const filteredProjects = computed(() => {
   })
 })
 
-// เรียงตามลำดับสถานะที่ใช้ในดีไซน์ แล้วตามวันที่สร้าง
+// เรียงตามลำดับความสำคัญ (Ranking) → หมู่บ้าน → ลำดับสถานะ แล้วตามวันที่สร้าง
 const sortedProjects = computed(() =>
   [...filteredProjects.value].sort((a, b) => {
+    const rankingDiff = compareByRanking(a, b)
+    if (rankingDiff !== 0) return rankingDiff
+
+    const villageDiff = compareByVillage(a, b)
+    if (villageDiff !== 0) return villageDiff
+
     const statusDiff = (STATUS_SORT_ORDER[a.status] ?? 9) - (STATUS_SORT_ORDER[b.status] ?? 9)
     if (statusDiff !== 0) return statusDiff
-    return String(a.createdAt).localeCompare(String(b.createdAt))
+    return String(a.createdAt ?? '').localeCompare(String(b.createdAt ?? ''))
   }),
 )
 

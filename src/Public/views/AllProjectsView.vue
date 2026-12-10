@@ -5,6 +5,7 @@ import PublicNavbar from '@/Public/components/PublicNavbar.vue'
 import { PROJECT_STATUS, STATUS_LABEL } from '@/shared/constants/status'
 import { ALL_PLANS, planPeriodLabel } from '@/services/planPeriods'
 import { formatNumber } from '@/shared/utils/format'
+import { compareByRanking, compareByVillage } from '@/shared/utils/projectRanking'
 import {
   UNAPPROVED_YEAR,
   getCachedAllProjects,
@@ -154,11 +155,13 @@ const baseFilteredProjects = computed(() =>
   ),
 )
 
-const visibleProjects = computed(() =>
-  baseFilteredProjects.value.filter(
+const visibleProjects = computed(() => {
+  const filtered = baseFilteredProjects.value.filter(
     (project) => activeFilter.value === 'ALL' || project.status === activeFilter.value,
-  ),
-)
+  )
+  // เรียงตามลำดับความสำคัญ (Ranking) → หมู่บ้าน — โครงการที่ยังไม่ระบุลำดับอยู่ท้ายสุด
+  return [...filtered].sort((a, b) => compareByRanking(a, b) || compareByVillage(a, b))
+})
 
 // สถิติภาพรวม: ตัวเลขเปลี่ยนตามตัวกรอง (ตัดยกเลิก; ถ้าเลือก "ยกเลิก" นับเฉพาะยกเลิก)
 const summary = computed(() => {
@@ -571,7 +574,7 @@ onMounted(() => {
                   </span>
                 </p>
 
-                <div class="mt-1.5">
+                <div class="mt-1.5 flex flex-wrap items-center gap-2">
                   <span
                     class="mt-1 inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[12px] font-medium leading-none"
                     :class="statusStyle(project.status).chip"
@@ -582,6 +585,12 @@ onMounted(() => {
                       aria-hidden="true"
                     />
                     {{ statusLabel(project.status) }}
+                  </span>
+                  <span
+                    v-if="project.ranking != null"
+                    class="mt-1 inline-flex shrink-0 items-center rounded-full bg-[#F1F4F2] px-2.5 py-1 text-[12px] font-medium leading-none text-[#505F76]"
+                  >
+                    ลำดับที่ {{ project.ranking }}
                   </span>
                 </div>
               </div>

@@ -21,6 +21,7 @@ const PROJECT_SELECT_BASE = `
 `
 
 const PROJECT_SELECT = `${PROJECT_SELECT_BASE},
+  ranking,
   project_funding_source ( funding_source:funding_source_id ( source_name ) ),
   project_external_funding_source ( source_name )
 `
@@ -57,6 +58,7 @@ function normalizeProject(row) {
     progress: 0,
     planYear: row.plan_year,
     planEndYear: row.plan_end_year ?? row.plan_year,
+    ranking: row.ranking == null ? null : Number(row.ranking),
     villageId: row.village?.village_id ?? null,
     villageName: row.village?.village_name ?? '',
     mooNo: row.village?.moo_no ?? null,
