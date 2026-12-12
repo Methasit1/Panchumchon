@@ -163,10 +163,6 @@ const budgetYearOptions = computed(() => {
   return list
 })
 
-const hasUnapproved = computed(() =>
-  visibleProjects.value.some((project) => !Array.isArray(project.budgetYears) || project.budgetYears.length === 0),
-)
-
 function projectInPlan(project) {
   if (selectedPlan.value === ALL_PLANS) return true
   const [start, end] = String(selectedPlan.value).split('-').map((value) => Number(value))
@@ -422,7 +418,7 @@ onMounted(() => {
                   class="h-[42px] w-full rounded-[10px] border border-[#D3DDDA] bg-[#FCFDFD] px-3 text-[13px] text-[#1F2937] outline-none transition focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
                 >
                   <option value="">ทุกปีงบประมาณ</option>
-                  <option v-if="hasUnapproved" :value="UNAPPROVED_YEAR">ยังไม่ได้รับอนุมัติ</option>
+                  <option :value="UNAPPROVED_YEAR">ยังไม่ได้รับอนุมัติงบประมาณ</option>
                   <option v-for="year in budgetYearOptions" :key="year" :value="year">{{ year }}</option>
                 </select>
               </label>

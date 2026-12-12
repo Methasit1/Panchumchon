@@ -31,6 +31,45 @@ export function compareByVillageRanking(a, b) {
   return String(a?.createdAt ?? '').localeCompare(String(b?.createdAt ?? ''))
 }
 
+// ลำดับสถานะสำหรับการ์ดที่ยังไม่มี Ranking (ฝั่งประชาชน)
+const STATUS_PRIORITY = Object.freeze({
+  IN_PROGRESS: 0,
+  PENDING_APPROVAL: 1,
+  COMPLETED: 2,
+  CANCELLED: 3,
+})
+
+function compareCreatedAt(a, b) {
+  return String(a?.createdAt ?? '').localeCompare(String(b?.createdAt ?? ''))
+}
+
+// เรียงการ์ดฝั่งประชาชน
+// 1) โครงการที่มี Ranking ขึ้นก่อน — หมู่ 1 ครบก่อน → หมู่ 2 → …
+// 2) โครงการที่ไม่มี Ranking ไปท้ายสุด (ทุกหมู่บ้าน) เรียงตามสถานะ
+//    กำลังดำเนินการ → รอดำเนินการ → เสร็จสิ้นโครงการ → ยกเลิก
+export function compareByRankingThenStatus(a, b) {
+  const rankA = rankingOf(a)
+  const rankB = rankingOf(b)
+  const hasA = rankA != null
+  const hasB = rankB != null
+
+  if (hasA !== hasB) return hasA ? -1 : 1
+
+  if (hasA) {
+    const villageDiff = compareByVillageMoo(a, b)
+    if (villageDiff !== 0) return villageDiff
+    if (rankA !== rankB) return rankA - rankB
+    return compareCreatedAt(a, b)
+  }
+
+  const statusDiff = (STATUS_PRIORITY[a?.status] ?? 9) - (STATUS_PRIORITY[b?.status] ?? 9)
+  if (statusDiff !== 0) return statusDiff
+
+  const villageDiff = compareByVillageMoo(a, b)
+  if (villageDiff !== 0) return villageDiff
+  return compareCreatedAt(a, b)
+}
+
 // เทียบเฉพาะเลขหมู่บ้าน (ไม่สนวันที่) — ใช้ร่วมกับตัวเรียงอื่น
 export function compareByVillageMoo(a, b) {
   const mooA = Number(a?.mooNo ?? 999)

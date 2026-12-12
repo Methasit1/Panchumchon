@@ -5,7 +5,7 @@ import PublicNavbar from '@/Public/components/PublicNavbar.vue'
 import { PROJECT_STATUS, STATUS_LABEL } from '@/shared/constants/status'
 import { ALL_PLANS, planPeriodLabel } from '@/services/planPeriods'
 import { formatNumber } from '@/shared/utils/format'
-import { compareByVillageRanking } from '@/shared/utils/ranking'
+import { compareByRankingThenStatus } from '@/shared/utils/ranking'
 import {
   UNAPPROVED_YEAR,
   getCachedProjects,
@@ -194,9 +194,10 @@ const summary = computed(() => {
   return { budgetTotal, count, statusItems }
 })
 
-// เรียงการ์ดตาม Ranking ภายในหมู่บ้าน (โครงการที่ยังไม่มี Ranking อยู่ท้าย)
+// เรียงการ์ด: โครงการที่มี Ranking ขึ้นก่อน (หมู่ 1 ครบก่อน → หมู่ 2)
+// โครงการที่ไม่มี Ranking ไปท้ายสุด แล้วเรียงตามสถานะ
 const orderedProjects = computed(() =>
-  [...visibleProjects.value].sort(compareByVillageRanking),
+  [...visibleProjects.value].sort(compareByRankingThenStatus),
 )
 
 const totalPages = computed(() => Math.max(1, Math.ceil(orderedProjects.value.length / PAGE_SIZE)))
@@ -497,7 +498,7 @@ onMounted(() => {
                 class="h-[42px] w-full rounded-[10px] border border-[#D3DDDA] bg-[#FCFDFD] px-3 text-[13px] text-[#1F2937] outline-none transition focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
               >
                 <option value="">ทุกปีงบประมาณ</option>
-                <option :value="UNAPPROVED_YEAR">ยังไม่ได้รับอนุมัติ</option>
+                <option :value="UNAPPROVED_YEAR">ยังไม่ได้รับอนุมัติงบประมาณ</option>
                 <option v-for="year in yearOptions" :key="year" :value="year">{{ year }}</option>
               </select>
             </label>
@@ -613,7 +614,7 @@ onMounted(() => {
         v-else-if="visibleProjects.length === 0"
         class="mt-4 rounded-[12px] border border-[#BFC9C3] bg-white px-4 py-8 text-center text-[14px] text-[#505F76]"
       >
-        <span v-if="projects.length === 0 && activeYear === UNAPPROVED_YEAR">ไม่พบโครงการที่ยังไม่ได้รับอนุมัติ</span>
+        <span v-if="projects.length === 0 && activeYear === UNAPPROVED_YEAR">ไม่พบโครงการที่ยังไม่ได้รับอนุมัติงบประมาณ</span>
         <span v-else-if="projects.length === 0 && activeYear">ไม่พบโครงการในปีที่เลือก</span>
         <span v-else-if="projects.length === 0">ยังไม่มีโครงการในหมู่บ้านนี้</span>
         <span v-else>ไม่พบโครงการในสถานะที่เลือก</span>
