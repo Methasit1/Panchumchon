@@ -9,7 +9,6 @@ import { matchesProjectSearch } from '@/shared/utils/projectSearch'
 import {
   adminStatusPriority,
   compareByRankingThenVillageStatus,
-  compareByVillage,
   compareByVillageMoo,
 } from '@/shared/utils/ranking'
 import { PROJECT_STATUS, STATUS_LABEL } from '@/shared/constants/status'
@@ -40,7 +39,6 @@ const page = ref(1)
 const sortMode = ref('default')
 const sortOptions = [
   { value: 'default', label: 'ลำดับ' },
-  { value: 'village', label: 'หมู่บ้าน' },
   { value: 'status', label: 'สถานะ' },
 ]
 
@@ -152,9 +150,7 @@ const filteredProjects = computed(() => {
 
   // ค่าเริ่มต้น: ลำดับ → หมู่บ้าน → สถานะ (โครงการที่ไม่มีลำดับอยู่ท้าย)
   const sorted = [...list]
-  if (sortMode.value === 'village') {
-    sorted.sort(compareByVillage)
-  } else if (sortMode.value === 'status') {
+  if (sortMode.value === 'status') {
     sorted.sort((a, b) => {
       const statusDiff = adminStatusPriority(a.status) - adminStatusPriority(b.status)
       if (statusDiff !== 0) return statusDiff
