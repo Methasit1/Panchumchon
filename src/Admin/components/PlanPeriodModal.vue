@@ -48,6 +48,8 @@ function submit() {
 }
 
 function confirmSubmitRun() {
+  // ปิดการ์ดยืนยันทันที — ถ้าบันทึกไม่สำเร็จ error จะแสดงในฟอร์มด้านหลัง
+  confirmSubmit.value = false
   emit('submit', {
     startYear: Number(form.startYear),
     endYear: Number(form.endYear),

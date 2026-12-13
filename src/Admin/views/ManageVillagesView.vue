@@ -126,12 +126,14 @@ async function confirmDelete() {
   const target = deleteTarget.value
   if (!target) return
 
+  // ปิดการ์ดยืนยันทันที — ถ้าลบไม่สำเร็จจะแจ้งเตือนที่แถบด้านล่าง
+  deleteTarget.value = null
+
   deleting.value = true
   deleteError.value = ''
   try {
     await deleteVillage(target.id)
     showNotice(`ลบ "${villageLabelOf(target)}" ออกจากระบบแล้ว`)
-    deleteTarget.value = null
     await loadVillages()
   } catch (err) {
     deleteError.value = err.message

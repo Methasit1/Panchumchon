@@ -144,6 +144,9 @@ async function confirmDelete() {
   const target = deleteTarget.value
   if (!target) return
 
+  // ปิดการ์ดยืนยันทันที — ถ้าลบไม่สำเร็จจะแจ้งเตือนที่แถบด้านล่าง
+  deleteTarget.value = null
+
   deleting.value = true
   deleteError.value = ''
   try {
@@ -153,7 +156,6 @@ async function confirmDelete() {
       await deleteMasterOption(kind.value.key, target.id)
     }
     showNotice(`ลบ "${target.name}" ออกจากระบบแล้ว`)
-    deleteTarget.value = null
     await load()
   } catch (err) {
     deleteError.value = err.message

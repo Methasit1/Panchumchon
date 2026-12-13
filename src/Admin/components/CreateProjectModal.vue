@@ -119,6 +119,8 @@ function onRankingInput(event) {
 }
 
 function confirmSubmitRun() {
+  // ปิดการ์ดยืนยันทันที — ถ้าบันทึกไม่สำเร็จ error จะแสดงในฟอร์มด้านหลัง
+  confirmSubmit.value = false
   if (!selectedPeriod.value) return
   emit('submit', {
     villageId: Number(form.villageId),

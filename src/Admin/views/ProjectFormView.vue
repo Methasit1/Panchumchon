@@ -924,6 +924,8 @@ function requestSave() {
 
 async function confirmSaveRun() {
   if (saving.value) return
+  // ปิดการ์ดยืนยันทันที — validation/error จะแสดงบนฟอร์มด้านหลัง
+  confirmSaveProject.value = false
   await handleSave()
 }
 
@@ -957,6 +959,8 @@ function requestStart() {
 }
 
 async function confirmStartRun() {
+  // ปิดการ์ดยืนยันทันที — error/validation จะแสดงบนฟอร์มด้านหลัง
+  confirmStart.value = false
   starting.value = true
   try {
     const ok = await persistAll()
@@ -985,6 +989,8 @@ function requestConfirmDraft() {
 }
 
 async function confirmDraftRun() {
+  // ปิดการ์ดยืนยันทันที — error/validation จะแสดงบนฟอร์มด้านหลัง
+  confirmDraft.value = false
   confirmingDraft.value = true
   try {
     const ok = await persistAll({ requireAll: false })
