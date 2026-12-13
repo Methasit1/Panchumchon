@@ -266,9 +266,9 @@ function coreFieldMessages() {
       const text = String(coreForm.ranking ?? '').trim()
       if (!text) return ''
       const value = Number(text)
-      return Number.isInteger(value) && value >= 1 && value <= 99
+      return Number.isInteger(value) && value >= 1 && value <= 10
         ? ''
-        : 'ลำดับต้องเป็นเลข 1–99'
+        : 'ลำดับต้องเป็นเลข 1–10'
     })(),
     infraTypeId: coreForm.infraTypeId ? '' : 'กรุณาเลือกประเภทโครงสร้างพื้นฐาน',
     objective: coreForm.objective.trim() ? '' : 'กรุณากรอกวัตถุประสงค์',
@@ -296,11 +296,23 @@ function clearCoreError(field) {
   coreFieldErrors[field] = ''
 }
 
-// ช่องลำดับรับเฉพาะตัวเลข (ตัดตัวอักษร/อักขระอื่นออกทันที)
+// ช่องลำดับรับเฉพาะเลข 1–10 (เว้นว่างได้ = ไม่ระบุลำดับ)
+// คืน null เมื่อค่าที่พิมพ์ไม่ถูกต้อง เพื่อคงค่าเดิมไว้
+function sanitizeRanking(raw) {
+  const text = String(raw ?? '')
+  if (text.includes('-')) return null // ไม่รับค่าติดลบ
+  const digits = text.replace(/\D/g, '')
+  if (!digits) return ''
+  const value = Number(digits)
+  if (!Number.isInteger(value) || value < 1 || value > 10) return null
+  return String(value)
+}
+
 function onRankingInput(event) {
-  const digits = String(event.target?.value ?? '').replace(/\D/g, '').slice(0, 2)
-  coreForm.ranking = digits
-  if (event.target && event.target.value !== digits) event.target.value = digits
+  const next = sanitizeRanking(event.target?.value)
+  const value = next === null ? String(coreForm.ranking ?? '') : next
+  coreForm.ranking = value
+  if (event.target && event.target.value !== value) event.target.value = value
   clearCoreError('ranking')
 }
 
@@ -1340,7 +1352,7 @@ function goBack() {
                 ลำดับโครงการ
               </label>
               <input
-                v-model="coreForm.ranking"
+                :value="coreForm.ranking"
                 type="text"
                 inputmode="numeric"
                 maxlength="2"
@@ -1351,7 +1363,7 @@ function goBack() {
                 @input="onRankingInput"
               />
               <p class="mt-1 text-[10px] leading-[15px] text-[#707974]">
-                บอกว่าชาวบ้านอยากให้ทำโครงการไหนก่อน — เลข 1 คือทำก่อน
+                บอกว่าชาวบ้านอยากให้ทำโครงการไหนก่อน — เลข 1 คือทำก่อน (กรอกได้ 1–10, เว้นว่างได้ = แสดง "-")
               </p>
               <p v-if="coreFieldErrors.ranking" class="mt-1 text-[11px] text-red-700">
                 {{ coreFieldErrors.ranking }}

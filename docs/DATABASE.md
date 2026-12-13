@@ -216,7 +216,7 @@ erDiagram
 | `plan_end_year` | `integer` | NULL ได้, ต้อง ≥ `plan_year` | ปีสิ้นสุดของแผน |
 | `strategy_id` | `smallint` | NULL ได้, FK → `strategy` | ยุทธศาสตร์เทศบาล |
 | `plan_period_id` | `integer` | NULL ได้, FK → `plan_period` | ช่วงปีแผนที่โครงการสังกัด |
-| `ranking` | `integer` | NULL ได้, 1–99 | ลำดับโครงการภายในหมู่บ้าน (เลข 1 = ทำก่อน) |
+| `ranking` | `integer` | NULL ได้, 1–10 | ลำดับโครงการภายในหมู่บ้าน (เลข 1 = ทำก่อน) |
 | `cancel_reason` | `text` | NULL ได้ | เหตุผลยกเลิก (บังคับเมื่อสถานะ `CANCELLED`) |
 | `is_deleted` | `boolean` | NOT NULL, default `false` | ถูกลบแบบ soft delete |
 | `created_by` | `uuid` | FK → `user_account.user_id` | ผู้สร้าง |
@@ -232,7 +232,8 @@ erDiagram
 - `project_check1` / `project_check2`: ถ้าไม่ใช่ `CANCELLED` ต้องไม่มี `cancel_reason`
   และถ้าเป็น `CANCELLED` ต้องมี `cancel_reason`
 - `project_plan_end_year_check`: `plan_end_year` ต้องไม่น้อยกว่า `plan_year`
-- `project_ranking_range_check`: `ranking` เป็น NULL หรืออยู่ระหว่าง 1–99
+- `project_ranking_range_check`: `ranking` เป็น NULL หรืออยู่ระหว่าง 1–10
+  (0007 ตั้งไว้ 1–99 แล้ว 0010 ปรับเป็น 1–10)
 
 ** Index**
 
