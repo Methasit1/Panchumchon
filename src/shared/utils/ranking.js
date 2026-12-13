@@ -70,6 +70,45 @@ export function compareByRankingThenStatus(a, b) {
   return compareCreatedAt(a, b)
 }
 
+// ลำดับสถานะสำหรับหน้าแอดมิน (มีฉบับร่างด้วย — ขึ้นก่อนเสมอ)
+const ADMIN_STATUS_PRIORITY = Object.freeze({
+  DRAFT: 0,
+  IN_PROGRESS: 1,
+  PENDING_APPROVAL: 2,
+  COMPLETED: 3,
+  CANCELLED: 4,
+})
+
+export function adminStatusPriority(status) {
+  return ADMIN_STATUS_PRIORITY[status] ?? 9
+}
+
+// เรียงการ์ดหน้าแอดมิน (จัดการโครงการ / แดชบอร์ด)
+// 1) โครงการที่มี Ranking ขึ้นก่อน — หมู่ 1 ครบก่อน → หมู่ 2 → … แล้วเรียงตาม Ranking
+// 2) โครงการที่ไม่มี Ranking ต่อท้าย — หมู่บ้านก่อน แล้วค่อยสถานะภายในหมู่บ้าน
+//    ฉบับร่าง → กำลังดำเนินการ → รอดำเนินการ → เสร็จสิ้นโครงการ → ยกเลิก
+// 3) ลำดับสุดท้ายใช้วันที่สร้าง เพื่อไม่ให้การ์ดสลับกันเอง
+export function compareByRankingThenVillageStatus(a, b) {
+  const rankA = rankingOf(a)
+  const rankB = rankingOf(b)
+  const hasA = rankA != null
+  const hasB = rankB != null
+
+  if (hasA !== hasB) return hasA ? -1 : 1
+
+  const villageDiff = compareByVillageMoo(a, b)
+  if (villageDiff !== 0) return villageDiff
+
+  if (hasA) {
+    if (rankA !== rankB) return rankA - rankB
+    return compareCreatedAt(a, b)
+  }
+
+  const statusDiff = adminStatusPriority(a?.status) - adminStatusPriority(b?.status)
+  if (statusDiff !== 0) return statusDiff
+  return compareCreatedAt(a, b)
+}
+
 // เทียบเฉพาะเลขหมู่บ้าน (ไม่สนวันที่) — ใช้ร่วมกับตัวเรียงอื่น
 export function compareByVillageMoo(a, b) {
   const mooA = Number(a?.mooNo ?? 999)

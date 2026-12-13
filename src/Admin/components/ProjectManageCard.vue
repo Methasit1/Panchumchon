@@ -33,12 +33,13 @@ const canConfirm = computed(() => props.project.status === PROJECT_STATUS.DRAFT)
 // ลบได้เฉพาะโครงการฉบับร่าง
 const canDelete = computed(() => props.project.status === PROJECT_STATUS.DRAFT)
 
-const isLate = computed(
-  () =>
-    props.project.plan?.actualEnd &&
-    props.project.plan?.plannedEnd &&
-    props.project.plan.actualEnd > props.project.plan.plannedEnd,
-)
+// ป้าย "ล่าช้า" แสดงเฉพาะโครงการที่ยังดำเนินการอยู่และเลยวันสิ้นสุดแผนแล้ว
+const isLate = computed(() => {
+  if (props.project.status !== PROJECT_STATUS.IN_PROGRESS) return false
+  const plannedEnd = props.project.plan?.plannedEnd
+  if (!plannedEnd) return false
+  return String(plannedEnd) < new Date().toISOString().slice(0, 10)
+})
 
 const guide = computed(() => PROJECT_STATUS_GUIDE[props.project.status] ?? '')
 
@@ -84,7 +85,7 @@ function run(action) {
           v-if="isLate"
           class="inline-flex items-center rounded-full bg-[#FEE2E2] px-[10px] py-[5px] text-[10px] font-medium leading-none text-[#B91C1C]"
         >
-          เสร็จสิ้นล่าช้า
+          ล่าช้า
         </span>
         <StatusBadge :status="project.status" />
       </div>

@@ -3,10 +3,15 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { fetchDashboardData, summarize } from '@/services/dashboard'
 import { ALL_PLANS, fetchPlanPeriods, planPeriodLabel } from '@/services/planPeriods'
-import { FISCAL_YEAR_FILTER, STATUS_SORT_ORDER } from '@/shared/constants/project'
+import { FISCAL_YEAR_FILTER } from '@/shared/constants/project'
 import { formatNumber } from '@/shared/utils/format'
 import { matchesProjectSearch } from '@/shared/utils/projectSearch'
-import { compareByVillage, compareByVillageRanking } from '@/shared/utils/ranking'
+import {
+  adminStatusPriority,
+  compareByRankingThenVillageStatus,
+  compareByVillage,
+  compareByVillageMoo,
+} from '@/shared/utils/ranking'
 import { PROJECT_STATUS, STATUS_LABEL } from '@/shared/constants/status'
 import { STATUS_DOT } from '@/shared/constants/colors'
 import AdminIcon from '@/Admin/components/icons/AdminIcon.vue'
@@ -16,7 +21,6 @@ import StatCard from '@/Admin/components/StatCard.vue'
 import VillageSummaryCard from '@/Admin/components/VillageSummaryCard.vue'
 
 const PAGE_SIZE = 10
-const INFRA_STRATEGY = 'พัฒนาโครงสร้างพื้นฐาน'
 
 const planPeriods = ref([])
 const selectedPlanId = ref(ALL_PLANS)
@@ -35,8 +39,7 @@ const page = ref(1)
 
 const sortMode = ref('default')
 const sortOptions = [
-  { value: 'default', label: 'ค่าเริ่มต้น (ยุทธศาสตร์)' },
-  { value: 'ranking', label: 'ลำดับ (ตามหมู่บ้าน)' },
+  { value: 'default', label: 'ลำดับ → หมู่บ้าน → สถานะ' },
   { value: 'village', label: 'หมู่บ้าน' },
   { value: 'status', label: 'สถานะ' },
 ]
@@ -121,41 +124,46 @@ const kpiCards = computed(() => {
   ]
 })
 
-const filteredProjects = computed(() => {
+// โครงการที่ผ่านตัวกรองหมู่บ้าน + คำค้น (ยังไม่กรองสถานะ)
+const baseProjects = computed(() => {
   const keyword = search.value.trim().toLowerCase()
   const filterVillage = villageId.value === '' ? null : Number(villageId.value)
 
-  const list = projects.value.filter((project) => {
+  return projects.value.filter((project) => {
     if (filterVillage !== null && project.villageId !== filterVillage) return false
-    if (status.value && project.status !== status.value) return false
-
-    if (keyword) {
-      if (!matchesProjectSearch(project, keyword)) return false
-    }
-
+    if (keyword && !matchesProjectSearch(project, keyword)) return false
     return true
   })
+})
 
-  // เรียงตามตัวเลือก: ค่าเริ่มต้น (ยุทธศาสตร์), Ranking, หมู่บ้าน หรือสถานะ
+// ตัวเลขบนชิปสถานะสะท้อนหมู่บ้าน/คำค้น แต่ไม่ขึ้นกับสถานะที่เลือก
+const filterCounts = computed(() => {
+  const result = {}
+  for (const project of baseProjects.value) {
+    result[project.status] = (result[project.status] ?? 0) + 1
+  }
+  return result
+})
+
+const filteredProjects = computed(() => {
+  const list = status.value
+    ? baseProjects.value.filter((project) => project.status === status.value)
+    : baseProjects.value
+
+  // ค่าเริ่มต้น: ลำดับ → หมู่บ้าน → สถานะ (โครงการที่ไม่มีลำดับอยู่ท้าย)
   const sorted = [...list]
-  if (sortMode.value === 'ranking') {
-    sorted.sort(compareByVillageRanking)
-  } else if (sortMode.value === 'village') {
+  if (sortMode.value === 'village') {
     sorted.sort(compareByVillage)
   } else if (sortMode.value === 'status') {
     sorted.sort((a, b) => {
-      const statusDiff =
-        (STATUS_SORT_ORDER[a.status] ?? 9) - (STATUS_SORT_ORDER[b.status] ?? 9)
+      const statusDiff = adminStatusPriority(a.status) - adminStatusPriority(b.status)
       if (statusDiff !== 0) return statusDiff
-      return compareByVillageRanking(a, b)
+      const villageDiff = compareByVillageMoo(a, b)
+      if (villageDiff !== 0) return villageDiff
+      return String(a?.createdAt ?? '').localeCompare(String(b?.createdAt ?? ''))
     })
   } else {
-    // ให้โครงการกลุ่มยุทธศาสตร์ "พัฒนาโครงสร้างพื้นฐาน" ขึ้นก่อนเสมอ
-    sorted.sort((a, b) => {
-      const aFirst = a.strategyName === INFRA_STRATEGY ? 0 : 1
-      const bFirst = b.strategyName === INFRA_STRATEGY ? 0 : 1
-      return aFirst - bFirst
-    })
+    sorted.sort(compareByRankingThenVillageStatus)
   }
   return sorted
 })
@@ -264,7 +272,7 @@ watch(sortMode, () => {
         v-model:plan-period-id="selectedPlanId"
         v-model:fiscal-year="selectedFiscalYear"
         :villages="villages"
-        :counts="stats.counts"
+        :counts="filterCounts"
         :plan-periods="planPeriods"
         :fiscal-years="fiscalYearOptions"
         class="mt-4"

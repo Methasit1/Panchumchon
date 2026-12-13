@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { matchesProjectSearch } from '@/shared/utils/projectSearch'
-import { compareByVillageRanking } from '@/shared/utils/ranking'
+import { compareByRankingThenVillageStatus } from '@/shared/utils/ranking'
 import { MANAGE_PAGE_SIZE } from '@/shared/constants/project'
 import { PROJECT_STATUS } from '@/shared/constants/status'
 import {
@@ -74,6 +74,20 @@ const fiscalYearOptions = computed(() => {
   return years
 })
 
+// โครงการที่ผ่านตัวกรองหมู่บ้าน + คำค้น (ยังไม่กรองสถานะ)
+// ใช้เป็นฐานของทั้งตัวเลขบนชิปสถานะและรายการการ์ด
+const baseProjects = computed(() => {
+  const keyword = search.value.trim().toLowerCase()
+  const filterVillage = villageId.value === '' ? null : Number(villageId.value)
+
+  return projects.value.filter((project) => {
+    if (filterVillage !== null && project.villageId !== filterVillage) return false
+    if (keyword && !matchesProjectSearch(project, keyword)) return false
+    return true
+  })
+})
+
+// ตัวเลขบนชิปสถานะต้องสะท้อนตัวกรองหมู่บ้าน/คำค้น แต่ไม่ขึ้นกับสถานะที่เลือก
 const counts = computed(() => {
   const result = {
     [PROJECT_STATUS.DRAFT]: 0,
@@ -82,32 +96,20 @@ const counts = computed(() => {
     [PROJECT_STATUS.COMPLETED]: 0,
     [PROJECT_STATUS.CANCELLED]: 0,
   }
-  for (const project of projects.value) {
+  for (const project of baseProjects.value) {
     if (result[project.status] !== undefined) result[project.status] += 1
   }
   return result
 })
 
 const filteredProjects = computed(() => {
-  const keyword = search.value.trim().toLowerCase()
-  const filterVillage = villageId.value === '' ? null : Number(villageId.value)
-
-  return projects.value.filter((project) => {
-    if (filterVillage !== null && project.villageId !== filterVillage) return false
-    if (status.value && project.status !== status.value) return false
-
-    if (keyword) {
-      if (!matchesProjectSearch(project, keyword)) return false
-    }
-
-    return true
-  })
+  if (!status.value) return baseProjects.value
+  return baseProjects.value.filter((project) => project.status === status.value)
 })
 
-// เรียงตามหมู่บ้านก่อน (หมู่ 1 → หมู่ 2 …) แล้วค่อยเรียง Ranking ภายในหมู่บ้าน
-// โครงการที่ยังไม่มี Ranking จะอยู่ท้ายของหมู่บ้านนั้น
+// สองกลุ่ม: มีลำดับก่อน (หมู่บ้าน → ลำดับ) แล้วต่อด้วยไม่มีลำดับ (หมู่บ้าน → สถานะ)
 const sortedProjects = computed(() =>
-  [...filteredProjects.value].sort(compareByVillageRanking),
+  [...filteredProjects.value].sort(compareByRankingThenVillageStatus),
 )
 
 const lastPage = computed(() => Math.max(1, Math.ceil(sortedProjects.value.length / MANAGE_PAGE_SIZE)))
