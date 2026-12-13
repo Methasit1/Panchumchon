@@ -39,7 +39,7 @@ const page = ref(1)
 
 const sortMode = ref('default')
 const sortOptions = [
-  { value: 'default', label: 'ลำดับ → หมู่บ้าน → สถานะ' },
+  { value: 'default', label: 'ลำดับ' },
   { value: 'village', label: 'หมู่บ้าน' },
   { value: 'status', label: 'สถานะ' },
 ]
