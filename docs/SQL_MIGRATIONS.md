@@ -20,15 +20,16 @@
 | 0006 | `0006_plan_period_backfill.sql` | เพิ่ม `project.plan_period_id` + FK + เติมค่าจากปีของโครงการ | ใช่ |
 | 0007 | `0007_project_ranking.sql` | `project.ranking` + CHECK 1–99 + unique partial index + lookup index (0010 ปรับช่วงเป็น 1–10) | ใช่ |
 | 0008 | `0008_project_status_draft.sql` | เพิ่ม `DRAFT` ใน `project_progress_status_check` | ใช่ |
-| 0009 | `0009_external_funding_tables.sql` | ตาราง `project_funding_source` / `project_external_agency` / `project_external_funding_source` + policy + grants | ใช่ |
+| 0009 | `0009_external_funding_tables.sql` | ตาราง `project_funding_source` / `project_external_agency` / `project_external_funding_source` + policy + grants (anon อ่านได้อย่างเดียว) | ใช่ |
 | 0010 | `0010_project_ranking_max_10.sql` | จำกัด `project.ranking` จาก 1–99 เป็น **1–10** (drop + add CHECK ใหม่) | ใช่ |
+| 0011 | `0011_harden_anon_privileges.sql` | ถอนสิทธิ์ INSERT/UPDATE/DELETE/TRUNCATE ของ `anon` ทุกตาราง + sequence ใน `public` (เหลือ SELECT ตาม RLS) | ใช่ |
 
 **สำคัญ:** 0001 **ไม่ใช่**สคริปต์สร้างฐานตั้งแต่ศูนย์
 ต้องมีตารางฐานเดิม (`supabase_tables.sql` รุ่นแรก) อยู่ก่อน
 
 - **project ใหม่ที่ยังว่าง** → ใช้ `panchumchun_full_backup.pgsql` (ฉบับ v2)
   บน Desktop ซึ่งมี schema + ข้อมูล + migration ทั้งหมดรวมอยู่แล้ว
-- **ฐานเดิมที่มีข้อมูล** → รันเฉพาะไฟล์ที่ยังไม่เคยรัน ตามลำดับ 0002 → 0010
+- **ฐานเดิมที่มีข้อมูล** → รันเฉพาะไฟล์ที่ยังไม่เคยรัน ตามลำดับ 0002 → 0011
 
 ---
 
@@ -46,6 +47,7 @@
 | 0008 | check constraint ของ `project.progress_status` |
 | 0009 | 3 ตารางเชื่อม + 6 policy |
 | 0010 | check constraint `project_ranking_range_check` |
+| 0011 | grant ของ role `anon` (ถอนสิทธิ์เขียนทุกตาราง + sequence) |
 
 ---
 
@@ -81,6 +83,14 @@ select tablename, policyname from pg_policies
 where schemaname = 'public'
   and tablename like 'project_%'
 order by tablename, policyname;
+
+-- anon ต้องเหลือเฉพาะ SELECT (ผลต้องว่าง)
+select table_name, privilege_type
+from information_schema.role_table_grants
+where grantee = 'anon'
+  and table_schema = 'public'
+  and privilege_type <> 'SELECT'
+order by table_name, privilege_type;
 ```
 
 ---
@@ -105,7 +115,7 @@ Dashboard / SQL Editor เท่านั้น:
 
 **ลบได้** เมื่อครบทุกข้อต่อไปนี้:
 
-1. รัน migration ทั้ง 10 ไฟล์บน Supabase ครบแล้ว และตรวจผลตามข้อ 3 ผ่าน
+1. รัน migration ทั้ง 11 ไฟล์บน Supabase ครบแล้ว และตรวจผลตามข้อ 3 ผ่าน
 2. มี backup ที่กู้คืนได้จริง (เช่น `panchumchun_full_backup.pgsql` ฉบับ v2)
 3. ไม่ได้ใช้ไฟล์เหล่านี้เป็นแหล่งอ้างอิงเดียวของประวัติ schema
 

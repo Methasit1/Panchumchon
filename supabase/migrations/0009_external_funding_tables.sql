@@ -88,12 +88,16 @@ create policy admin_all on public.project_external_funding_source
   with check (public.is_admin());
 
 -- 5) Grants ---------------------------------------------------------------
+grant select on table public.project_funding_source to anon;
+grant select on table public.project_external_agency to anon;
+grant select on table public.project_external_funding_source to anon;
+
 grant all on table public.project_funding_source
-  to anon, authenticated, service_role;
+  to authenticated, service_role;
 grant all on table public.project_external_agency
-  to anon, authenticated, service_role;
+  to authenticated, service_role;
 grant all on table public.project_external_funding_source
-  to anon, authenticated, service_role;
+  to authenticated, service_role;
 
 commit;
 

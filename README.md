@@ -175,6 +175,24 @@ npm run preview
 - **ไม่ใช้คอลัมน์ `project_code` / `progress_percent` ในโค้ดแล้ว** (DB ของผู้ใช้ไม่มีคอลัมน์ทั้งสองตัว)
 - ไม่มีตาราง `fiscal_year` แยก — `project_budget_year` เก็บ `fiscal_year` เป็นตัวเลข + `amount` ไม่บังคับ
 
+## ความปลอดภัย
+
+- **ไม่มีความลับถูก commit**: repo มีแค่ `.env.example` (ค่าตัวอย่าง) — `.env`, `.env.local`,
+  ไฟล์ backup `.pgsql` และคู่มือ `.docx` อยู่นอก repo (`*.local` / `.env*` ถูก ignore)
+  และตรวจ git history ทั้งหมดแล้วไม่พบ JWT, service role key หรือรหัสผ่าน
+- `VITE_SUPABASE_ANON_KEY` เป็นคีย์สาธารณะตามดีไซน์ของ Supabase (ฝังใน bundle อยู่แล้ว)
+  ความปลอดภัยจริงจึงอยู่ที่ **RLS + grant** ไม่ใช่การซ่อนคีย์
+- ทดสอบยิง REST ด้วย anon key ตรง: `INSERT` / `UPDATE` / `DELETE` ทุกตารางได้
+  `401 42501` (permission denied) — เว็บประชาชนอ่านได้อย่างเดียว
+- ตารางอ่อนไหว (`user_account`, `role`, `audit_log`, `project_code_counter`)
+  ไม่มีสิทธิ์ให้ `anon` อ่านเลย
+- bucket `project-docs` เป็น **private** เปิดไฟล์ผ่าน signed URL อายุสั้นเท่านั้น
+- หน้าแอดมินกัน 2 ชั้น: router guard ฝั่งเว็บ + `is_admin()` ใน policy ฝั่งฐานข้อมูล
+  (แก้ JS ฝั่ง client ก็ยังเขียนข้อมูลไม่ได้)
+- security headers ตั้งไว้ที่ `vercel.json` (CSP, HSTS, `nosniff`, `X-Frame-Options`,
+  `Referrer-Policy`, `Permissions-Policy`) และสคริปต์ตั้งธีมแยกเป็น `public/theme-init.js`
+  เพื่อให้ CSP ใช้ `script-src 'self'` ได้โดยไม่ต้องเปิด `unsafe-inline`
+
 ## เอกสารประกอบ
 
 - [`docs/DATABASE.md`](docs/DATABASE.md) — อธิบายฐานข้อมูลทุกตาราง ความสัมพันธ์ RLS,
@@ -187,6 +205,11 @@ npm run preview
 ## ประวัติการเปลี่ยนแปลง
 
 - **2026-12-13**
+  - **ความปลอดภัย**: เพิ่ม security headers ใน `vercel.json` (CSP, HSTS, `nosniff`,
+    `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`) และย้ายสคริปต์ตั้งธีม
+    จาก inline ใน `index.html` ไปเป็น `public/theme-init.js` เพื่อให้ CSP ใช้ `script-src 'self'`
+  - **สิทธิ์ฐานข้อมูล**: เพิ่ม `0011_harden_anon_privileges.sql` ถอนสิทธิ์เขียนของ `anon`
+    ทุกตาราง/sequence และแก้ `0009` ให้ `anon` อ่านได้อย่างเดียว (เดิมให้ `grant all`)
   - **ลำดับโครงการ (Ranking)**: จำกัดช่วงกรอกเหลือ **1–10** (เดิม 1–99) ทั้งหน้าสร้าง/แก้ไข
     และ modal สร้างการ์ดแบบเร็ว; ห้ามเลข 0 และเลขติดลบ, เว้นว่างได้ (แสดง "-");
     เพิ่ม migration `0010_project_ranking_max_10.sql` ปรับ CHECK constraint ในฐานข้อมูล
@@ -240,7 +263,7 @@ npm run preview
     (scrollbar, date picker, dropdown, checkbox/radio) เป็นโหมดมืดด้วย `color-scheme` + `accent-color`
   - เพิ่มตัวเลือกธีม **3 โหมด: สว่าง / มืด / ตามระบบ** (ตามการตั้งค่าอุปกรณ์แบบ real-time)
     พร้อมเมนูเลือกที่ header ทั้งฝั่งเจ้าหน้าที่และประชาชน; ค่าเริ่มต้นยังเป็นโหมดสว่าง
-  - ใส่ inline script ใน `index.html` ตั้งธีมก่อน paint ครั้งแรก กันจอแวบขาวตอนเปิดโหมดมืด
+  - โหลด `public/theme-init.js` ตั้งแต่ก่อน paint ครั้งแรก กันจอแวบขาวตอนเปิดโหมดมืด
   - ตรวจ contrast อัตโนมัติทุกหน้า (public 3 หน้า, admin login/dashboard/projects/form/villages/master-data,
     reset-password, 404, modal, dialog) — ไม่พบข้อความที่ต่ำกว่า 4.5:1
   - ปุ่มแบรนด์ในโหมดมืดใช้พื้น `#25795F` และปรับสี hover/ไฟล์อัปโหลดให้อ่านชัด

@@ -180,7 +180,7 @@ Panchumchon/
 | `docs/DATABASE.md` | เอกสารฐานข้อมูล | ตาราง/ความสัมพันธ์/RLS/ตัวอย่าง query (อ้างอิง backup v2) |
 | `docs/PROJECT_STRUCTURE.md` | เอกสารนี้ | อธิบายทุกไฟล์/เส้นทาง/data flow |
 | `docs/SQL_MIGRATIONS.md` | index ของ SQL migration | ลำดับการรัน + สิ่งที่ตรวจสอบได้ |
-| `supabase/migrations/*.sql` | migration ทั้งหมด (0001–0009) | ใช้กับ DB ที่มีฐานเดิมอยู่แล้ว / project ใหม่ใช้ backup v2 |
+| `supabase/migrations/*.sql` | migration ทั้งหมด (0001–0011) | ใช้กับ DB ที่มีฐานเดิมอยู่แล้ว / project ใหม่ใช้ backup v2 |
 
 > ไฟล์ schema หลัก (`supabase_tables.sql`, `supabase_policies.sql`) และไฟล์รวม
 > **ไม่ได้อยู่ใน repo** — เก็บไว้ที่เครื่องผู้ดูแล
