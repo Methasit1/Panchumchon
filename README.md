@@ -33,7 +33,7 @@ src/
 │             geocoding (แปลงพิกัด → ที่อยู่), public (หน้าฝั่งประชาชน + cache)
 ├─ router/    เส้นทาง /public/* และ /admin/* (nested ใต้ AdminLayout) + guard ADMIN
 └─ assets/    Tailwind CSS + ฟอนต์ + โลโก้
-supabase/migrations/   ไฟล์ SQL เรียงตามลำดับการรัน (ดู docs/SQL_MIGRATIONS.md)
+supabase/migrations/   ไฟล์ SQL เรียงตามลำดับการรัน — เก็บในเครื่อง ไม่ขึ้น GitHub
 ```
 
 ## สาขาที่ใช้ working
@@ -50,7 +50,8 @@ git pull origin main   # อัปเดตฐานจาก main ก่อน�
 ## ตั้งค่า Supabase
 
 1. สร้าง project ใน Supabase แล้วรัน migration ตามลำดับใน `supabase/migrations/`
-   (index และคำอธิบายอยู่ที่ [`docs/SQL_MIGRATIONS.md`](docs/SQL_MIGRATIONS.md)):
+   (ไฟล์ SQL เก็บในเครื่องผู้ดูแล ไม่ได้อยู่ใน repo — index และคำอธิบายอยู่ที่
+   [`docs/SQL_MIGRATIONS.md`](docs/SQL_MIGRATIONS.md)):
 
    | ลำดับ | ไฟล์ | เนื้อหา |
    |---|---|---|

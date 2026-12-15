@@ -120,8 +120,8 @@ npm run preview   # เปิด preview ของ build
 ### 4.5 ฐานข้อมูล
 
 ดูรายละเอียดทั้งหมดที่ [`docs/DATABASE.md`](./DATABASE.md)
-ไฟล์ SQL migration ทั้งหมดอยู่ใน [`supabase/migrations/`](../supabase/migrations)
-(ลำดับการรันดูที่ [`docs/SQL_MIGRATIONS.md`](./SQL_MIGRATIONS.md))
+ไฟล์ SQL migration (`supabase/migrations/`) และสคริปต์บำรุงรักษา **ไม่ถูกเก็บใน repo**
+(อยู่ในเครื่องผู้ดูแลเท่านั้น) — ลำดับการรันดูที่ [`docs/SQL_MIGRATIONS.md`](./SQL_MIGRATIONS.md)
 ส่วนไฟล์ schema หลัก/ไฟล์รวมรุ่นแรก **ไม่เก็บใน repo** — project ใหม่ให้ใช้
 `panchumchun_full_backup.pgsql` ฉบับ v2 บนเครื่องผู้ดูแล
 

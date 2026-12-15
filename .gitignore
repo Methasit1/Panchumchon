@@ -10,3 +10,6 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
+
+# SQL / สคริปต์ฐานข้อมูล — เก็บไว้ในเครื่อง ไม่ขึ้น GitHub
+/supabase/
