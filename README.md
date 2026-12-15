@@ -33,18 +33,18 @@ src/
 │             geocoding (แปลงพิกัด → ที่อยู่), public (หน้าฝั่งประชาชน + cache)
 ├─ router/    เส้นทาง /public/* และ /admin/* (nested ใต้ AdminLayout) + guard ADMIN
 └─ assets/    Tailwind CSS + ฟอนต์ + โลโก้
-supabase/migrations/   ไฟล์ SQL เรียงตามลำดับการรัน — เก็บในเครื่อง ไม่ขึ้น GitHub
+# SQL migration 0001–0011 เก็บนอก repo (ในเครื่องผู้ดูแล/ชุดส่งมอบ) — ไม่ขึ้น GitHub
 ```
 
 ## สาขาที่ใช้ working
 
-- `main` — ฐานสะอาด รับ merge จาก `title` แล้ว push ขึ้น `origin/main`
-- `title` — สายงานหลัก (ปัจจุบันอยู่สายนี้) ทำ Login → แดชบอร์ด → จัดการโครงการ → หมู่บ้าน → ข้อมูลพื้นฐาน → ฟอร์มโครงการ/ไฟล์แนบ
+- `main` — สาขาที่ deploy ขึ้น Vercel (ล่าสุด `00b6f33`) และเป็นฐานหลักของ repo
+- `title` — สายงานพัฒนา ตามหลัง `main` 1 commit; เมื่อพร้อมให้ merge แบบ `--ff-only` ขึ้น `main`
 
 ```bash
 git fetch origin
-git checkout title
-git pull origin main   # อัปเดตฐานจาก main ก่อนเริ่มงานทุกครั้ง
+git checkout main
+git pull origin main
 ```
 
 ## ตั้งค่า Supabase
@@ -120,11 +120,16 @@ npm run build    # build ตรวจสอบโครงสร้าง
 npm run preview
 ```
 
-## สถานะปัจจุบัน (branch `title`)
+## สถานะปัจจุบัน (branch `main`)
 
+- **ฐานข้อมูล (15 ธ.ค. 2569):** รีเซ็ตโครงการและไฟล์แนบทั้งหมดแล้ว — `project_id` เริ่มที่ 1
+  ปัจจุบันมี 2 โครงการ (ID 1–2) เป็นฉบับร่าง แดชบอร์ดจึงแสดง 0 จนกว่าจะยืนยันโครงการ
+- **SQL/สคริปต์ฐานข้อมูล:** ไม่ถูก track ใน repo แล้ว (commit `00b6f33`) — เก็บในเครื่อง
+  และสำเนาอยู่ในโฟลเดอร์ส่งมอบ `ฐานข้อมูล/`
 - ติดตั้งแล้ว: Vue 3 + Vite + Tailwind CSS + Vue Router + `@supabase/supabase-js`
 - ตั้งค่า `.env.local` แล้ว และทดสอบเชื่อมต่อ Supabase ผ่าน anon key สำเร็จ
-- สร้างบัญชีแอดมินแล้ว: `admin123@gmail.com` → มีแถวใน `user_account` ผูกกับ `ADMIN / is_active = true`
+- สร้างบัญชีแอดมินแล้ว 1 บัญชี (ดูอีเมลใน Supabase → Authentication → Users)
+  → มีแถวใน `user_account` ผูกกับ `ADMIN / is_active = true`
 - มี Supabase client, ตรวจ role ADMIN และ router guard แล้ว
 - หน้า **Login** (`src/Admin/views/LoginView.vue`) พร้อมทดสอบ (F02)
 - หน้า **แดชบอร์ดภาพรวม** (`src/Admin/views/DashboardView.vue`) พร้อมใช้งาน
@@ -228,6 +233,10 @@ npm run preview
     `anon` เหลือสิทธิ์ `SELECT` และ `GET /rest/v1/village` ยังตอบ 200
   - **ปฏิบัติการ**: เพิ่ม keep-alive ผ่าน cron-job.org ยิง `GET /rest/v1/village?select=village_id&limit=1`
     ทุก 6 ชั่วโมง พร้อม header `apikey` เพื่อกัน Supabase Free ถูก pause
+  - **ฐานข้อมูล**: รีเซ็ตข้อมูลโครงการและไฟล์แนบทั้งหมดด้วย `reset_projects.sql` —
+    `project_id` เริ่มที่ 1 ใหม่ ปัจจุบันมี 2 โครงการฉบับร่าง (ID 1–2) แดชบอร์ดแสดง 0
+  - **Repo**: หยุด track โฟลเดอร์ `supabase/` (SQL 12 ไฟล์) — ไฟล์ยังอยู่ในเครื่องและ
+    คัดลอกไว้ในโฟลเดอร์ส่งมอบ `ฐานข้อมูล/`; repo ไม่มีข้อมูลฐานจริงหรือ key ใด ๆ
 - **2026-12-13**
   - **ความปลอดภัย**: เพิ่ม security headers ใน `vercel.json` (CSP, HSTS, `nosniff`,
     `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`) และย้ายสคริปต์ตั้งธีม
@@ -556,6 +565,8 @@ npm run dev
 6. ~~แหล่งเงิน multi-select จริง~~ — ทำแล้วด้วยตาราง `project_funding_source`
    และหน่วยงานภายนอกใช้ `project_external_agency`
 7. **isDelayed badge** ใน card/detail (คำนวณแล้ว ยังไม่แสดงผล)
+8. **ก่อนเปิดใช้งานจริง** — เปลี่ยนรหัสผ่านแอดมิน, ลบ/ยืนยันโครงการทดสอบ 2 ฉบับร่าง
+   และสำรองฐานข้อมูลด้วย `pg_dump` เก็บไว้นอกเครื่อง
 
 ## เรื่องที่รอยืนยัน (ข้อ 18)
 
