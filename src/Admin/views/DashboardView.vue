@@ -42,7 +42,8 @@ const sortOptions = [
   { value: 'status', label: 'สถานะ' },
 ]
 
-const stats = computed(() => summarize(projects.value, villages.value))
+// การ์ดสรุปรายหมู่บ้านใช้ภาพรวมทุกหมู่บ้าน (ไม่ขึ้นกับตัวกรองหมู่บ้าน/คำค้น)
+const villageStats = computed(() => summarize(projects.value, villages.value))
 
 const router = useRouter()
 
@@ -84,7 +85,7 @@ const budgetHint = computed(() => {
 })
 
 const kpiCards = computed(() => {
-  const { totalProjects, counts, totalBudget } = stats.value
+  const { totalProjects, counts, totalBudget } = kpiStats.value
 
   return [
     { label: 'โครงการทั้งหมด', value: formatNumber(totalProjects), unit: 'โครงการ' },
@@ -133,6 +134,9 @@ const baseProjects = computed(() => {
     return true
   })
 })
+
+// KPI 6 ใบใช้ชุดเดียวกับชิปสถานะ: กรองหมู่บ้าน + คำค้นแล้ว แต่ไม่ขึ้นกับสถานะที่เลือก
+const kpiStats = computed(() => summarize(baseProjects.value, villages.value))
 
 // ตัวเลขบนชิปสถานะสะท้อนหมู่บ้าน/คำค้น แต่ไม่ขึ้นกับสถานะที่เลือก
 const filterCounts = computed(() => {
@@ -312,9 +316,9 @@ watch(sortMode, () => {
         ติดตามการกระจายงบประมาณและความคืบหน้าของโครงการในแต่ละหมู่บ้าน
       </p>
 
-      <div v-if="stats.byVillage.length" class="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+      <div v-if="villageStats.byVillage.length" class="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         <VillageSummaryCard
-          v-for="village in stats.byVillage"
+          v-for="village in villageStats.byVillage"
           :key="village.id"
           :village="village"
           @select="selectVillage"
