@@ -95,6 +95,22 @@ npm run dev
 
 `.env.local` ถูก `.gitignore` อยู่แล้ว ห้าม commit
 
+## กัน Supabase Free ถูก pause (keep-alive)
+
+โปรเจกต์แผน Free จะถูก pause ถ้าไม่มี query ลงฐานข้อมูลจริงในรอบ 7 วัน
+ปัจจุบันตั้ง cron-job.org ยิงทุก 6 ชั่วโมง:
+
+```
+GET https://<project-ref>.supabase.co/rest/v1/village?select=village_id&limit=1
+Header: apikey: <anon key>
+→ ต้องได้ 200 [{"village_id":3}]
+```
+
+- ต้องยิงตารางจริง (ไม่ใช่ URL รากหรือ RPC ที่คืนค่าคงที่) และห้ามใช้ `service_role`
+- ถ้า log ขึ้น 401 ให้ตรวจ header `apikey` (คีย์ผิด/มีช่องว่าง/ไม่ได้ใส่)
+- รายละเอียดและขั้นตอนกู้เมื่อถูก pause อยู่ที่ `02_โครงสร้างโค้ดและการ Deploy.md` ข้อ 11.7
+  ในโฟลเดอร์เอกสารส่งมอบ
+
 ## คำสั่ง
 
 ```bash
@@ -204,6 +220,13 @@ npm run preview
 
 ## ประวัติการเปลี่ยนแปลง
 
+- **2026-12-15**
+  - **แดชบอร์ด**: KPI 6 ใบเปลี่ยนตามตัวกรองหมู่บ้าน/คำค้นแล้ว (เดิมค้างเป็นยอดรวมทุกหมู่บ้าน)
+    โดยใช้ชุดข้อมูลเดียวกับตัวเลขบนชิปสถานะ; การ์ดสรุปรายหมู่บ้านยังคงเป็นภาพรวมทุกหมู่บ้าน
+  - **ฐานข้อมูล**: รัน `0011_harden_anon_privileges.sql` บนโปรเจกต์จริงแล้ว —
+    `anon` เหลือสิทธิ์ `SELECT` และ `GET /rest/v1/village` ยังตอบ 200
+  - **ปฏิบัติการ**: เพิ่ม keep-alive ผ่าน cron-job.org ยิง `GET /rest/v1/village?select=village_id&limit=1`
+    ทุก 6 ชั่วโมง พร้อม header `apikey` เพื่อกัน Supabase Free ถูก pause
 - **2026-12-13**
   - **ความปลอดภัย**: เพิ่ม security headers ใน `vercel.json` (CSP, HSTS, `nosniff`,
     `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`) และย้ายสคริปต์ตั้งธีม
