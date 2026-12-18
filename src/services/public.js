@@ -1,4 +1,5 @@
-﻿import { supabase } from './supabase'
+﻿import { isImageFile } from '@/shared/utils/file'
+import { supabase } from './supabase'
 
 const CACHE_TTL_MS = 60_000
 const STORAGE_KEY = 'pc:public:villages:v2'
@@ -237,7 +238,7 @@ function toNum(value) {
 }
 
 function isImagePath(path) {
-  return /\.(png|jpe?g|webp|gif|svg|avif)$/i.test(String(path ?? ''))
+  return isImageFile(path)
 }
 
 // bucket `project-docs` เป็น private → ต้องสร้าง signed URL แทน getPublicUrl

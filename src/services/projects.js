@@ -1,5 +1,6 @@
 ﻿import { FISCAL_YEAR_FILTER } from '@/shared/constants/project'
 import { PROJECT_STATUS } from '@/shared/constants/status'
+import { guessMimeType } from '@/shared/utils/file'
 import { supabase } from './supabase'
 
 const MANAGE_SELECT_BASE = `
@@ -483,15 +484,18 @@ function buildFallbackStorageFileName(originalName) {
 }
 
 export async function uploadProjectAttachment(projectId, docTypeId, file) {
+  const contentType = guessMimeType(file.name, file.type)
   let filePath = `${projectId}/${buildStorageFileName(file.name)}`
   let { error: uploadError } = await supabase.storage
     .from('project-docs')
-    .upload(filePath, file)
+    .upload(filePath, file, { contentType, upsert: false })
 
   // กันกรณี server ยังปฏิเสธ key (เช่นมีอักขระแปลกหลุดมา) — ลองใหม่ด้วย key hex ล้วน 1 ครั้ง
   if (uploadError && /invalid key/i.test(uploadError.message ?? '')) {
     filePath = `${projectId}/${buildFallbackStorageFileName(file.name)}`
-    const retry = await supabase.storage.from('project-docs').upload(filePath, file)
+    const retry = await supabase.storage
+      .from('project-docs')
+      .upload(filePath, file, { contentType, upsert: false })
     uploadError = retry.error
   }
 
@@ -799,21 +803,13 @@ export async function softDeleteProject(projectId) {
 }
 
 // เงื่อนไขก่อนเปลี่ยนเป็น "กำลังดำเนินการ"
+// งบประมาณรวม/ปีที่อนุมัติ/แหล่งเงิน "ไม่บังคับ" (18 ธ.ค. 2569) — บางโครงการยังไม่เคลียร์งบ
 export function getStartBlockers(project) {
   const blockers = []
-  const { location, plan, agencyIds, agencies, attachmentCount, budget, budgetYears } = project
+  const { location, plan, agencyIds, agencies, attachmentCount } = project
 
   if (!location?.latitude && !location?.longitude && !location?.text) {
     blockers.push('ต้องระบุพิกัด GPS หรือที่ตั้งโครงการ')
-  }
-  if (!(budget > 0)) {
-    blockers.push('ต้องระบุวงเงินงบประมาณมากกว่า 0')
-  }
-  if (!budgetYears?.length && !location?.fiscalYear) {
-    blockers.push('ต้องระบุปีที่อนุมัติงบประมาณ')
-  }
-  if (!(project.fundingSourceIds ?? []).length && !(project.externalFundingSources ?? []).length) {
-    blockers.push('ต้องระบุแหล่งเงินงบประมาณ')
   }
   if (!project.strategyId) {
     blockers.push('ต้องเลือกยุทธศาสตร์')

@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { formatNumber } from '@/shared/utils/format'
 import { formatThaiDateTime } from '@/shared/utils/thaiDate'
 import { villageLabel } from '@/shared/utils/village'
+import { isImageFile } from '@/shared/utils/file'
 import { getAttachmentSignedUrl } from '@/services/projects'
 
 const props = defineProps({
@@ -12,7 +13,7 @@ const props = defineProps({
 const attachments = computed(() => props.project.attachments ?? [])
 
 function isImage(attachment) {
-  return /\.(jpe?g|png|gif|webp|bmp)$/i.test(attachment.fileName ?? '')
+  return isImageFile(attachment.fileName || attachment.filePath || '')
 }
 
 const beforePhotos = computed(() =>

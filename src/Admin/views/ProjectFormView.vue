@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { currentBuddhistYear } from '@/shared/utils/buddhistYear'
 import { formatThaiDateTime } from '@/shared/utils/thaiDate'
+import { previewKind } from '@/shared/utils/file'
 import { PROJECT_STATUS } from '@/shared/constants/status'
 import { villageLabel } from '@/shared/utils/village'
 
@@ -318,7 +319,7 @@ function onRankingInput(event) {
 
 
 
-// กฎของแท็บ 2 — งบประมาณรวม, จำนวนเงินรายปี, ปีที่อนุมัติ, แหล่งเงิน และพิกัด GPS
+// กฎของแท็บ 2 — งบประมาณ, ปีงบประมาณ และแหล่งเงิน "ไม่บังคับ" ทั้งหมด (กันแค่ค่าติดลบ)
 function locationFieldMessages() {
   const amountText = String(locationForm.budgetAmount ?? '').trim()
   const amountFilled = amountText !== '' && Number.isFinite(Number(amountText))
@@ -330,19 +331,10 @@ function locationFieldMessages() {
   })
 
   return {
-    budgetAmount: !amountFilled
-      ? 'กรุณากรอกงบประมาณรวม'
-      : amountNegative
-        ? 'งบประมาณรวมต้องไม่ติดลบ'
-        : '',
+    budgetAmount: amountNegative ? 'งบประมาณรวมต้องไม่ติดลบ' : '',
     budgetYearAmounts: hasNegativeYearAmount ? 'จำนวนเงินของปีที่เลือกต้องไม่ติดลบ' : '',
-    budgetYears: locationForm.budgetYears.length
-      ? ''
-      : 'กรุณาเลือกปีที่อนุมัติงบประมาณอย่างน้อย 1 ปี',
-    fundingSourceIds:
-      locationForm.fundingSourceIds.length || locationForm.externalFundingSources.length
-        ? ''
-        : 'กรุณาเลือกแหล่งเงินภายในหรือระบุแหล่งเงินอื่น ๆ อย่างน้อย 1 รายการ',
+    budgetYears: '',
+    fundingSourceIds: '',
     gps: '',
   }
 }
@@ -512,7 +504,7 @@ async function loadProject() {
     locationForm.latitude = data.location?.latitude ?? ''
     locationForm.longitude = data.location?.longitude ?? ''
     locationForm.locationText = data.location?.text ?? ''
-    locationForm.budgetAmount = data.budget ?? 0
+    locationForm.budgetAmount = data.budget ?? ''
     locationForm.fiscalYear = data.location?.fiscalYear ?? ''
     locationForm.budgetYears = (data.budgetYears ?? []).slice()
     locationForm.budgetYearAmounts = { ...(data.budgetYearAmounts ?? {}) }
@@ -1069,7 +1061,12 @@ function previewStaged(file) {
     alert('ไม่สามารถสร้างตัวอย่างได้: ' + (e?.message || e))
     return
   }
-  previewModal.value = { url, name: file.name, type: file.type || '' }
+  previewModal.value = {
+    url,
+    name: file.name,
+    type: file.type || '',
+    kind: previewKind(file.name, file.type || ''),
+  }
 }
 
 function closePreviewModal() {
@@ -1083,7 +1080,12 @@ function closePreviewModal() {
 
 function previewAttachment(attachment) {
   if (attachment.previewUrl) {
-    previewModal.value = { url: attachment.previewUrl, name: attachment.fileName, type: '' }
+    previewModal.value = {
+      url: attachment.previewUrl,
+      name: attachment.fileName,
+      type: '',
+      kind: previewKind(attachment.fileName || attachment.filePath),
+    }
   } else {
     openPreview(attachment)
   }
@@ -1559,14 +1561,14 @@ function goBack() {
                 งบประมาณ
               </h2>
               <p class="mt-1 text-[11px] leading-[17px] text-[#505F76]">
-                วงเงินงบประมาณรวม และปีที่ได้รับอนุมัติ
+                วงเงินงบประมาณรวม และปีที่ได้รับอนุมัติ (ไม่บังคับ — เว้นว่างได้หากยังไม่ได้รับงบ)
               </p>
             </div>
 
             <div class="mt-4 grid gap-4 sm:grid-cols-2">
               <div>
                 <label class="block text-[13px] font-medium text-[#181C1B]">
-                  งบประมาณรวม (บาท) <span class="text-[#B91C1C]">*</span>
+                  งบประมาณรวม (บาท)
                 </label>
               <input
                 v-model="locationForm.budgetAmount"
@@ -1584,7 +1586,7 @@ function goBack() {
 
             <div class="sm:col-span-2">
               <label class="block text-[13px] font-medium text-[#181C1B]">
-                ปีที่อนุมัติงบประมาณ <span class="text-[#B91C1C]">*</span>
+                ปีที่อนุมัติงบประมาณ
               </label>
               <div class="mt-1 flex flex-col gap-1">
                 <div
@@ -1616,7 +1618,7 @@ function goBack() {
                 </div>
               </div>
               <p class="mt-1 text-[10px] leading-[15px] text-[#707974]">
-                เลือกปีที่โครงการนี้ได้รับอนุมัติงบประมาณ (เลือกได้หลายปี)
+                เลือกปีที่โครงการนี้ได้รับอนุมัติงบประมาณ (เลือกได้หลายปี หรือเว้นว่างไว้ถ้ายังไม่มีปีงบ)
               </p>
               <p v-if="locationFieldErrors.budgetYears" class="mt-1 text-[11px] text-red-700">
                 {{ locationFieldErrors.budgetYears }}
@@ -1635,10 +1637,10 @@ function goBack() {
           <div class="rounded-[14px] border border-[#BFC9C3]/70 bg-white p-5">
             <div>
               <h2 class="text-[16px] font-semibold leading-[22px] text-[#181C1B]">
-                แหล่งเงิน <span class="text-[#B91C1C]">*</span>
+                แหล่งเงิน
               </h2>
               <p class="mt-1 text-[11px] leading-[17px] text-[#505F76]">
-                แหล่งเงินแบ่งเป็น <span class="font-medium text-[#181C1B]">แหล่งเงินภายใน</span>
+                (ไม่บังคับ) แหล่งเงินแบ่งเป็น <span class="font-medium text-[#181C1B]">แหล่งเงินภายใน</span>
                 (เลือกจากข้อมูลพื้นฐาน) และ
                 <span class="font-medium text-[#181C1B]">แหล่งเงินอื่น ๆ</span> (พิมพ์ระบุเอง)
               </p>
@@ -1976,7 +1978,7 @@ function goBack() {
                   <input
                     type="file"
                     multiple
-                    accept="image/*"
+                    accept="image/*,.jfif,.jpg,.jpeg,.png,.webp,.gif,.bmp"
                     class="block w-full text-[12px] text-[#505F76] file:mr-2 file:rounded-[6px] file:border-0 file:bg-[#1D5C48] file:px-3 file:py-1.5 file:text-[12px] file:font-medium file:text-white hover:file:bg-[#174C3B]"
                     @change="(e) => onFileChangeGroup('before', e)"
                   />
@@ -2072,7 +2074,7 @@ function goBack() {
                   <input
                     type="file"
                     multiple
-                    accept="image/*"
+                    accept="image/*,.jfif,.jpg,.jpeg,.png,.webp,.gif,.bmp"
                     class="block w-full text-[12px] text-[#505F76] file:mr-2 file:rounded-[6px] file:border-0 file:bg-[#1D5C48] file:px-3 file:py-1.5 file:text-[12px] file:font-medium file:text-white hover:file:bg-[#174C3B]"
                     @change="(e) => onFileChangeGroup('after', e)"
                   />
@@ -2444,12 +2446,24 @@ function goBack() {
         </header>
         <div class="flex min-h-[60vh] flex-1 items-center justify-center overflow-auto bg-[#F1F4F2]">
           <img
-            v-if="/image\//.test(previewModal.type)"
+            v-if="previewModal.kind === 'image'"
             :src="previewModal.url"
             :alt="previewModal.name"
             class="max-h-[80vh] max-w-full object-contain"
           />
-          <iframe v-else :src="previewModal.url" class="h-[80vh] w-full border-0" />
+          <iframe
+            v-else-if="previewModal.kind === 'pdf'"
+            :src="previewModal.url"
+            class="h-[80vh] w-full border-0"
+          />
+          <div v-else class="px-6 py-10 text-center">
+            <p class="text-[13px] font-medium text-[#181C1B]">
+              ไม่สามารถแสดงตัวอย่างไฟล์ประเภทนี้ในหน้าเว็บได้
+            </p>
+            <p class="mt-1 text-[12px] text-[#505F76]">
+              กรุณากดปุ่ม "เปิดในแท็บใหม่" หรือ "ดาวน์โหลด" เพื่อเปิดไฟล์ด้วยโปรแกรมในเครื่อง
+            </p>
+          </div>
         </div>
       </div>
     </div>
