@@ -19,12 +19,12 @@ src/
 │                 LocationPickerMap (Leaflet + OSM), ThemeToggle, ConfirmDialog,
 │                 CancelProjectDialog, StartBlockersDialog, PaginationBar,
 │                 EmptyState, icons/
-├─ Public/    หน้าฝั่งประชาชน (เลือกหมู่บ้าน / โครงการทั้งหมด / รายหมู่บ้าน / รายละเอียด)
+├─ Public/    หน้าฝั่งประชาชน (เลือกหมู่บ้าน / โครงการทั้งหมด / สถิติและภาพรวม / รายหมู่บ้าน / รายละเอียด)
 ├─ shared/    constants/ (สถานะ, สีสถานะ, ตัวเลือกสถานะสิ่งก่อสร้าง, ข้อมูลพื้นฐาน)
 │             composables/ (useTheme — สว่าง/มืด/ตามระบบ, useAppUpdate — ตรวจ deploy ใหม่)
 │             utils/ (ตัวเลข, ปี พ.ศ., วันที่ไทย, ชื่อหมู่บ้าน, GPS, ค้นหาโครงการ,
 │                     ranking — เรียงหมู่บ้าน + ลำดับโครงการ, file — ชนิด/นามสกุลไฟล์)
-│             components/ (แบนเนอร์แจ้งอัปเดต)
+│             components/ (แบนเนอร์แจ้งอัปเดต, charts/ — กราฟโดนัทสถานะ + กราฟแท่งงบรายปี ใช้ร่วม admin/public)
 ├─ store/     auth store
 ├─ services/  Supabase client, auth, dashboard (query + สรุปยอด),
 │             projects (CRUD/เปลี่ยนสถานะ/งบ/หน่วยงาน/ไฟล์แนบ), villages (หมู่บ้าน),
@@ -39,7 +39,7 @@ src/
 ## สาขาที่ใช้ working
 
 - `main` — สาขาที่ deploy ขึ้น Vercel (ล่าสุด `adaa152`) และเป็นฐานหลักของ repo
-- `title` — สายงานพัฒนาล่าสุด (มีงานแก้ feedback รอบ 18 ธ.ค. 2569 ต่อยอดจาก `main`) — ยังไม่ merge/push ขึ้น `main` จนกว่าจะตรวจรับ
+- `title` — สายงานพัฒนาล่าสุด (มีงานแก้ feedback รอบ 18 ธ.ค. 2569 ต่อยอดจาก `main` + งานหน้าสถิติประชาชน/แถบนำทาง 23 ธ.ค. 2569 ที่ยังไม่ commit) — ยังไม่ merge/push ขึ้น `main` จนกว่าจะตรวจรับ
 
 ```bash
 git fetch origin
@@ -119,6 +119,22 @@ npm run dev      # เซิร์ฟเวอร์พัฒนา
 npm run build    # build ตรวจสอบโครงสร้าง
 npm run preview
 ```
+
+## หน้าสถิติและภาพรวมฝั่งประชาชน (23 ธ.ค. 2569 — branch `title`, ยังไม่ commit)
+
+- เส้นทางเฉพาะสำหรับแชร์: **`/public/statistics`** (name `public-statistics`, ไม่ต้องล็อกอิน)
+  รองรับ deep link พร้อมตัวกรอง เช่น `/public/statistics?plan=2566-2570&year=2568`
+  (`year=none` = ยังไม่ได้รับอนุมัติงบประมาณ) — แชร์ URL พร้อมตัวกรองได้โดยตรง
+- **แถบนำทางฝั่งประชาชน** ใน `App.vue` (ไม่มี sidebar): `หน้าแรก` / `โครงการทั้งหมด` / `สถิติและภาพรวม`
+  — จอ ≥768px อยู่บน header คู่กับปุ่มธีม, จอเล็กเป็นแท็บเลื่อนแนวนอนใต้ header
+  หน้าแรก (`VillageSelectView`) มีปุ่ม "ดูสถิติภาพรวม"
+- เนื้อหา: ตัวกรองช่วงปีแผน + ปีงบประมาณ, KPI 3 ใบ (จำนวนโครงการ / งบประมาณรวม / %เสร็จสิ้น),
+  กราฟโดนัทสถานะ + กราฟแท่งงบรายปี, สรุปรายหมู่บ้าน (ตารางบนจอใหญ่ / การ์ดบนมือถือ พร้อมลิงก์ไปหน้าหมู่บ้าน)
+  — **ไม่นับโครงการ `CANCELLED`** และไม่แสดง `DRAFT`
+- ข้อมูลจาก `src/services/public.js`: `listAllProjects()` + `summarizePublicStatistics()`
+  โดยเพิ่ม `project_budget_year(fiscal_year, amount)` และ `budgetYearAmounts` (anon อ่านได้ตาม RLS เดิม)
+- กราฟย้ายไป `src/shared/components/charts/` (`StatusDonutChart.vue`, `VerticalBudgetBarChart.vue`)
+  ใช้ร่วมกับ `StatisticsView.vue` ฝั่ง admin
 
 ## สถานะปัจจุบัน (branch `main`)
 
@@ -226,6 +242,11 @@ npm run preview
 
 ## ประวัติการเปลี่ยนแปลง
 
+- **2026-12-23** (branch `title` — ยังไม่ commit/merge ขึ้น `main`)
+  - หน้า `/public/statistics` (สถิติและภาพรวมฝั่งประชาชน) + deep link `?plan=&year=`
+  - แถบนำทางฝั่งประชาชน 3 เมนู (header จอใหญ่ / แท็บเลื่อนแนวนอนบนมือถือ) + ปุ่ม "ดูสถิติภาพรวม" หน้าแรก
+  - `public.js`: `project_budget_year(fiscal_year, amount)`, `budgetYearAmounts`, `summarizePublicStatistics()`
+  - ย้ายกราฟเป็น `src/shared/components/charts/` (ใช้ร่วม admin/public), หน้า public รองรับจอมือถือ (การ์ดรายหมู่บ้าน)
 - **2026-12-18** (branch `title` — ยังไม่ merge ขึ้น `main`)
   - **ฟอร์มโครงการ (สร้าง/แก้ไข)**: งบประมาณรวม, ปีที่อนุมัติงบประมาณ และแหล่งเงิน
     เป็น **ไม่บังคับ** — เอาจุดแดง `*` ออกทั้ง 3 ช่อง, ตัด validation บังคับออกจาก

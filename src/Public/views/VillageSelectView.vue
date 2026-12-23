@@ -357,6 +357,23 @@ onMounted(() => {
               เลือกหมู่บ้านเพื่อดูรายการโครงการและความคืบหน้าการดำเนินงาน
             </p>
           </div>
+
+          <RouterLink
+            to="/public/statistics"
+            class="inline-flex h-[40px] w-full shrink-0 items-center justify-center gap-1.5 self-start rounded-[10px] border border-[#1D5C48]/30 bg-white px-4 text-[13px] font-medium text-[#1D5C48] transition hover:bg-[#F1F4F2] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5C48]/30 sm:w-auto"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              class="h-4 w-4 shrink-0"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              aria-hidden="true"
+            >
+              <path d="M5 20v-6M11 20V6M17 20v-9M3 20h18" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span>ดูสถิติภาพรวม</span>
+          </RouterLink>
         </div>
 
         <!-- แถบตัวกรอง -->

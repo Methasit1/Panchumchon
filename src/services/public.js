@@ -1,4 +1,5 @@
-﻿import { isImageFile } from '@/shared/utils/file'
+﻿import { PROJECT_STATUS } from '@/shared/constants/status'
+import { isImageFile } from '@/shared/utils/file'
 import { supabase } from './supabase'
 
 const CACHE_TTL_MS = 60_000
@@ -303,12 +304,20 @@ function normalizeProject(row) {
   const villageName = String(village?.village_name ?? '').trim()
   const mooLabel = mooNo == null ? '' : `หมู่ที่ ${mooNo}`
   const villageLabel = [mooLabel, villageName].filter(Boolean).join(' ').trim()
-  const budgetYears = Array.isArray(row.project_budget_year)
-    ? row.project_budget_year
+  const budgetYearRows = Array.isArray(row.project_budget_year) ? row.project_budget_year : []
+  const budgetYears = [
+    ...new Set(
+      budgetYearRows
         .map((item) => Number(item?.fiscal_year))
-        .filter((year) => Number.isFinite(year))
-        .sort((a, b) => b - a)
-    : []
+        .filter((year) => Number.isFinite(year)),
+    ),
+  ].sort((a, b) => b - a)
+  // ยอดงบประมาณรายปี (ใช้กับหน้าสถิติฝั่งประชาชน) — key เป็น string ปี พ.ศ.
+  const budgetYearAmounts = Object.fromEntries(
+    budgetYearRows
+      .filter((item) => Number.isFinite(Number(item?.fiscal_year)))
+      .map((item) => [String(Number(item.fiscal_year)), toNum(item?.amount) ?? 0]),
+  )
 
   return {
     id,
@@ -323,6 +332,7 @@ function normalizeProject(row) {
     strategyName: String(strategy?.strategy_name ?? '').trim(),
     budgetYear: row.budget_year == null ? null : Number(row.budget_year),
     budgetYears,
+    budgetYearAmounts,
     budgetAmount: toNum(budget?.budget_amount),
     actualStart: plan?.actual_start ?? null,
     plannedStart: plan?.planned_start ?? null,
@@ -643,7 +653,7 @@ export function getCachedProjectDetail(projectId) {
 }
 
 
-const ALL_PROJECTS_STORAGE_PREFIX = 'pc:public:all-projects:v5:'
+const ALL_PROJECTS_STORAGE_PREFIX = 'pc:public:all-projects:v6:'
 
 function allProjectsKey(year) {
   return `${year == null ? 'all' : year}`
@@ -719,7 +729,7 @@ export async function listAllProjects({ force = false, year = null } = {}) {
         'infra_type:infra_type_id(type_name)',
         'strategy:strategy_id(strategy_name)',
         'project_location_budget(budget_amount)',
-        'project_budget_year(fiscal_year)',
+        'project_budget_year(fiscal_year, amount)',
         'project_agency(agency(agency_name))',
         'project_funding_source(funding_source:funding_source_id(source_name))',
         'project_external_funding_source(source_name)',
@@ -730,7 +740,7 @@ export async function listAllProjects({ force = false, year = null } = {}) {
         'village:village_id(village_id, village_name, moo_no)',
         'infra_type:infra_type_id(type_name)',
         'project_location_budget(budget_amount)',
-        'project_budget_year(fiscal_year)',
+        'project_budget_year(fiscal_year, amount)',
         'project_agency(agency(agency_name))',
         'project_funding_source(funding_source:funding_source_id(source_name))',
         'project_external_funding_source(source_name)',
@@ -742,7 +752,7 @@ export async function listAllProjects({ force = false, year = null } = {}) {
         'infra_type:infra_type_id(type_name)',
         'strategy:strategy_id(strategy_name)',
         'project_location_budget(budget_amount)',
-        'project_budget_year(fiscal_year)',
+        'project_budget_year(fiscal_year, amount)',
         'project_agency(agency(agency_name))',
         'project_funding_source(funding_source:funding_source_id(source_name))',
         'project_external_funding_source(source_name)',
@@ -752,7 +762,7 @@ export async function listAllProjects({ force = false, year = null } = {}) {
         'project_id, project_name, objective, progress_status, plan_year, village_id',
         'village:village_id(village_id, village_name, moo_no)',
         'project_location_budget(budget_amount)',
-        'project_budget_year(fiscal_year)',
+        'project_budget_year(fiscal_year, amount)',
         'project_agency(agency(agency_name))',
         'project_funding_source(funding_source:funding_source_id(source_name))',
         'project_external_funding_source(source_name)',
@@ -819,7 +829,7 @@ export async function getPublicProjectById(projectId, { force = false } = {}) {
         'infra_type:infra_type_id(type_name)',
         'strategy:strategy_id(strategy_name)',
         'project_location_budget(latitude, longitude, location_text, budget_amount)',
-        'project_budget_year(fiscal_year)',
+        'project_budget_year(fiscal_year, amount)',
         'project_plan(planned_start, planned_end, actual_start, actual_end)',
         'project_agency(agency(agency_name))',
         'project_funding_source(funding_source:funding_source_id(source_name))',
@@ -846,7 +856,7 @@ export async function getPublicProjectById(projectId, { force = false } = {}) {
         'infra_type:infra_type_id(type_name)',
         'strategy:strategy_id(strategy_name)',
         'project_location_budget(latitude, longitude, location_text, budget_amount)',
-        'project_budget_year(fiscal_year)',
+        'project_budget_year(fiscal_year, amount)',
         'project_plan(planned_start, planned_end, actual_start, actual_end)',
         'project_agency(agency(agency_name))',
         'project_funding_source(funding_source:funding_source_id(source_name))',
@@ -955,3 +965,125 @@ export async function getPublicProjectById(projectId, { force = false } = {}) {
 }
 
 
+
+// สรุปสถิติสำหรับหน้าภาพรวมฝั่งประชาชน (คำนวณจากรายการโครงการที่โหลดมาทั้งหมด)
+// กติกาเดียวกับหน้าสถิติฝั่งเจ้าหน้าที่: ตัดโครงการที่ยกเลิกออกจากการนับและงบประมาณ
+export function summarizePublicStatistics(
+  projects,
+  { planStartYear = 0, planEndYear = 0, fiscalYear = '' } = {},
+) {
+  const list = Array.isArray(projects) ? projects : []
+  const planStart = Number(planStartYear) || 0
+  const planEnd = Number(planEndYear) || planStart
+  const fy = fiscalYear === '' || fiscalYear == null ? '' : String(fiscalYear)
+  const isUnapproved = fy === UNAPPROVED_YEAR
+
+  function inPlan(project) {
+    if (!planStart) return true
+    const start = Number(project?.planYear) || 0
+    if (!start) return false
+    const end = Number(project?.planEndYear) || start
+    return start <= planEnd && end >= planStart
+  }
+
+  function inYear(project) {
+    if (fy === '') return true
+    const years = Array.isArray(project?.budgetYears) ? project.budgetYears : []
+    if (isUnapproved) return years.length === 0
+    return years.includes(Number(fy))
+  }
+
+  function budgetOf(project) {
+    const byYear = project?.budgetYearAmounts || {}
+    if (fy && !isUnapproved && Object.prototype.hasOwnProperty.call(byYear, fy)) {
+      return Number(byYear[fy]) || 0
+    }
+    return Number(project?.budgetAmount) || 0
+  }
+
+  const activeProjects = list.filter(
+    (project) =>
+      project &&
+      project.status !== PROJECT_STATUS.DRAFT &&
+      project.status !== PROJECT_STATUS.CANCELLED &&
+      inPlan(project) &&
+      inYear(project),
+  )
+
+  const statusCounts = {
+    [PROJECT_STATUS.PENDING_APPROVAL]: 0,
+    [PROJECT_STATUS.IN_PROGRESS]: 0,
+    [PROJECT_STATUS.COMPLETED]: 0,
+  }
+  let totalBudget = 0
+  const budgetMap = new Map()
+  const villageMap = new Map()
+
+  for (const project of activeProjects) {
+    if (statusCounts[project.status] !== undefined) statusCounts[project.status] += 1
+    const budget = budgetOf(project)
+    totalBudget += budget
+
+    // งบประมาณรายปี: ใช้ยอดตามปีงบ ถ้าไม่มีใช้ยอดรวมของโครงการ
+    const entries = Object.entries(project.budgetYearAmounts || {}).filter(
+      ([, amount]) => Number(amount) > 0,
+    )
+    if (entries.length) {
+      for (const [year, amount] of entries) {
+        if (fy && !isUnapproved && String(year) !== fy) continue
+        const row = budgetMap.get(String(year)) || { label: String(year), value: 0, count: 0 }
+        row.value += Number(amount) || 0
+        row.count += 1
+        budgetMap.set(String(year), row)
+      }
+    } else if (budget > 0) {
+      const label = 'ไม่ระบุปี'
+      const row = budgetMap.get(label) || { label, value: 0, count: 0 }
+      row.value += budget
+      row.count += 1
+      budgetMap.set(label, row)
+    }
+
+    const villageKey = project.villageId
+      ? `id:${project.villageId}`
+      : `name:${project.villageName || ''}`
+    const mooNo = Number(project.mooNo)
+    const villageRow = villageMap.get(villageKey) || {
+      id: project.villageId || '',
+      label: String(project.villageName || '').trim() || 'ไม่ระบุหมู่บ้าน',
+      mooNo: Number.isFinite(mooNo) ? mooNo : 999,
+      total: 0,
+      completed: 0,
+      budget: 0,
+    }
+    villageRow.total += 1
+    if (project.status === PROJECT_STATUS.COMPLETED) villageRow.completed += 1
+    villageRow.budget += budget
+    villageMap.set(villageKey, villageRow)
+  }
+
+  const totalProjects = activeProjects.length
+  const completed = statusCounts[PROJECT_STATUS.COMPLETED]
+
+  return {
+    totals: {
+      projects: totalProjects,
+      budget: totalBudget,
+      completed,
+      completionPercent: totalProjects ? Math.round((completed / totalProjects) * 100) : 0,
+    },
+    statusCounts,
+    budgetByYear: [...budgetMap.values()].sort((a, b) => {
+      if (a.label === 'ไม่ระบุปี') return 1
+      if (b.label === 'ไม่ระบุปี') return -1
+      return Number(a.label) - Number(b.label)
+    }),
+    villages: [...villageMap.values()]
+      .filter((row) => row.total > 0 || row.budget > 0)
+      .sort((a, b) => a.mooNo - b.mooNo || a.label.localeCompare(b.label, 'th'))
+      .map((row) => ({
+        ...row,
+        percent: row.total ? Math.round((row.completed / row.total) * 100) : 0,
+      })),
+  }
+}

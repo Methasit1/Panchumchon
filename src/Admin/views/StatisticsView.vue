@@ -7,8 +7,8 @@ import { PROJECT_STATUS } from '@/shared/constants/status'
 import { formatNumber } from '@/shared/utils/format'
 import AdminIcon from '@/Admin/components/icons/AdminIcon.vue'
 import StatCard from '@/Admin/components/StatCard.vue'
-import StatusDonutChart from '@/Admin/components/charts/StatusDonutChart.vue'
-import VerticalBudgetBarChart from '@/Admin/components/charts/VerticalBudgetBarChart.vue'
+import StatusDonutChart from '@/shared/components/charts/StatusDonutChart.vue'
+import VerticalBudgetBarChart from '@/shared/components/charts/VerticalBudgetBarChart.vue'
 
 const planPeriods = ref([])
 const selectedPlanId = ref(ALL_PLANS)

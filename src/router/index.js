@@ -6,6 +6,7 @@ import ResetPasswordView from '@/Admin/views/ResetPasswordView.vue'
 import VillageSelectView from '@/Public/views/VillageSelectView.vue'
 import VillageProjectsView from '@/Public/views/VillageProjectsView.vue'
 import AllProjectsView from '@/Public/views/AllProjectsView.vue'
+import PublicStatisticsView from '@/Public/views/PublicStatisticsView.vue'
 import ProjectDetailView from '@/Public/views/ProjectDetailView.vue'
 import NotFoundView from '@/shared/views/NotFoundView.vue'
 import AdminLayout from '@/Admin/layouts/AdminLayout.vue'
@@ -45,6 +46,19 @@ const routes = [
       feature: 'F08 · รายการโครงการทั้งหมด',
       description: 'ดูรายการโครงการของทุกหมู่บ้านในที่เดียว',
       notes: ['ไม่ต้องเลือกหมู่บ้านก่อน', 'กรองตามสถานะ/ปี/คำค้นได้'],
+      bareLayout: true,
+    },
+  },
+  {
+    path: '/public/statistics',
+    name: 'public-statistics',
+    component: PublicStatisticsView,
+    meta: {
+      area: 'public',
+      title: 'สถิติและภาพรวม',
+      feature: 'F08 · สถิติและภาพรวมฝั่งประชาชน',
+      description: 'สรุปจำนวนโครงการ งบประมาณ และความคืบหน้าของทุกหมู่บ้านสำหรับประชาชน',
+      notes: ['ไม่ต้อง Login', 'ไม่รวมโครงการที่ยกเลิก', 'แชร์ลิงก์พร้อมตัวกรองได้ผ่าน query plan/year'],
       bareLayout: true,
     },
   },
