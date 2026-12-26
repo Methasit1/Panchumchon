@@ -1,4 +1,4 @@
-﻿import { FISCAL_YEAR_FILTER } from '@/shared/constants/project'
+import { FISCAL_YEAR_FILTER } from '@/shared/constants/project'
 import { PROJECT_STATUS } from '@/shared/constants/status'
 import { guessMimeType } from '@/shared/utils/file'
 import { supabase } from './supabase'
@@ -11,11 +11,12 @@ const MANAGE_SELECT_BASE = `
   progress_status,
   plan_year,
   plan_end_year,
+  proposed_year,
   plan_period_id,
   strategy_id,
   cancel_reason,
   created_at,
-  village:village_id ( village_id, village_name, moo_no ),
+  village:village_id ( village_id, village_name, moo_no, subdistrict ),
   infra_type:infra_type_id ( infra_type_id, type_name ),
   strategy:strategy_id ( strategy_id, strategy_name ),
   project_location_budget ( latitude, longitude, location_text, budget_amount, fiscal_year ),
@@ -51,6 +52,14 @@ function toRankingOrNull(value) {
   if (value === null || value === undefined || value === '') return null
   const num = Number(value)
   return Number.isInteger(num) && num >= 1 ? num : null
+}
+
+// ปีที่เสนอแผน (พ.ศ.) ไม่บังคับ: ว่าง → null, ต้องเป็นปี พ.ศ. 4 หลักในช่วง 2400–2700
+function toProposedYearOrNull(value) {
+  if (value === null || value === undefined || value === '') return null
+  const num = Number(value)
+  if (!Number.isInteger(num) || num < 2400 || num > 2700) return null
+  return num
 }
 
 // แปลง error จาก unique index (หมู่บ้าน + ปีแผน + ranking) เป็นข้อความที่อ่านรู้เรื่อง
@@ -98,6 +107,7 @@ function normalizeProject(row) {
     progress: 0,
     planYear: row.plan_year,
     planEndYear: row.plan_end_year ?? row.plan_year,
+    proposedYear: row.proposed_year == null ? null : Number(row.proposed_year),
     planPeriodId: row.plan_period_id ?? null,
     ranking: row.ranking == null ? null : Number(row.ranking),
     strategyId: row.strategy_id ?? null,
@@ -107,6 +117,7 @@ function normalizeProject(row) {
     villageId: row.village?.village_id ?? null,
     villageName: row.village?.village_name ?? '',
     mooNo: row.village?.moo_no ?? null,
+    subdistrict: row.village?.subdistrict ?? '',
     infraTypeId: row.infra_type?.infra_type_id ?? null,
     typeName: row.infra_type?.type_name ?? '',
     budget: Number(budget?.budget_amount ?? 0),
@@ -159,11 +170,12 @@ const PROJECT_DETAIL_SELECT_BASE = `
   progress_status,
   plan_year,
   plan_end_year,
+  proposed_year,
   plan_period_id,
   strategy_id,
   cancel_reason,
   created_at,
-  village:village_id ( village_id, village_name, moo_no ),
+  village:village_id ( village_id, village_name, moo_no, subdistrict ),
   infra_type:infra_type_id ( infra_type_id, type_name ),
   strategy:strategy_id ( strategy_id, strategy_name ),
   project_location_budget ( latitude, longitude, location_text, budget_amount, fiscal_year ),
@@ -274,6 +286,7 @@ export async function updateProjectCore(projectId, payload) {
     structure_status: payload.structureStatus,
     plan_year: payload.planYear,
     plan_end_year: payload.planEndYear ?? payload.planYear,
+    proposed_year: toProposedYearOrNull(payload.proposedYear),
     strategy_id: payload.strategyId === '' || payload.strategyId === null ? null : Number(payload.strategyId),
   }
   if (payload.planPeriodId !== undefined) {
@@ -688,7 +701,7 @@ async function nextProjectCode(planYear) {
   return `INF-${String(planYear).slice(-2)}${String(nextNo).padStart(3, '0')}`
 }
 
-// ชื่อ ประเภท วัตถุประสงค์ และปีแผนบังคับ; เริ่มที่สถานะฉบับร่าง (ยังไม่เผยแพร่)
+// ชื่อ ประเภท ปัญหา/ความต้องการ และปีแผนบังคับ; เริ่มที่สถานะฉบับร่าง (ยังไม่เผยแพร่)
 export async function createProject(payload) {
   const insert = async () => {
     const planPeriodId =
@@ -706,6 +719,7 @@ export async function createProject(payload) {
         progress_status: PROJECT_STATUS.DRAFT,
         plan_year: payload.planYear,
         plan_end_year: payload.planEndYear ?? payload.planYear,
+        proposed_year: toProposedYearOrNull(payload.proposedYear),
         strategy_id: payload.strategyId === '' || payload.strategyId === null ? null : Number(payload.strategyId),
         plan_period_id: Number.isFinite(planPeriodId) ? planPeriodId : null,
         ranking: toRankingOrNull(payload.ranking),
@@ -730,7 +744,7 @@ function todayIso() {
   return local.toISOString().slice(0, 10)
 }
 
-// ฉบับร่าง → รอดำเนินการ (เฉพาะฉบับร่างเท่านั้น)
+// ฉบับร่าง → บรรจุแผนพัฒนาท้องถิ่น (เฉพาะฉบับร่างเท่านั้น)
 export async function confirmDraftProject(projectId) {
   const { data, error } = await supabase
     .from('project')
@@ -745,14 +759,34 @@ export async function confirmDraftProject(projectId) {
   }
 }
 
-// รอดำเนินการ → กำลังดำเนินการ (ไม่ใช้เปอร์เซ็นต์ความคืบหน้าแล้ว)
+// บรรจุแผนพัฒนาท้องถิ่น → อนุมัติงบประมาณ
+export async function approveProjectBudget(projectId) {
+  const { data, error } = await supabase
+    .from('project')
+    .update({ progress_status: PROJECT_STATUS.BUDGET_APPROVED })
+    .eq('project_id', projectId)
+    .eq('progress_status', PROJECT_STATUS.PENDING_APPROVAL)
+    .select('project_id')
+
+  if (error) throw error
+  if (!data?.length) {
+    throw new Error('อนุมัติงบประมาณได้เฉพาะโครงการสถานะบรรจุแผนพัฒนาท้องถิ่นเท่านั้น')
+  }
+}
+
+// อนุมัติงบประมาณ → กำลังดำเนินการ (ไม่ใช้เปอร์เซ็นต์ความคืบหน้าแล้ว)
 export async function startProject(projectId) {
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('project')
     .update({ progress_status: PROJECT_STATUS.IN_PROGRESS })
     .eq('project_id', projectId)
+    .eq('progress_status', PROJECT_STATUS.BUDGET_APPROVED)
+    .select('project_id')
 
   if (error) throw error
+  if (!data?.length) {
+    throw new Error('เริ่มดำเนินการได้เฉพาะโครงการสถานะอนุมัติงบประมาณเท่านั้น')
+  }
 
   const { error: planError } = await supabase
     .from('project_plan')
@@ -761,7 +795,7 @@ export async function startProject(projectId) {
   if (planError) throw planError
 }
 
-// เสร็จสิ้นโครงการ (ไม่ใช้เปอร์เซ็นต์ความคืบหน้าแล้ว)
+// ดำเนินการเสร็จสิ้น (ไม่ใช้เปอร์เซ็นต์ความคืบหน้าแล้ว)
 export async function completeProject(projectId) {
   const { error } = await supabase
     .from('project')

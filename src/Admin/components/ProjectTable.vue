@@ -28,12 +28,13 @@ const rows = computed(() => {
 <template>
   <div>
     <div class="overflow-x-auto">
-      <table class="w-full min-w-[760px] border-collapse text-left">
+      <table class="w-full min-w-[860px] border-collapse text-left">
         <thead class="bg-[#F1F4F2] text-[13px] font-medium text-[#505F76]">
           <tr>
             <th scope="col" class="w-[70px] px-4 py-[10px] font-medium">ลำดับ</th>
-            <th scope="col" class="px-4 py-[10px] font-medium">ชื่อโครงการ / วัตถุประสงค์</th>
+            <th scope="col" class="px-4 py-[10px] font-medium">ชื่อโครงการ / ปัญหา/ความต้องการ</th>
             <th scope="col" class="w-[180px] px-4 py-[10px] font-medium">พื้นที่ดำเนินงาน</th>
+            <th scope="col" class="w-[140px] px-4 py-[10px] text-right font-medium">ปีที่เสนอแผน (พ.ศ.)</th>
             <th scope="col" class="w-[150px] px-4 py-[10px] text-right font-medium">
               งบประมาณ (บาท)
             </th>
@@ -65,9 +66,19 @@ const rows = computed(() => {
 
             <td class="px-4 py-[14px] text-[13px] leading-[18px] text-[#181C1B]">
               {{ villageLabel(project.villageName) }}
-              <span v-if="project.mooNo != null" class="block text-[12px] text-[#505F76]">
-                หมู่ที่ {{ project.mooNo }}
+              <span
+                v-if="project.mooNo != null || project.subdistrict"
+                class="block text-[12px] text-[#505F76]"
+              >
+                <template v-if="project.mooNo != null">หมู่ที่ {{ project.mooNo }}</template>
+                <template v-if="project.subdistrict">
+                  {{ project.mooNo != null ? ' · ' : '' }}ต.{{ project.subdistrict }}
+                </template>
               </span>
+            </td>
+
+            <td class="px-4 py-[14px] text-right text-[13px] tabular-nums text-[#181C1B]">
+              {{ project.proposedYear ?? '-' }}
             </td>
 
             <td
@@ -91,7 +102,7 @@ const rows = computed(() => {
           </tr>
 
           <tr v-if="rows.length === 0">
-            <td colspan="5" class="border-t border-[#E3E8E5] px-4 py-12 text-center">
+            <td colspan="6" class="border-t border-[#E3E8E5] px-4 py-12 text-center">
               <p class="text-[14px] text-[#505F76]">ไม่พบโครงการตามเงื่อนไขที่เลือก</p>
             </td>
           </tr>

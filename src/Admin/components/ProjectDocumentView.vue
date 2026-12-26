@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { formatNumber } from '@/shared/utils/format'
 import { formatThaiDateTime } from '@/shared/utils/thaiDate'
-import { villageLabel } from '@/shared/utils/village'
+import { villageFullLabel } from '@/shared/utils/village'
 import { isImageFile } from '@/shared/utils/file'
 import { getAttachmentSignedUrl } from '@/services/projects'
 
@@ -151,6 +151,10 @@ onUnmounted(() => {
           <dd class="text-[14px] leading-6 text-[#181C1B]">{{ planYearLabel }}</dd>
         </div>
         <div class="grid gap-1 sm:grid-cols-[176px_minmax(0,1fr)] sm:items-baseline">
+          <dt class="text-[13px] text-[#707974] sm:whitespace-nowrap">ปีที่เสนอแผน (พ.ศ.)</dt>
+          <dd class="text-[14px] leading-6 text-[#181C1B]">{{ project.proposedYear ?? '—' }}</dd>
+        </div>
+        <div class="grid gap-1 sm:grid-cols-[176px_minmax(0,1fr)] sm:items-baseline">
           <dt class="text-[13px] text-[#707974] sm:whitespace-nowrap">ปีที่อนุมัติงบประมาณ</dt>
           <dd class="text-[14px] leading-6 text-[#181C1B]">{{ budgetYearLabel }}</dd>
         </div>
@@ -172,7 +176,7 @@ onUnmounted(() => {
     <section class="rounded-[14px] border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-6">
       <h2 class="flex items-center gap-2 text-[14px] font-semibold text-[#1D5C48]">
         <span class="h-4 w-1 rounded-full bg-[#1D5C48]" aria-hidden="true" />
-        วัตถุประสงค์
+        ปัญหา/ความต้องการ
       </h2>
       <p class="mt-3 whitespace-pre-wrap text-[14px] leading-7 text-[#181C1B]">
         {{ project.objective || '—' }}
@@ -209,7 +213,7 @@ onUnmounted(() => {
         <div class="grid gap-1 sm:grid-cols-[176px_minmax(0,1fr)] sm:items-baseline">
           <dt class="text-[13px] text-[#707974] sm:whitespace-nowrap">หมู่บ้าน</dt>
           <dd class="text-[14px] leading-6 text-[#181C1B]">
-            {{ villageLabel(project.villageName) }} หมู่ {{ project.mooNo }}
+            {{ villageFullLabel(project.villageName, project.mooNo, project.subdistrict) }}
           </dd>
         </div>
       </dl>

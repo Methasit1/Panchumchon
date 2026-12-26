@@ -1,5 +1,5 @@
 import { STATUS_LABEL } from '@/shared/constants/status'
-import { villageLabel } from './village'
+import { villageFullLabel, villageLabel } from './village'
 
 // เตรียมข้อความค้นหาให้เทียบกันได้: ตัดช่องว่างหัวท้าย, ตัวพิมพ์เล็ก, ยุบช่องว่างซ้ำ
 function normalize(value) {
@@ -20,10 +20,14 @@ export function projectSearchText(project) {
   if (!project) return ''
 
   const village = String(project.villageName ?? '').trim()
+  const subdistrict = String(project.subdistrict ?? '').trim()
   const parts = [
     project.name,
     village,
     village ? villageLabel(village) : '',
+    village ? villageFullLabel(village, project.mooNo, subdistrict) : '',
+    subdistrict,
+    subdistrict ? `ต.${subdistrict}` : '',
     STATUS_LABEL[project.status],
   ]
 

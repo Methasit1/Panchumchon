@@ -1,4 +1,5 @@
-﻿import { FISCAL_YEAR_FILTER } from '@/shared/constants/project'
+import { FISCAL_YEAR_FILTER } from '@/shared/constants/project'
+import { compareVillageOrder } from '@/shared/utils/village'
 import { PROJECT_STATUS } from '@/shared/constants/status'
 import { supabase } from './supabase'
 
@@ -11,8 +12,9 @@ const PROJECT_SELECT_BASE = `
   progress_status,
   plan_year,
   plan_end_year,
+  proposed_year,
   created_at,
-  village:village_id ( village_id, village_name, moo_no ),
+  village:village_id ( village_id, village_name, moo_no, subdistrict ),
   infra_type:infra_type_id ( infra_type_id, type_name ),
   strategy:strategy_id ( strategy_name ),
   project_location_budget ( budget_amount, fiscal_year ),
@@ -62,10 +64,12 @@ function normalizeProject(row) {
     progress: 0,
     planYear: row.plan_year,
     planEndYear: row.plan_end_year ?? row.plan_year,
+    proposedYear: row.proposed_year == null ? null : Number(row.proposed_year),
     ranking: row.ranking == null ? null : Number(row.ranking),
     villageId: row.village?.village_id ?? null,
     villageName: row.village?.village_name ?? '',
     mooNo: row.village?.moo_no ?? null,
+    subdistrict: row.village?.subdistrict ?? '',
     infraType: row.infra_type?.type_name ?? '',
     strategyName: row.strategy?.strategy_name ?? '',
     budget: Number(budget?.budget_amount ?? 0),
@@ -123,7 +127,7 @@ export async function fetchDashboardData({ planStartYear = 0, planEndYear = 0, f
 
   const villageResult = await supabase
     .from('village')
-    .select('village_id, village_name, moo_no')
+    .select('village_id, village_name, moo_no, subdistrict')
     .eq('is_active', true)
     .order('moo_no', { ascending: true })
 
@@ -174,7 +178,7 @@ export async function fetchDashboardData({ planStartYear = 0, planEndYear = 0, f
 
   return {
     projects: filtered,
-    villages: villageResult.data ?? [],
+    villages: [...(villageResult.data ?? [])].sort(compareVillageOrder),
   }
 }
 
@@ -182,6 +186,7 @@ export async function fetchDashboardData({ planStartYear = 0, planEndYear = 0, f
 export function summarize(projects, villages) {
   const counts = {
     [PROJECT_STATUS.PENDING_APPROVAL]: 0,
+    [PROJECT_STATUS.BUDGET_APPROVED]: 0,
     [PROJECT_STATUS.IN_PROGRESS]: 0,
     [PROJECT_STATUS.COMPLETED]: 0,
     [PROJECT_STATUS.CANCELLED]: 0,
@@ -198,6 +203,7 @@ export function summarize(projects, villages) {
     const list = projects.filter((project) => project.villageId === village.village_id)
     const statusCounts = {
       [PROJECT_STATUS.PENDING_APPROVAL]: 0,
+      [PROJECT_STATUS.BUDGET_APPROVED]: 0,
       [PROJECT_STATUS.IN_PROGRESS]: 0,
       [PROJECT_STATUS.COMPLETED]: 0,
       [PROJECT_STATUS.CANCELLED]: 0,
@@ -205,6 +211,7 @@ export function summarize(projects, villages) {
     // งบประมาณแยกตามสถานะ (ยกเลิกก็คิดยอดไว้ แต่ไม่รวมในงบประมาณรวม)
     const statusBudgets = {
       [PROJECT_STATUS.PENDING_APPROVAL]: 0,
+      [PROJECT_STATUS.BUDGET_APPROVED]: 0,
       [PROJECT_STATUS.IN_PROGRESS]: 0,
       [PROJECT_STATUS.COMPLETED]: 0,
       [PROJECT_STATUS.CANCELLED]: 0,
@@ -225,6 +232,7 @@ export function summarize(projects, villages) {
       id: village.village_id,
       name: village.village_name,
       mooNo: village.moo_no,
+      subdistrict: village.subdistrict ?? '',
       projectCount: list.length,
       budget,
       statusCounts,

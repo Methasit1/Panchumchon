@@ -11,12 +11,18 @@ const props = defineProps({
 
 const STATUS_COLOR = {
   [PROJECT_STATUS.PENDING_APPROVAL]: '#F59E0B',
+  [PROJECT_STATUS.BUDGET_APPROVED]: '#8B5CF6',
   [PROJECT_STATUS.IN_PROGRESS]: '#3B82F6',
   [PROJECT_STATUS.COMPLETED]: '#22C55E',
 }
 
 const items = computed(() =>
-  [PROJECT_STATUS.PENDING_APPROVAL, PROJECT_STATUS.IN_PROGRESS, PROJECT_STATUS.COMPLETED].map((s) => ({
+  [
+    PROJECT_STATUS.PENDING_APPROVAL,
+    PROJECT_STATUS.BUDGET_APPROVED,
+    PROJECT_STATUS.IN_PROGRESS,
+    PROJECT_STATUS.COMPLETED,
+  ].map((s) => ({
     key: s,
     label: STATUS_SHORT_LABEL[s],
     value: Number(props.counts[s] ?? 0),
@@ -52,7 +58,7 @@ const centerMain = computed(() => {
 })
 const centerLabel = computed(() => {
   if (hover.value) return hover.value.label
-  return 'เสร็จสิ้น'
+  return 'ดำเนินการเสร็จสิ้น'
 })
 </script>
 

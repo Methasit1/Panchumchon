@@ -52,7 +52,7 @@ async function handleSubmit() {
 <template>
   <section class="min-h-screen bg-[#F8FAFC] text-[#181C1B]">
     <header
-      class="flex h-[58px] items-center border-b border-[#BFC9C3]/60 bg-white/80 px-4 backdrop-blur-[4px]"
+      class="flex h-[58px] items-center border-b border-[#BFC9C3]/60 bg-white px-4"
     >
       <img :src="logo" alt="" class="h-[29px] w-[29px]" />
       <span class="ml-[7px] text-[14px] font-normal leading-none text-[#181C1B]">

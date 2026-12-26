@@ -1,11 +1,11 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { currentBuddhistYear } from '@/shared/utils/buddhistYear'
+import { buildProposedYearOptions, currentBuddhistYear } from '@/shared/utils/buddhistYear'
 import { formatThaiDateTime } from '@/shared/utils/thaiDate'
 import { previewKind } from '@/shared/utils/file'
 import { PROJECT_STATUS } from '@/shared/constants/status'
-import { villageLabel } from '@/shared/utils/village'
+import { villageFullLabel } from '@/shared/utils/village'
 
 import {
   addProjectNote,
@@ -140,8 +140,17 @@ const coreForm = reactive({
   structureStatus: 'ใช้งานได้ปกติ',
   planYear: currentBuddhistYear(),
   planEndYear: currentBuddhistYear() + 4,
+  proposedYear: String(currentBuddhistYear()),
   strategyId: '',
 })
+
+// dropdown ปีที่เสนอแผน — default ปีปัจจุบัน, ตัวเลือกเลื่อนตามปีปัจจุบันอัตโนมัติ
+const proposedYearOptions = computed(() =>
+  buildProposedYearOptions({
+    planPeriods: planPeriods.value,
+    currentValue: coreForm.proposedYear,
+  }),
+)
 
 const locationForm = reactive({
   latitude: '',
@@ -272,7 +281,7 @@ function coreFieldMessages() {
         : 'ลำดับต้องเป็นเลข 1–10'
     })(),
     infraTypeId: coreForm.infraTypeId ? '' : 'กรุณาเลือกประเภทโครงสร้างพื้นฐาน',
-    objective: coreForm.objective.trim() ? '' : 'กรุณากรอกวัตถุประสงค์',
+    objective: coreForm.objective.trim() ? '' : 'กรุณากรอกปัญหา/ความต้องการ',
     strategyId: coreForm.strategyId ? '' : 'กรุณาเลือกยุทธศาสตร์',
     planPeriodId: selectedPlanPeriodId.value ? '' : 'กรุณาเลือกช่วงปีแผน',
     planYear: start ? '' : 'กรุณาเลือกช่วงปีแผน',
@@ -460,6 +469,8 @@ async function loadProject() {
     coreForm.structureStatus = data.structureStatus ?? 'ใช้งานได้ปกติ'
     coreForm.planYear = data.planYear ?? currentBuddhistYear()
     coreForm.planEndYear = data.planEndYear ?? (data.planYear ? data.planYear + 4 : currentBuddhistYear())
+    coreForm.proposedYear =
+      data.proposedYear == null ? String(currentBuddhistYear()) : String(data.proposedYear)
     coreForm.strategyId = data.strategyId ? String(data.strategyId) : ''
 
     // จับคู่ช่วงปีแผน: ถ้ามี planPeriodId ให้ใช้ก่อน
@@ -566,6 +577,7 @@ onMounted(async () => {
       status: PROJECT_STATUS.DRAFT,
       villageName: '',
       mooNo: '',
+      subdistrict: '',
       typeName: '',
       strategyName: '',
       attachments: [],
@@ -788,6 +800,7 @@ async function persistAll({ requireAll = true } = {}) {
         structureStatus: coreForm.structureStatus,
         planYear: Number(coreForm.planYear),
         planEndYear: Number(coreForm.planEndYear),
+        proposedYear: coreForm.proposedYear,
         planPeriodId: selectedPlanPeriodId.value,
       })
       id = created.project_id
@@ -802,6 +815,7 @@ async function persistAll({ requireAll = true } = {}) {
         structureStatus: coreForm.structureStatus,
         planYear: Number(coreForm.planYear),
         planEndYear: Number(coreForm.planEndYear),
+        proposedYear: coreForm.proposedYear,
         strategyId: coreForm.strategyId,
         planPeriodId: selectedPlanPeriodId.value,
       })
@@ -971,7 +985,7 @@ async function confirmStartRun() {
   }
 }
 
-// ฉบับร่าง → รอดำเนินการ (บันทึกข้อมูลล่าสุดก่อนยืนยัน)
+// ฉบับร่าง → บรรจุแผนพัฒนาท้องถิ่น (บันทึกข้อมูลล่าสุดก่อนยืนยัน)
 function requestConfirmDraft() {
   if (!validateCoreFields()) {
     activeTab.value = 'core'
@@ -1179,10 +1193,10 @@ function goBack() {
           </div>
           <p class="mt-[2px] text-[11px] leading-[17px] text-[#505F76]">
             <template v-if="isCompleted && project">
-              {{ villageLabel(project.villageName) }} หมู่ {{ project.mooNo }}
+              {{ villageFullLabel(project.villageName, project.mooNo, project.subdistrict) }}
             </template>
             <template v-else-if="!isCreateMode && project">
-              {{ project.code ?? '' }} · {{ villageLabel(project.villageName) }} หมู่ {{ project.mooNo
+              {{ project.code ?? '' }} · {{ villageFullLabel(project.villageName, project.mooNo, project.subdistrict)
               }}{{ project.typeName ? ' · ประเภท: ' + project.typeName : ''
               }}{{ project.strategyName ? ' · ยุทธศาสตร์: ' + project.strategyName : '' }}
             </template>
@@ -1201,7 +1215,7 @@ function goBack() {
       v-if="isStartMode && project"
       class="mt-3 flex flex-wrap items-center gap-2 rounded-[8px] border border-[#1D5C48]/30 bg-[#EAF2EE] px-4 py-2 text-[12px] text-[#1D5C48]"
     >
-      <StatusBadge :status="PROJECT_STATUS.PENDING_APPROVAL" />
+      <StatusBadge :status="PROJECT_STATUS.BUDGET_APPROVED" />
       <span aria-hidden="true">→</span>
       <StatusBadge :status="PROJECT_STATUS.IN_PROGRESS" />
       <span class="text-[#505F76]">ตรวจสอบข้อมูลให้ครบก่อนยืนยันเปลี่ยนสถานะ</span>
@@ -1331,7 +1345,7 @@ function goBack() {
                   >
                     <option value="">เลือกหมู่บ้าน</option>
                     <option v-for="v in villages" :key="v.village_id" :value="v.village_id">
-                      {{ villageLabel(v.village_name) }} หมู่ {{ v.moo_no }}
+                      {{ villageFullLabel(v.village_name, v.moo_no, v.subdistrict) }}
                     </option>
                   </select>
                   <AdminIcon
@@ -1347,7 +1361,7 @@ function goBack() {
                 <p
                   class="mt-1 rounded-[8px] border border-[#E3E8E5] bg-[#F8FAFC] px-3 py-2.5 text-[13px] text-[#505F76]"
                 >
-                  {{ villageLabel(project.villageName) }} หมู่ {{ project.mooNo }}
+                  {{ villageFullLabel(project.villageName, project.mooNo, project.subdistrict) }}
                 </p>
                 <p class="mt-1 text-[10px] leading-[15px] text-[#707974]">
                   หมู่บ้านย้ายไม่ได้หลังสร้าง
@@ -1410,7 +1424,7 @@ function goBack() {
 
             <div class="sm:col-span-2">
               <label class="block text-[13px] font-medium text-[#181C1B]">
-                วัตถุประสงค์ <span class="text-[#B91C1C]">*</span>
+                ปัญหา/ความต้องการ <span class="text-[#B91C1C]">*</span>
               </label>
               <textarea
                 v-model="coreForm.objective"
@@ -1464,6 +1478,30 @@ function goBack() {
               </p>
               <p v-if="coreFieldErrors.planPeriodId" class="mt-1 text-[11px] text-red-700">
                 {{ coreFieldErrors.planPeriodId }}
+              </p>
+            </div>
+
+            <div>
+              <label class="block text-[13px] font-medium text-[#181C1B]">
+                ปีที่เสนอแผน (พ.ศ.)
+              </label>
+              <div class="relative mt-1">
+                <select
+                  v-model="coreForm.proposedYear"
+                  :disabled="isReadOnly"
+                  class="h-11 w-full appearance-none rounded-[8px] border border-[#BFC9C3] bg-white pl-3 pr-8 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
+                >
+                  <option v-for="year in proposedYearOptions" :key="year" :value="String(year)">
+                    {{ year }}
+                  </option>
+                </select>
+                <AdminIcon
+                  name="chevron-down"
+                  class="pointer-events-none absolute right-3 top-[13px] h-4 w-4 text-[#505F76]"
+                />
+              </div>
+              <p class="mt-1 text-[10px] leading-[15px] text-[#707974]">
+                ปี พ.ศ. ที่เสนอแผน
               </p>
             </div>
 
@@ -2365,11 +2403,11 @@ function goBack() {
       @confirm="confirmStartRun"
     />
 
-    <!-- ยืนยันฉบับร่าง → รอดำเนินการ -->
+    <!-- ยืนยันฉบับร่าง → บรรจุแผนพัฒนาท้องถิ่น -->
     <ConfirmDialog
       v-if="confirmDraft"
       title="ยืนยันโครงการ"
-      message="ระบบจะบันทึกข้อมูลและเปลี่ยนสถานะจาก 'ฉบับร่าง' เป็น 'รอดำเนินการ' เพื่อเผยแพร่ให้ประชาชนเห็น ใช่หรือไม่?"
+      message="ระบบจะบันทึกข้อมูลและเปลี่ยนสถานะจาก 'ฉบับร่าง' เป็น 'บรรจุแผนพัฒนาท้องถิ่น' เพื่อเผยแพร่ให้ประชาชนเห็น ใช่หรือไม่?"
       confirm-label="ยืนยันโครงการ"
       :loading="confirmingDraft"
       @cancel="confirmDraft = false"

@@ -189,7 +189,7 @@ const deleteMessage = computed(() => {
     'การลบไม่สามารถย้อนกลับได้',
   ]
   if (target.projectCount > 0) {
-    lines.push('', `ยังมีโครงการสถานะ ร่าง/รอดำเนินการ/กำลังดำเนินการ อยู่ ${target.projectCount} โครงการ จึงลบช่วงนี้ไม่ได้`)
+    lines.push('', `ยังมีโครงการสถานะ ร่าง/บรรจุแผนพัฒนาท้องถิ่น/อนุมัติงบประมาณ/กำลังดำเนินการ อยู่ ${target.projectCount} โครงการ จึงลบช่วงนี้ไม่ได้`)
   }
   return lines.join('\n')
 })
@@ -354,7 +354,8 @@ async function handleSubmit(payload) {
                 ]"
               >
                 ร่าง {{ option.draftCount ?? 0 }} ·
-                รอดำเนินการ {{ option.pendingCount ?? 0 }} ·
+                บรรจุแผนพัฒนาท้องถิ่น {{ option.pendingCount ?? 0 }} ·
+                อนุมัติงบประมาณ {{ option.budgetApprovedCount ?? 0 }} ·
                 กำลังดำเนินการ {{ option.inProgressCount ?? 0 }} ·
                 เสร็จสิ้น {{ option.completedCount ?? 0 }} ·
                 ยกเลิก {{ option.cancelledCount ?? 0 }}
@@ -367,7 +368,7 @@ async function handleSubmit(payload) {
                       ? 'border-[#F3D9A4] bg-[#FDF6D8] text-[#8A6A00]'
                       : 'border-[#B7DCC9] bg-[#EAF6EF] text-[#1D5C48]',
                   ]"
-                  title="ลบได้เมื่อไม่มีโครงการสถานะ ร่าง/รอดำเนินการ/กำลังดำเนินการ"
+                  title="ลบได้เมื่อไม่มีโครงการสถานะ ร่าง/บรรจุแผนพัฒนาท้องถิ่น/อนุมัติงบประมาณ/กำลังดำเนินการ"
                 >
                   {{ option.projectCount > 0 ? 'ลบไม่ได้' : 'ลบได้' }}
                 </span>

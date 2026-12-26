@@ -189,11 +189,11 @@ function resolvePeriodId(row, periods) {
 }
 
 function emptyProjectStats() {
-  return { draft: 0, pending: 0, inProgress: 0, completed: 0, cancelled: 0 }
+  return { draft: 0, pending: 0, budgetApproved: 0, inProgress: 0, completed: 0, cancelled: 0 }
 }
 
 function blockingCount(stats) {
-  return stats.draft + stats.pending + stats.inProgress
+  return stats.draft + stats.pending + stats.budgetApproved + stats.inProgress
 }
 
 async function fetchProjects() {
@@ -225,6 +225,7 @@ async function loadProjectStats() {
     const stats = statsByPeriod.get(periodId) ?? emptyProjectStats()
     if (row.progress_status === 'DRAFT') stats.draft += 1
     else if (row.progress_status === 'PENDING_APPROVAL') stats.pending += 1
+    else if (row.progress_status === 'BUDGET_APPROVED') stats.budgetApproved += 1
     else if (row.progress_status === 'IN_PROGRESS') stats.inProgress += 1
     else if (row.progress_status === 'COMPLETED') stats.completed += 1
     else if (row.progress_status === 'CANCELLED') stats.cancelled += 1
@@ -234,7 +235,7 @@ async function loadProjectStats() {
   return { periods, statsByPeriod }
 }
 
-// นับโครงการที่ "บล็อกการลบช่วงปีแผน" = สถานะ ร่าง / รอดำเนินการ / กำลังดำเนินการ ที่ผูกกับช่วงปีนั้น
+// นับโครงการที่ "บล็อกการลบช่วงปีแผน" = สถานะ ร่าง / บรรจุแผนพัฒนาท้องถิ่น / อนุมัติงบประมาณ / กำลังดำเนินการ ที่ผูกกับช่วงปีนั้น
 export async function countPlanPeriodProjects({ startYear, endYear, periodId } = {}) {
   const { periods, statsByPeriod } = await loadProjectStats()
   const target =
@@ -271,7 +272,7 @@ export async function deletePlanPeriod(period) {
 
   if (projectCount > 0) {
     throw new Error(
-      `ไม่สามารถลบช่วงปีแผน ${startYear}–${endYear} ได้ เนื่องจากยังมีโครงการสถานะ ร่าง/รอดำเนินการ/กำลังดำเนินการ อยู่ ${projectCount} โครงการ`,
+      `ไม่สามารถลบช่วงปีแผน ${startYear}–${endYear} ได้ เนื่องจากยังมีโครงการสถานะ ร่าง/บรรจุแผนพัฒนาท้องถิ่น/อนุมัติงบประมาณ/กำลังดำเนินการ อยู่ ${projectCount} โครงการ`,
     )
   }
 
@@ -284,7 +285,7 @@ export async function deletePlanPeriod(period) {
 }
 
 // รายการช่วงปีแผนพร้อมจำนวนโครงการแยกตามสถานะ
-// projectCount = จำนวนที่บล็อกการลบ (ร่าง/รอดำเนินการ/กำลังดำเนินการ)
+// projectCount = จำนวนที่บล็อกการลบ (ร่าง/บรรจุแผนพัฒนาท้องถิ่น/อนุมัติงบประมาณ/กำลังดำเนินการ)
 // โครงการแต่ละตัวนับเพียงช่วงเดียว → ช่วงปีที่ทับซ้อนกันจะไม่ขึ้นจำนวนซ้ำ
 export async function fetchPlanPeriodsWithCounts() {
   const { periods, statsByPeriod } = await loadProjectStats()
@@ -296,6 +297,7 @@ export async function fetchPlanPeriodsWithCounts() {
       projectCount: blockingCount(stats),
       draftCount: stats.draft,
       pendingCount: stats.pending,
+      budgetApprovedCount: stats.budgetApproved,
       inProgressCount: stats.inProgress,
       completedCount: stats.completed,
       cancelledCount: stats.cancelled,

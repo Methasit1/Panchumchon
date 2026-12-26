@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import { PROJECT_STATUS } from '@/shared/constants/status'
 import { PROJECT_STATUS_GUIDE } from '@/shared/constants/project'
 import { formatThaiDate } from '@/shared/utils/thaiDate'
-import { villageLabel } from '@/shared/utils/village'
+import { villageFullLabel } from '@/shared/utils/village'
 import AdminIcon from './icons/AdminIcon.vue'
 import StatusBadge from './StatusBadge.vue'
 
@@ -11,7 +11,7 @@ const props = defineProps({
   project: { type: Object, required: true },
 })
 
-const emit = defineEmits(['start', 'complete', 'cancel', 'confirm', 'delete', 'edit', 'view'])
+const emit = defineEmits(['start', 'complete', 'cancel', 'confirm', 'approve', 'delete', 'edit', 'view'])
 
 const menuOpen = ref(false)
 
@@ -24,10 +24,11 @@ const isLocked = computed(
 const canCancel = computed(
   () =>
     props.project.status === PROJECT_STATUS.PENDING_APPROVAL ||
+    props.project.status === PROJECT_STATUS.BUDGET_APPROVED ||
     props.project.status === PROJECT_STATUS.IN_PROGRESS,
 )
 
-// ยืนยันฉบับร่าง → รอดำเนินการ
+// ยืนยันฉบับร่าง → บรรจุแผนพัฒนาท้องถิ่น
 const canConfirm = computed(() => props.project.status === PROJECT_STATUS.DRAFT)
 
 // ลบได้เฉพาะโครงการฉบับร่าง
@@ -61,7 +62,7 @@ function run(action) {
         <span class="text-[#BFC9C3]" aria-hidden="true">•</span>
         <span class="flex items-center gap-[5px] text-[#505F76]">
           <AdminIcon name="pin" class="h-[13px] w-[13px] text-[#505F76]" />
-          {{ villageLabel(project.villageName) }} หมู่ {{ project.mooNo }}
+          {{ villageFullLabel(project.villageName, project.mooNo, project.subdistrict) }}
         </span>
         <span class="text-[#BFC9C3]" aria-hidden="true">•</span>
         <span class="flex items-center gap-[5px] text-[#505F76]">
@@ -197,6 +198,14 @@ function run(action) {
         v-else-if="project.status === PROJECT_STATUS.PENDING_APPROVAL"
         type="button"
         class="h-8 rounded-[7px] bg-[#1D5C48] px-3 text-[12px] font-medium text-white transition hover:bg-[#174C3B]"
+        @click="run('approve')"
+      >
+        อนุมัติงบประมาณ
+      </button>
+      <button
+        v-else-if="project.status === PROJECT_STATUS.BUDGET_APPROVED"
+        type="button"
+        class="h-8 rounded-[7px] bg-[#1D5C48] px-3 text-[12px] font-medium text-white transition hover:bg-[#174C3B]"
         @click="run('start')"
       >
         เริ่มดำเนินการ
@@ -207,7 +216,7 @@ function run(action) {
         class="h-8 rounded-[7px] bg-[#1D5C48] px-3 text-[12px] font-medium text-white transition hover:bg-[#174C3B]"
         @click="run('complete')"
       >
-        เสร็จสิ้นโครงการ
+        ดำเนินการเสร็จสิ้น
       </button>
     </div>
   </article>

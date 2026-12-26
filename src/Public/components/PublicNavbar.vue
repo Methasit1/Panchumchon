@@ -4,7 +4,7 @@ import logo from '@/assets/logo.png'
 </script>
 
 <template>
-  <header class="sticky top-0 z-20 border-b border-[#BFC9C3]/60 bg-white/80 backdrop-blur-[4px]">
+  <header class="sticky top-0 z-20 border-b border-[#BFC9C3]/60 bg-white">
     <div class="mx-auto flex h-[51px] w-full max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
       <RouterLink to="/public/villages" class="flex min-w-0 items-center gap-[7px]">
         <img :src="logo" alt="" class="h-[29px] w-[29px] shrink-0" />

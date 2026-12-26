@@ -14,7 +14,9 @@ export const PROJECT_STATUS_GUIDE = Object.freeze({
   [PROJECT_STATUS.DRAFT]:
     'ฉบับร่าง: ยังไม่เผยแพร่ต่อประชาชน กด "ยืนยันโครงการ" เมื่อข้อมูลพร้อม',
   [PROJECT_STATUS.PENDING_APPROVAL]:
-    'โครงการผ่านการประชาคมหมู่บ้านแล้ว รอคำสั่งอนุมัติเริ่มดำเนินการ',
+    'โครงการผ่านการประชาคมหมู่บ้านแล้ว และบรรจุอยู่ในแผนพัฒนาท้องถิ่น รออนุมัติงบประมาณ',
+  [PROJECT_STATUS.BUDGET_APPROVED]:
+    'โครงการได้รับอนุมัติงบประมาณแล้ว รอเริ่มดำเนินการ',
   [PROJECT_STATUS.IN_PROGRESS]: 'อยู่ระหว่างดำเนินการตามแผนงานที่ได้รับอนุมัติ',
   [PROJECT_STATUS.COMPLETED]:
     'ตรวจรับงานโดยคณะกรรมการตรวจการจ้างประจำตำบลเรียบร้อยแล้ว',
@@ -25,6 +27,7 @@ export const PROJECT_STATUS_GUIDE = Object.freeze({
 export const STATUS_SORT_ORDER = Object.freeze({
   [PROJECT_STATUS.DRAFT]: -1,
   [PROJECT_STATUS.PENDING_APPROVAL]: 0,
+  [PROJECT_STATUS.BUDGET_APPROVED]: 0.5,
   [PROJECT_STATUS.IN_PROGRESS]: 1,
   [PROJECT_STATUS.COMPLETED]: 2,
   [PROJECT_STATUS.CANCELLED]: 3,

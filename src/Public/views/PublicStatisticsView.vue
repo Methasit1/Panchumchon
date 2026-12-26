@@ -151,10 +151,10 @@ const highlightCards = computed(() => {
       accent: true,
     },
     {
-      label: 'เสร็จสิ้นแล้ว',
+      label: 'ดำเนินการเสร็จสิ้น',
       value: `${totals.completionPercent}%`,
       unit: '',
-      hint: `เสร็จสิ้น ${formatNumber(totals.completed)} จาก ${formatNumber(totals.projects)} โครงการ`,
+      hint: `ดำเนินการเสร็จสิ้น ${formatNumber(totals.completed)} จาก ${formatNumber(totals.projects)} โครงการ`,
     },
   ]
 })

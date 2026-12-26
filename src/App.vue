@@ -58,7 +58,7 @@ function navLinkClass(item) {
     <RouterView v-if="isStandaloneLayout" />
 
     <template v-else>
-      <header class="sticky top-0 z-20 border-b border-[#BFC9C3]/60 bg-white/80 backdrop-blur-[4px]">
+      <header class="sticky top-0 z-20 border-b border-[#BFC9C3]/60 bg-white">
         <div class="mx-auto flex h-[51px] w-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
           <RouterLink
             to="/public/villages"

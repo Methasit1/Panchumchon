@@ -23,17 +23,22 @@
 | 0009 | `0009_external_funding_tables.sql` | ตาราง `project_funding_source` / `project_external_agency` / `project_external_funding_source` + policy + grants (anon อ่านได้อย่างเดียว) | ใช่ |
 | 0010 | `0010_project_ranking_max_10.sql` | จำกัด `project.ranking` จาก 1–99 เป็น **1–10** (drop + add CHECK ใหม่) | ใช่ |
 | 0011 | `0011_harden_anon_privileges.sql` | ถอนสิทธิ์ INSERT/UPDATE/DELETE/TRUNCATE ของ `anon` ทุกตาราง + sequence ใน `public` (เหลือ SELECT ตาม RLS) | ใช่ |
+| 0012 | `0012_add_proposed_year.sql` | เพิ่ม `project.proposed_year` (ปีที่เสนอแผน พ.ศ., NULL ได้) + CHECK 2400–2700 | ใช่ |
+| 0013 | `0013_add_budget_approved_status.sql` | เพิ่ม `BUDGET_APPROVED` (อนุมัติงบประมาณ) ใน `project_progress_status_check` | ใช่ |
+| 0014 | `0014_add_village_subdistrict.sql` | เพิ่ม `village.subdistrict` + เปลี่ยน unique เป็น `(subdistrict, moo_no)` + แก้/เพิ่มหมู่บ้าน ต.บ้านมาง (รวม 13 หมู่บ้าน) | ใช่ |
 
 **สำคัญ:** 0001 **ไม่ใช่**สคริปต์สร้างฐานตั้งแต่ศูนย์
 ต้องมีตารางฐานเดิม (`supabase_tables.sql` รุ่นแรก) อยู่ก่อน
 
 - **project ใหม่ที่ยังว่าง** → ใช้ `panchumchun_full_backup.pgsql` (ฉบับ v2)
   บน Desktop ซึ่งมี schema + ข้อมูล + migration ทั้งหมดรวมอยู่แล้ว
-- **ฐานเดิมที่มีข้อมูล** → รันเฉพาะไฟล์ที่ยังไม่เคยรัน ตามลำดับ 0002 → 0011
+- **ฐานเดิมที่มีข้อมูล** → รันเฉพาะไฟล์ที่ยังไม่เคยรัน ตามลำดับ 0002 → 0014
 
 **สถานะการรันบนโปรเจกต์จริง:** รันครบถึง `0011` แล้วเมื่อ **15 ธ.ค. 2569**
 หลังรันตรวจแล้ว `anon` เหลือเฉพาะ `SELECT`, `GET /rest/v1/village` ยังตอบ 200
 (ใช้โดยหน้าเว็บประชาชนและ cron keep-alive) และการเขียนยังถูกบล็อกตามที่ออกแบบ
+**ยังไม่ได้รัน `0012`–`0014`** — ต้องรันก่อน deploy รอบ "ปีที่เสนอแผน + สถานะอนุมัติงบประมาณ + ตำบลหมู่บ้าน"
+(ถ้ายังไม่รัน หน้าแอดมิน/ประชาชนจะโหลดข้อมูลไม่ขึ้นเพราะ select คอลัมน์ `proposed_year` / `village.subdistrict` ไม่พบ)
 
 ---
 
@@ -52,6 +57,9 @@
 | 0009 | 3 ตารางเชื่อม + 6 policy |
 | 0010 | check constraint `project_ranking_range_check` |
 | 0011 | grant ของ role `anon` (ถอนสิทธิ์เขียนทุกตาราง + sequence) |
+| 0012 | `project.proposed_year` + check constraint `project_proposed_year_range_check` |
+| 0013 | check constraint ของ `project.progress_status` |
+| 0014 | `village.subdistrict` + index `village_subdistrict_moo_no_unique` + ข้อมูลหมู่บ้าน 13 แห่ง |
 
 ---
 
@@ -76,11 +84,33 @@ from pg_constraint
 where conrelid = 'public.project'::regclass
   and conname = 'project_ranking_range_check';
 
--- สถานะ DRAFT ต้องอยู่ใน constraint
+-- สถานะ DRAFT และ BUDGET_APPROVED ต้องอยู่ใน constraint (ครบ 6 ค่า)
 select pg_get_constraintdef(oid)
 from pg_constraint
 where conrelid = 'public.project'::regclass
   and conname = 'project_progress_status_check';
+
+-- คอลัมน์ proposed_year (integer, nullable) + ช่วง 2400–2700
+select column_name, data_type, is_nullable
+from information_schema.columns
+where table_schema = 'public' and table_name = 'project' and column_name = 'proposed_year';
+
+select pg_get_constraintdef(oid)
+from pg_constraint
+where conrelid = 'public.project'::regclass
+  and conname = 'project_proposed_year_range_check';
+
+-- คอลัมน์ตำบล + จำนวนหมู่บ้าน 13 แถว (เชียงม่วน 10 + บ้านมาง 3)
+select column_name, data_type, is_nullable, column_default
+from information_schema.columns
+where table_schema = 'public' and table_name = 'village' and column_name = 'subdistrict';
+
+select village_id, village_name, moo_no, subdistrict from public.village
+order by subdistrict, moo_no;
+
+select indexname, indexdef from pg_indexes
+where schemaname = 'public' and tablename = 'village'
+  and indexname = 'village_subdistrict_moo_no_unique';
 
 -- ตาราง + policy ของแหล่งเงิน/หน่วยงานภายนอก
 select tablename, policyname from pg_policies
@@ -119,7 +149,7 @@ Dashboard / SQL Editor เท่านั้น:
 
 **ลบได้** เมื่อครบทุกข้อต่อไปนี้:
 
-1. รัน migration ทั้ง 11 ไฟล์บน Supabase ครบแล้ว และตรวจผลตามข้อ 3 ผ่าน
+1. รัน migration ทั้ง 14 ไฟล์บน Supabase ครบแล้ว และตรวจผลตามข้อ 3 ผ่าน
 2. มี backup ที่กู้คืนได้จริง (เช่น `panchumchun_full_backup.pgsql` ฉบับ v2)
 3. ไม่ได้ใช้ไฟล์เหล่านี้เป็นแหล่งอ้างอิงเดียวของประวัติ schema
 

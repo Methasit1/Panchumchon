@@ -145,15 +145,19 @@ erDiagram
 | ค่าใน DB | ความหมาย | สีที่ใช้ในเว็บ |
 |---|---|---|
 | `DRAFT` | ฉบับร่าง (ยังไม่เผยแพร่/ไม่นับสถิติ) | เทา |
-| `PENDING_APPROVAL` | รอดำเนินการ | เหลือง/ส้ม |
+| `PENDING_APPROVAL` | บรรจุแผนพัฒนาท้องถิ่น | เหลือง/ส้ม |
+| `BUDGET_APPROVED` | อนุมัติงบประมาณ | ม่วง/คราม (`#8B5CF6`) |
 | `IN_PROGRESS` | กำลังดำเนินการ | ฟ้า/น้ำเงิน |
-| `COMPLETED` | เสร็จสิ้น | เขียว |
+| `COMPLETED` | ดำเนินการเสร็จสิ้น | เขียว |
 | `CANCELLED` | ยกเลิก | แดง |
 
-- โครงการใหม่เริ่มที่ `DRAFT` และแอดมินกด "ยืนยันโครงการ" เพื่อเปลี่ยนเป็น `PENDING_APPROVAL`
+- โครงการใหม่เริ่มที่ `DRAFT` และแอดมินกด "ยืนยันโครงการ" เพื่อเปลี่ยนเป็น `PENDING_APPROVAL` (บรรจุแผนพัฒนาท้องถิ่น)
+- ขั้นตอนสถานะ: `DRAFT` → `PENDING_APPROVAL` → `BUDGET_APPROVED` → `IN_PROGRESS` → `COMPLETED`
+- ยกเลิก (`CANCELLED`) ได้จาก `PENDING_APPROVAL` / `BUDGET_APPROVED` / `IN_PROGRESS`
 - ลบโครงการ (soft delete) ได้เฉพาะสถานะ `DRAFT`
 - ฝั่งประชาชนและแดชบอร์ด/สถิติกรอง `DRAFT` ออก
-- check constraint ของ `project.progress_status` ต้องมีค่า `DRAFT` (เพิ่มด้วย SQL ใน Supabase SQL Editor)
+- check constraint ของ `project.progress_status` ต้องมีค่าครบทั้ง 6 ค่า (migration 0008 เพิ่ม `DRAFT`, 0013 เพิ่ม `BUDGET_APPROVED`; รันใน Supabase SQL Editor)
+- ช่วงปีแผน (`plan_period` / `plan_year` / `plan_end_year`) คงเดิม 5 ปี; "ปีที่เสนอแผน (พ.ศ.)" เก็บแยกที่ `project.proposed_year` (migration 0012)
 
 ### 3.5 สภาพสิ่งก่อสร้าง (`project.structure_status`)
 
@@ -181,13 +185,15 @@ erDiagram
 | `village_id` | `bigint` | PK, identity | รหัสหมู่บ้าน |
 | `village_name` | `text` | NOT NULL | ชื่อหมู่บ้าน (ไม่รวมคำว่า "บ้าน" / "หมู่") |
 | `moo_no` | `integer` | NOT NULL | หมู่ที่ |
+| `subdistrict` | `text` | NOT NULL, default `เชียงม่วน` | ตำบล (`เชียงม่วน` / `บ้านมาง`) — เพิ่มด้วย 0014 |
 | `is_active` | `boolean` | NOT NULL, default `true` | เปิด/ปิดใช้งาน |
 
 **Constraint / Index**
 
 - PK: `village_pkey (village_id)`
-- UNIQUE: `village_village_name_moo_no_key (village_name, moo_no)` — ชื่อซ้ำกันได้ถ้าคนละหมู่
+- UNIQUE: `village_subdistrict_moo_no_unique (subdistrict, moo_no)` — หมู่ที่ห้ามซ้ำภายในตำบลเดียวกัน แต่ซ้ำข้ามตำบลได้ (เช่น บ้านหลวง หมู่ 1 ต.เชียงม่วน กับบ้านมาง หมู่ 1 ต.บ้านมาง) — แทน `village_moo_no_unique` เดิมจาก 0005 และ `village_village_name_moo_no_key` เดิม (0014)
 - ถูกอ้างโดย `project.village_id` (FK แบบไม่ cascade → ลบหมู่บ้านที่ยังมีโครงการไม่ได้)
+- ข้อมูลตั้งต้น 13 หมู่บ้านในเขตเทศบาลตำบลเชียงม่วน: ต.เชียงม่วน 10 แห่ง (หมู่ 1–10) + ต.บ้านมาง 3 แห่ง (มาง 1, แพทย์ 2, หนองกลาง 7)
 
 **ใช้โดย**
 
@@ -209,7 +215,7 @@ erDiagram
 | `project_name` | `text` | NOT NULL, ต้องไม่ว่าง | ชื่อโครงการ |
 | `infra_type_id` | `smallint` | NOT NULL, FK → `infra_type` | ประเภทโครงสร้างพื้นฐาน |
 | `village_id` | `bigint` | NOT NULL, FK → `village` | หมู่บ้านที่ตั้งโครงการ |
-| `objective` | `text` | NOT NULL, ต้องไม่ว่าง | วัตถุประสงค์ |
+| `objective` | `text` | NOT NULL, ต้องไม่ว่าง | ปัญหา/ความต้องการ |
 | `structure_status` | `text` | NOT NULL, default `ใช้งานได้ปกติ` | สภาพสิ่งก่อสร้าง |
 | `progress_status` | `text` | NOT NULL, default `PENDING_APPROVAL` (แอปส่ง `DRAFT` เองเมื่อสร้างโครงการ) | สถานะโครงการ |
 | `plan_year` | `integer` | NOT NULL, default ปีปัจจุบัน+543 | ปีเริ่มต้นของแผน |
@@ -217,6 +223,7 @@ erDiagram
 | `strategy_id` | `smallint` | NULL ได้, FK → `strategy` | ยุทธศาสตร์เทศบาล |
 | `plan_period_id` | `integer` | NULL ได้, FK → `plan_period` | ช่วงปีแผนที่โครงการสังกัด |
 | `ranking` | `integer` | NULL ได้, 1–10 | ลำดับโครงการภายในหมู่บ้าน (เลข 1 = ทำก่อน) |
+| `proposed_year` | `integer` | NULL ได้, 2400–2700 | ปีที่เสนอแผน (พ.ศ.) — ไม่บังคับ, แยกจากช่วงปีแผน 5 ปี |
 | `cancel_reason` | `text` | NULL ได้ | เหตุผลยกเลิก (บังคับเมื่อสถานะ `CANCELLED`) |
 | `is_deleted` | `boolean` | NOT NULL, default `false` | ถูกลบแบบ soft delete |
 | `created_by` | `uuid` | FK → `user_account.user_id` | ผู้สร้าง |
@@ -225,9 +232,10 @@ erDiagram
 
 **กฎที่บังคับใน DB**
 
-- `project_check`: ชื่อโครงการและวัตถุประสงค์ต้องไม่เป็นค่าว่าง
-- `project_progress_status_check`: สถานะต้องเป็น 1 ใน 5 ค่า
-  (`DRAFT`, `PENDING_APPROVAL`, `IN_PROGRESS`, `COMPLETED`, `CANCELLED`)
+- `project_check`: ชื่อโครงการและปัญหา/ความต้องการ (`objective`) ต้องไม่เป็นค่าว่าง
+- `project_progress_status_check`: สถานะต้องเป็น 1 ใน 6 ค่า
+  (`DRAFT`, `PENDING_APPROVAL`, `BUDGET_APPROVED`, `IN_PROGRESS`, `COMPLETED`, `CANCELLED`)
+- `project_proposed_year_range_check`: `proposed_year` เป็น NULL หรืออยู่ระหว่าง 2400–2700 (เพิ่มด้วย 0012)
 - `project_structure_status_check`: สภาพต้องเป็น 1 ใน 5 ค่า
 - `project_check1` / `project_check2`: ถ้าไม่ใช่ `CANCELLED` ต้องไม่มี `cancel_reason`
   และถ้าเป็น `CANCELLED` ต้องมี `cancel_reason`
@@ -794,14 +802,15 @@ backup มี policy ชุดหนึ่งที่ให้อ่านไ�
 select v.village_id,
        v.village_name,
        v.moo_no,
+       v.subdistrict,
        count(p.project_id) as project_count
 from public.village v
 left join public.project p
   on p.village_id = v.village_id
  and p.is_deleted = false
 where v.is_active = true
-group by v.village_id, v.village_name, v.moo_no
-order by v.moo_no;
+group by v.village_id, v.village_name, v.moo_no, v.subdistrict
+order by v.subdistrict, v.moo_no;
 ```
 
 ### 12.2 สรุปงบประมาณและจำนวนโครงการตามสถานะ
@@ -879,7 +888,7 @@ order by updated_at desc;
 
 | ตาราง | จำนวนแถว | หมายเหตุ |
 |---|---|---|
-| `village` | 7 | |
+| `village` | 7 | backup v2 วันที่ 11 ธ.ค. (ปัจจุบันมี 13 หมู่บ้านหลัง 0014) |
 | `project` | 5 | รวมที่ soft delete 1 รายการ |
 | `project_agency` | 7 | |
 | `project_attachment` | 5 | |

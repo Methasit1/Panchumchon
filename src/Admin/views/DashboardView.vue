@@ -96,6 +96,12 @@ const kpiCards = computed(() => {
       dot: STATUS_DOT[PROJECT_STATUS.PENDING_APPROVAL],
     },
     {
+      label: STATUS_LABEL[PROJECT_STATUS.BUDGET_APPROVED],
+      value: formatNumber(counts[PROJECT_STATUS.BUDGET_APPROVED]),
+      unit: 'โครงการ',
+      dot: STATUS_DOT[PROJECT_STATUS.BUDGET_APPROVED],
+    },
+    {
       label: STATUS_LABEL[PROJECT_STATUS.IN_PROGRESS],
       value: formatNumber(counts[PROJECT_STATUS.IN_PROGRESS]),
       unit: 'โครงการ',
@@ -135,7 +141,7 @@ const baseProjects = computed(() => {
   })
 })
 
-// KPI 6 ใบใช้ชุดเดียวกับชิปสถานะ: กรองหมู่บ้าน + คำค้นแล้ว แต่ไม่ขึ้นกับสถานะที่เลือก
+// KPI 7 ใบใช้ชุดเดียวกับชิปสถานะ: กรองหมู่บ้าน + คำค้นแล้ว แต่ไม่ขึ้นกับสถานะที่เลือก
 const kpiStats = computed(() => summarize(baseProjects.value, villages.value))
 
 // ตัวเลขบนชิปสถานะสะท้อนหมู่บ้าน/คำค้น แต่ไม่ขึ้นกับสถานะที่เลือก
@@ -251,10 +257,10 @@ watch(sortMode, () => {
     </p>
 
     <!-- KPI -->
-    <div class="mt-4 grid grid-cols-2 gap-[10px] sm:grid-cols-3 xl:grid-cols-6">
+    <div class="mt-4 grid grid-cols-2 gap-[10px] sm:grid-cols-3 xl:grid-cols-4">
       <template v-if="loading && projects.length === 0">
         <div
-          v-for="index in 6"
+          v-for="index in 7"
           :key="index"
           class="h-[92px] animate-pulse rounded-[12px] border border-[#BFC9C3]/50 bg-white"
         />

@@ -5,6 +5,7 @@ import { ALL_PLANS, fetchPlanPeriods, planPeriodLabel } from '@/services/planPer
 import { FISCAL_YEAR_FILTER } from '@/shared/constants/project'
 import { PROJECT_STATUS } from '@/shared/constants/status'
 import { formatNumber } from '@/shared/utils/format'
+import { compareVillageOrder } from '@/shared/utils/village'
 import AdminIcon from '@/Admin/components/icons/AdminIcon.vue'
 import StatCard from '@/Admin/components/StatCard.vue'
 import StatusDonutChart from '@/shared/components/charts/StatusDonutChart.vue'
@@ -70,6 +71,7 @@ const completionPercent = computed(() => {
 
 const statusCounts = computed(() => ({
   [PROJECT_STATUS.PENDING_APPROVAL]: activeProjects.value.filter((p) => p.status === PROJECT_STATUS.PENDING_APPROVAL).length,
+  [PROJECT_STATUS.BUDGET_APPROVED]: activeProjects.value.filter((p) => p.status === PROJECT_STATUS.BUDGET_APPROVED).length,
   [PROJECT_STATUS.IN_PROGRESS]: activeProjects.value.filter((p) => p.status === PROJECT_STATUS.IN_PROGRESS).length,
   [PROJECT_STATUS.COMPLETED]: completedCount.value,
 }))
@@ -89,18 +91,19 @@ const highlightCards = computed(() => [
     accent: true,
   },
   {
-    label: 'เสร็จสิ้นแล้ว',
+    label: 'ดำเนินการเสร็จสิ้น',
     value: `${completionPercent.value}%`,
     unit: '',
-    hint: `(เสร็จสิ้น ${formatNumber(completedCount.value)} จาก ${formatNumber(totalProjects.value)} โครงการ)`,
+    hint: `(ดำเนินการเสร็จสิ้น ${formatNumber(completedCount.value)} จาก ${formatNumber(totalProjects.value)} โครงการ)`,
   },
 ])
 
 function villageDisplayName(v) {
   const name = v.name || v.village_name || 'ไม่ระบุหมู่บ้าน'
   const moo = v.mooNo ?? v.moo_no
-  if (moo == null || moo === '') return name
-  return `หมู่ที่ ${moo} ${name}`
+  const subdistrict = String(v.subdistrict ?? '').trim()
+  const base = moo == null || moo === '' ? name : `หมู่ที่ ${moo} ${name}`
+  return subdistrict ? `${base} ต.${subdistrict}` : base
 }
 
 const budgetByFiscalYear = computed(() => {
@@ -141,8 +144,10 @@ const villageRows = computed(() => {
   for (const v of villages.value) {
     map.set(v.village_id, {
       id: v.village_id,
+      name: v.village_name || '',
       label: villageDisplayName(v),
       mooNo: Number(v.moo_no ?? 999),
+      subdistrict: String(v.subdistrict ?? '').trim(),
       total: 0,
       completed: 0,
       budget: 0,
@@ -151,10 +156,15 @@ const villageRows = computed(() => {
   for (const p of activeProjects.value) {
     const key = p.villageId
     if (!map.has(key)) {
+      const sub = String(p.subdistrict ?? '').trim()
+      const baseLabel =
+        p.mooNo != null ? `หมู่ที่ ${p.mooNo} ${p.villageName || ''}`.trim() : (p.villageName || 'ไม่ระบุหมู่บ้าน')
       map.set(key, {
         id: key,
-        label: p.mooNo != null ? `หมู่ที่ ${p.mooNo} ${p.villageName || ''}`.trim() : (p.villageName || 'ไม่ระบุหมู่บ้าน'),
+        name: p.villageName || '',
+        label: sub ? `${baseLabel} ต.${sub}` : baseLabel,
         mooNo: Number(p.mooNo ?? 999),
+        subdistrict: sub,
         total: 0,
         completed: 0,
         budget: 0,
@@ -167,7 +177,7 @@ const villageRows = computed(() => {
   }
   return [...map.values()]
     .filter((r) => r.total > 0 || r.budget > 0)
-    .sort((a, b) => a.mooNo - b.mooNo || a.label.localeCompare(b.label, 'th'))
+    .sort((a, b) => compareVillageOrder(a, b))
     .map((r) => ({
       ...r,
       percent: r.total ? Math.round((r.completed / r.total) * 100) : 0,

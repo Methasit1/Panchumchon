@@ -1,14 +1,14 @@
-import { normalizeVillageName } from '@/shared/utils/village'
+import { compareVillageOrder, normalizeVillageName } from '@/shared/utils/village'
 import { supabase } from './supabase'
 
-// เลขหมู่ต้องไม่ซ้ำกันทั้งตาราง (รวมที่ปิดใช้งานแล้ว)
-function duplicateMooError(mooNo) {
-  return new Error(`หมู่ที่ ${mooNo} มีอยู่แล้ว กรุณาเปลี่ยนเลขหมู่`)
+// ตรวจซ้ำเฉพาะภายในตำบลเดียวกัน (unique index (subdistrict, moo_no) ใน DB เป็นชั้นสุดท้าย)
+function duplicateMooError(subdistrict, mooNo) {
+  return new Error(`หมู่ที่ ${mooNo} ใน ต.${subdistrict} มีอยู่แล้ว กรุณาเปลี่ยนเลขหมู่`)
 }
 
 function friendlyError(error) {
   if (error?.code === '23505' || /duplicate key/i.test(error?.message ?? '')) {
-    return new Error('เลขหมู่นี้มีอยู่แล้ว กรุณาเปลี่ยนเลขหมู่')
+    return new Error('หมู่ที่นี้มีอยู่แล้วในตำบลนี้ กรุณาเปลี่ยนเลขหมู่')
   }
   return error
 }
@@ -19,18 +19,25 @@ function cleanName(name) {
   return value
 }
 
-// ตรวจซ้ำฝั่งแอปด้วย (unique index ใน DB เป็นชั้นสุดท้าย)
+function cleanSubdistrict(subdistrict) {
+  const value = String(subdistrict ?? '').trim()
+  if (!value) throw new Error('กรุณาเลือกตำบล')
+  return value
+}
+
+// ตรวจซ้ำฝั่งแอปด้วย: ตำบล + หมู่ที่ ต้องไม่ซ้ำกัน
 // ไม่กรอง is_active → หมู่บ้านที่ปิดใช้งานก็ยังสงวนเลขหมู่ไว้
-async function assertUnique(mooNo, ignoreId = null) {
+async function assertUnique(subdistrict, mooNo, ignoreId = null) {
   const { data, error } = await supabase
     .from('village')
-    .select('village_id, moo_no')
+    .select('village_id, subdistrict, moo_no')
+    .eq('subdistrict', subdistrict)
     .eq('moo_no', mooNo)
 
   if (error) throw error
 
   const duplicated = (data ?? []).some((village) => village.village_id !== ignoreId)
-  if (duplicated) throw duplicateMooError(mooNo)
+  if (duplicated) throw duplicateMooError(subdistrict, mooNo)
 }
 
 // รายชื่อหมู่บ้านทั้งหมด (รวมที่ปิดใช้งาน) + จำนวนโครงการ
@@ -46,8 +53,7 @@ export async function fetchVillagesWithCounts(year = null) {
   const [villageResult, projectResult] = await Promise.all([
     supabase
       .from('village')
-      .select('village_id, village_name, moo_no, is_active')
-      .order('moo_no', { ascending: true }),
+      .select('village_id, village_name, moo_no, subdistrict, is_active'),
     projectQuery,
   ])
 
@@ -64,19 +70,28 @@ export async function fetchVillagesWithCounts(year = null) {
       id: village.village_id,
       name: village.village_name,
       mooNo: village.moo_no,
+      subdistrict: village.subdistrict ?? '',
       isActive: village.is_active,
       projectCount: counts.get(village.village_id) ?? 0,
     }))
-    // หมู่บ้านที่เปิดใช้งานอยู่ขึ้นก่อน แล้วเรียงตามหมู่ที่
-    .sort((a, b) => Number(b.isActive) - Number(a.isActive) || a.mooNo - b.mooNo)
+    // หมู่บ้านที่เปิดใช้งานอยู่ขึ้นก่อน แล้วเรียงตามตำบล/หมู่ที่
+    .sort((a, b) => Number(b.isActive) - Number(a.isActive) || compareVillageOrder(a, b))
 }
 
-export async function createVillage({ name, mooNo }) {
-  await assertUnique(mooNo)
+export async function createVillage({ name, mooNo, subdistrict, isActive }) {
+  const cleanSub = cleanSubdistrict(subdistrict)
+  await assertUnique(cleanSub, mooNo)
+
+  const payload = {
+    village_name: cleanName(name),
+    moo_no: mooNo,
+    subdistrict: cleanSub,
+  }
+  if (typeof isActive === 'boolean') payload.is_active = isActive
 
   const { data, error } = await supabase
     .from('village')
-    .insert({ village_name: cleanName(name), moo_no: mooNo })
+    .insert(payload)
     .select('village_id')
     .single()
 
@@ -85,12 +100,18 @@ export async function createVillage({ name, mooNo }) {
 }
 
 // เดิม: ใช้การปิดใช้งานแทนการลบ
-export async function updateVillage(villageId, { name, mooNo, isActive }) {
-  await assertUnique(mooNo, villageId)
+export async function updateVillage(villageId, { name, mooNo, subdistrict, isActive }) {
+  const cleanSub = cleanSubdistrict(subdistrict)
+  await assertUnique(cleanSub, mooNo, villageId)
 
   const { error } = await supabase
     .from('village')
-    .update({ village_name: cleanName(name), moo_no: mooNo, is_active: Boolean(isActive) })
+    .update({
+      village_name: cleanName(name),
+      moo_no: mooNo,
+      subdistrict: cleanSub,
+      is_active: Boolean(isActive),
+    })
     .eq('village_id', villageId)
 
   if (error) throw friendlyError(error)

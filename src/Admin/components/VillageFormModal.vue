@@ -1,6 +1,10 @@
 <script setup>
 import { reactive, ref } from 'vue'
-import { normalizeVillageName, villageLabel } from '@/shared/utils/village'
+import {
+  VILLAGE_SUBDISTRICTS,
+  normalizeVillageName,
+  villageFullLabel,
+} from '@/shared/utils/village'
 import AdminIcon from './icons/AdminIcon.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
 
@@ -20,15 +24,19 @@ const isEdit = Boolean(props.village)
 const form = reactive({
   name: props.village?.name ?? '',
   mooNo: props.village?.mooNo ? String(props.village.mooNo) : '',
+  subdistrict: props.village?.subdistrict ?? 'เชียงม่วน',
   isActive: props.village?.isActive ?? true,
 })
 
 const submitted = ref(false)
-const errors = reactive({ name: '', mooNo: '' })
+const errors = reactive({ name: '', mooNo: '', subdistrict: '' })
 const confirmSubmit = ref(false)
 
 function validate() {
   errors.name = normalizeVillageName(form.name) ? '' : 'กรุณากรอกชื่อหมู่บ้าน'
+  errors.subdistrict = VILLAGE_SUBDISTRICTS.includes(form.subdistrict)
+    ? ''
+    : 'กรุณาเลือกตำบล'
 
   const moo = String(form.mooNo).trim()
   if (!moo) {
@@ -37,12 +45,17 @@ function validate() {
     errors.mooNo = 'กรอกเฉพาะตัวเลข 1–999'
   } else {
     const duplicated = props.villages.some(
-      (item) => item.id !== props.village?.id && Number(item.mooNo) === Number(moo),
+      (item) =>
+        item.id !== props.village?.id &&
+        item.subdistrict === form.subdistrict &&
+        Number(item.mooNo) === Number(moo),
     )
-    errors.mooNo = duplicated ? `หมู่ที่ ${moo} มีอยู่แล้ว กรุณาเปลี่ยนเลขหมู่` : ''
+    errors.mooNo = duplicated
+      ? `หมู่ที่ ${moo} ใน ต.${form.subdistrict} มีอยู่แล้ว กรุณาเปลี่ยนเลขหมู่`
+      : ''
   }
 
-  return !errors.name && !errors.mooNo
+  return !errors.name && !errors.mooNo && !errors.subdistrict
 }
 
 function submit() {
@@ -57,6 +70,7 @@ function confirmSubmitRun() {
   emit('submit', {
     name: form.name.trim(),
     mooNo: Number(String(form.mooNo).trim()),
+    subdistrict: form.subdistrict,
     isActive: form.isActive,
   })
 }
@@ -122,7 +136,33 @@ function confirmSubmitRun() {
               {{ errors.name }}
             </p>
             <p v-else class="mt-[5px] text-[10px] leading-[15px] text-[#707974]">
-              ใส่หรือไม่ใส่คำว่า "บ้าน" ก็ได้ ระบบจะแสดงเป็น "{{ villageLabel(form.name || 'ชื่อหมู่บ้าน') }}"
+              ใส่หรือไม่ใส่คำว่า "บ้าน" ก็ได้ ระบบจะแสดงเป็น "{{ villageFullLabel(form.name || 'ชื่อหมู่บ้าน', form.mooNo, form.subdistrict) }}"
+            </p>
+          </div>
+
+          <!-- ตำบล -->
+          <div class="mt-3">
+            <label for="village-subdistrict" class="block text-[13px] font-medium text-[#181C1B]">
+              ตำบล <span class="text-[#B91C1C]">*</span>
+            </label>
+            <div class="relative mt-1">
+              <select
+                id="village-subdistrict"
+                v-model="form.subdistrict"
+                class="h-11 w-full appearance-none rounded-[8px] border bg-white pl-3 pr-8 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
+                :class="submitted && errors.subdistrict ? 'border-[#B91C1C]' : 'border-[#BFC9C3]'"
+              >
+                <option v-for="sub in VILLAGE_SUBDISTRICTS" :key="sub" :value="sub">
+                  {{ sub }}
+                </option>
+              </select>
+              <AdminIcon
+                name="chevron-down"
+                class="pointer-events-none absolute right-3 top-[13px] h-4 w-4 text-[#505F76]"
+              />
+            </div>
+            <p v-if="submitted && errors.subdistrict" class="mt-1 text-[11px] text-[#B91C1C]">
+              {{ errors.subdistrict }}
             </p>
           </div>
 

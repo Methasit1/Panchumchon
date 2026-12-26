@@ -1,8 +1,8 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
 import { STRUCTURE_STATUS_OPTIONS } from '@/shared/constants/project'
-import { villageLabel } from '@/shared/utils/village'
-import { currentBuddhistYear } from '@/shared/utils/buddhistYear'
+import { villageFullLabel } from '@/shared/utils/village'
+import { buildProposedYearOptions, currentBuddhistYear } from '@/shared/utils/buddhistYear'
 import AdminIcon from './icons/AdminIcon.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
 
@@ -25,7 +25,16 @@ const form = reactive({
   strategyId: '',
   objective: '',
   planPeriodId: '',
+  proposedYear: String(currentBuddhistYear()),
 })
+
+// dropdown ปีที่เสนอแผน — default ปีปัจจุบัน, ตัวเลือกเลื่อนตามปีปัจจุบันอัตโนมัติ
+const proposedYearOptions = computed(() =>
+  buildProposedYearOptions({
+    planPeriods: props.planPeriods,
+    currentValue: form.proposedYear,
+  }),
+)
 
 const submitted = ref(false)
 const confirmSubmit = ref(false)
@@ -86,7 +95,7 @@ function validate() {
   errors.name = form.name.trim() ? '' : 'กรุณากรอกชื่อโครงการ'
   errors.infraTypeId = form.infraTypeId ? '' : 'กรุณาเลือกประเภทโครงสร้างพื้นฐาน'
   errors.strategyId = form.strategyId ? '' : 'กรุณาเลือกประเภทยุทธศาสตร์'
-  errors.objective = form.objective.trim() ? '' : 'กรุณากรอกวัตถุประสงค์'
+  errors.objective = form.objective.trim() ? '' : 'กรุณากรอกปัญหา/ความต้องการ'
   errors.planPeriodId = selectedPeriod.value ? '' : 'กรุณาเลือกช่วงปีแผน'
 
   return !Object.values(errors).some(Boolean)
@@ -131,6 +140,7 @@ function confirmSubmitRun() {
     objective: form.objective,
     planYear: selectedPeriod.value.startYear,
     planEndYear: selectedPeriod.value.endYear,
+    proposedYear: form.proposedYear,
     planPeriodId: selectedPeriod.value.id,
   })
 }
@@ -215,7 +225,7 @@ function confirmSubmitRun() {
                 >
                   <option value="">เลือกหมู่บ้าน</option>
                   <option v-for="village in villages" :key="village.village_id" :value="village.village_id">
-                    {{ villageLabel(village.village_name) }} หมู่ {{ village.moo_no }}
+                    {{ villageFullLabel(village.village_name, village.moo_no, village.subdistrict) }}
                   </option>
                 </select>
                 <AdminIcon
@@ -311,10 +321,10 @@ function confirmSubmitRun() {
               </p>
             </div>
 
-            <!-- วัตถุประสงค์ -->
+            <!-- ปัญหา/ความต้องการ -->
             <div>
               <label for="project-objective" class="block text-[13px] font-medium text-[#181C1B]">
-                วัตถุประสงค์ <span class="text-[#B91C1C]">*</span>
+                ปัญหา/ความต้องการ <span class="text-[#B91C1C]">*</span>
               </label>
               <textarea
                 id="project-objective"
@@ -373,6 +383,31 @@ function confirmSubmitRun() {
               </p>
               <p v-else class="mt-[4px] text-[10px] leading-[15px] text-[#707974]">
                 ช่วงปีแผนมาจากข้อมูลพื้นฐาน ใช้กำหนดปีงบประมาณที่เลือกได้
+              </p>
+            </div>
+
+            <!-- ปีที่เสนอแผน -->
+            <div>
+              <label for="project-proposed-year" class="block text-[13px] font-medium text-[#181C1B]">
+                ปีที่เสนอแผน (พ.ศ.)
+              </label>
+              <div class="relative mt-1">
+                <select
+                  id="project-proposed-year"
+                  v-model="form.proposedYear"
+                  class="h-11 w-full appearance-none rounded-[8px] border border-[#BFC9C3] bg-white pl-3 pr-8 text-[13px] text-[#181C1B] outline-none focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
+                >
+                  <option v-for="year in proposedYearOptions" :key="year" :value="String(year)">
+                    {{ year }}
+                  </option>
+                </select>
+                <AdminIcon
+                  name="chevron-down"
+                  class="pointer-events-none absolute right-3 top-[13px] h-4 w-4 text-[#505F76]"
+                />
+              </div>
+              <p class="mt-[4px] text-[10px] leading-[15px] text-[#707974]">
+                ปี พ.ศ. ที่เสนอแผน
               </p>
             </div>
 

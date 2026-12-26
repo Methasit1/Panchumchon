@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { PROJECT_STATUS } from '@/shared/constants/status'
 import { STATUS_DOT } from '@/shared/constants/colors'
 import { formatNumber } from '@/shared/utils/format'
-import { villageLabel } from '@/shared/utils/village'
+import { villageFullLabel, villageLabel } from '@/shared/utils/village'
 import AdminIcon from './icons/AdminIcon.vue'
 
 const props = defineProps({
@@ -36,9 +36,15 @@ const completedPercent = computed(() => {
 const statusItems = computed(() => [
   {
     status: PROJECT_STATUS.PENDING_APPROVAL,
-    label: 'รอดำเนินการ',
+    label: 'บรรจุแผนพัฒนาท้องถิ่น',
     count: props.village.statusCounts[PROJECT_STATUS.PENDING_APPROVAL] ?? 0,
     budget: props.village.statusBudgets?.[PROJECT_STATUS.PENDING_APPROVAL] ?? 0,
+  },
+  {
+    status: PROJECT_STATUS.BUDGET_APPROVED,
+    label: 'อนุมัติงบประมาณ',
+    count: props.village.statusCounts[PROJECT_STATUS.BUDGET_APPROVED] ?? 0,
+    budget: props.village.statusBudgets?.[PROJECT_STATUS.BUDGET_APPROVED] ?? 0,
   },
   {
     status: PROJECT_STATUS.IN_PROGRESS,
@@ -48,7 +54,7 @@ const statusItems = computed(() => [
   },
   {
     status: PROJECT_STATUS.COMPLETED,
-    label: 'เสร็จสิ้น',
+    label: 'ดำเนินการเสร็จสิ้น',
     count: completedCount.value,
     budget: props.village.statusBudgets?.[PROJECT_STATUS.COMPLETED] ?? 0,
   },
@@ -78,7 +84,7 @@ function selectVillage() {
     :tabindex="hasProjects ? 0 : undefined"
     :aria-label="
       hasProjects
-        ? `เปิดหน้าจัดการโครงการของ${villageLabel(village.name)} หมู่ ${village.mooNo}`
+        ? `เปิดหน้าจัดการโครงการของ${villageFullLabel(village.name, village.mooNo, village.subdistrict)}`
         : undefined
     "
     @click="selectVillage"
@@ -88,6 +94,7 @@ function selectVillage() {
     <div class="flex items-start justify-between gap-2">
       <span class="rounded-[6px] bg-[#F1F4F2] px-2 py-[3px] text-[12px] leading-none text-[#505F76]">
         หมู่ที่ {{ village.mooNo }}
+        <template v-if="village.subdistrict"> · ต.{{ village.subdistrict }}</template>
       </span>
       <div class="text-right">
         <span class="whitespace-nowrap text-[28px] font-semibold leading-none tracking-tight">

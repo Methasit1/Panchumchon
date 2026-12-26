@@ -4,6 +4,7 @@ import { PROJECT_STATUS } from './status'
 export const STATUS_COLOR = Object.freeze({
   [PROJECT_STATUS.DRAFT]: 'bg-status-draft',
   [PROJECT_STATUS.PENDING_APPROVAL]: 'bg-status-pending',
+  [PROJECT_STATUS.BUDGET_APPROVED]: 'bg-status-approved',
   [PROJECT_STATUS.IN_PROGRESS]: 'bg-status-progress',
   [PROJECT_STATUS.COMPLETED]: 'bg-status-done',
 })
@@ -18,6 +19,10 @@ export const STATUS_BADGE = Object.freeze({
   [PROJECT_STATUS.PENDING_APPROVAL]: {
     pill: 'bg-[#FEF3C7] text-[#92400E]',
     dot: 'bg-[#F59E0B]',
+  },
+  [PROJECT_STATUS.BUDGET_APPROVED]: {
+    pill: 'bg-[#EDE9FE] text-[#5B21B6]',
+    dot: 'bg-[#8B5CF6]',
   },
   [PROJECT_STATUS.IN_PROGRESS]: {
     pill: 'bg-[#DBEAFE] text-[#1D4ED8]',
@@ -37,6 +42,7 @@ export const STATUS_BADGE = Object.freeze({
 export const STATUS_DOT = Object.freeze({
   [PROJECT_STATUS.DRAFT]: 'bg-[#9AA5A0]',
   [PROJECT_STATUS.PENDING_APPROVAL]: 'bg-[#F59E0B]',
+  [PROJECT_STATUS.BUDGET_APPROVED]: 'bg-[#8B5CF6]',
   [PROJECT_STATUS.IN_PROGRESS]: 'bg-[#3B82F6]',
   [PROJECT_STATUS.COMPLETED]: 'bg-[#22C55E]',
   [PROJECT_STATUS.CANCELLED]: 'bg-[#EF4444]',

@@ -9,11 +9,13 @@ import {
   UNAPPROVED_YEAR,
 } from '@/services/public'
 import { formatNumber } from '@/shared/utils/format'
+import { compareVillageOrder } from '@/shared/utils/village'
 import { PROJECT_STATUS, STATUS_LABEL } from '@/shared/constants/status'
 import { ALL_PLANS, planPeriodLabel } from '@/services/planPeriods'
 
 const STATUS_META = {
   [PROJECT_STATUS.PENDING_APPROVAL]: { label: STATUS_LABEL[PROJECT_STATUS.PENDING_APPROVAL], dot: 'bg-[#F59E0B]' },
+  [PROJECT_STATUS.BUDGET_APPROVED]: { label: STATUS_LABEL[PROJECT_STATUS.BUDGET_APPROVED], dot: 'bg-[#8B5CF6]' },
   [PROJECT_STATUS.IN_PROGRESS]: { label: STATUS_LABEL[PROJECT_STATUS.IN_PROGRESS], dot: 'bg-[#3B82F6]' },
   [PROJECT_STATUS.COMPLETED]: { label: STATUS_LABEL[PROJECT_STATUS.COMPLETED], dot: 'bg-[#22A06A]' },
   [PROJECT_STATUS.CANCELLED]: { label: STATUS_LABEL[PROJECT_STATUS.CANCELLED], dot: 'bg-[#9CA3AF]' },
@@ -21,6 +23,7 @@ const STATUS_META = {
 
 const STATUS_ORDER = [
   PROJECT_STATUS.PENDING_APPROVAL,
+  PROJECT_STATUS.BUDGET_APPROVED,
   PROJECT_STATUS.IN_PROGRESS,
   PROJECT_STATUS.COMPLETED,
   PROJECT_STATUS.CANCELLED,
@@ -29,6 +32,7 @@ const STATUS_ORDER = [
 const STATUS_PILLS = [
   { value: 'ALL', label: 'ทั้งหมด' },
   { value: PROJECT_STATUS.PENDING_APPROVAL, label: STATUS_LABEL[PROJECT_STATUS.PENDING_APPROVAL] },
+  { value: PROJECT_STATUS.BUDGET_APPROVED, label: STATUS_LABEL[PROJECT_STATUS.BUDGET_APPROVED] },
   { value: PROJECT_STATUS.IN_PROGRESS, label: STATUS_LABEL[PROJECT_STATUS.IN_PROGRESS] },
   { value: PROJECT_STATUS.COMPLETED, label: STATUS_LABEL[PROJECT_STATUS.COMPLETED] },
   { value: PROJECT_STATUS.CANCELLED, label: STATUS_LABEL[PROJECT_STATUS.CANCELLED] },
@@ -217,6 +221,7 @@ const displayCount = computed(() =>
 const statusCounts = computed(() => {
   const counts = {
     [PROJECT_STATUS.PENDING_APPROVAL]: 0,
+    [PROJECT_STATUS.BUDGET_APPROVED]: 0,
     [PROJECT_STATUS.IN_PROGRESS]: 0,
     [PROJECT_STATUS.COMPLETED]: 0,
     [PROJECT_STATUS.CANCELLED]: 0,
@@ -230,6 +235,7 @@ const statusCounts = computed(() => {
 const overviewStatusItems = computed(() => {
   const items = [
     { status: PROJECT_STATUS.PENDING_APPROVAL },
+    { status: PROJECT_STATUS.BUDGET_APPROVED },
     { status: PROJECT_STATUS.IN_PROGRESS },
     { status: PROJECT_STATUS.COMPLETED },
     { status: PROJECT_STATUS.CANCELLED },
@@ -251,13 +257,16 @@ function formatBudget(value) {
 function villageTitle(village) {
   const no = village?.no ?? village?.mooNo ?? '-'
   const rawName = String(village?.rawName || '').trim()
-  if (rawName) return `หมู่ที่ ${no} ${rawName}`
-  return String(village?.name || '').trim() || `หมู่ที่ ${no}`
+  const subdistrict = String(village?.subdistrict || '').trim()
+  const sub = subdistrict ? ` ต.${subdistrict}` : ''
+  if (rawName) return `หมู่ที่ ${no} ${rawName}${sub}`
+  return String(village?.name || '').trim() || `หมู่ที่ ${no}${sub}`
 }
 
 function statusItemsFor(list) {
   const counts = {
     [PROJECT_STATUS.PENDING_APPROVAL]: 0,
+    [PROJECT_STATUS.BUDGET_APPROVED]: 0,
     [PROJECT_STATUS.IN_PROGRESS]: 0,
     [PROJECT_STATUS.COMPLETED]: 0,
     [PROJECT_STATUS.CANCELLED]: 0,
@@ -291,7 +300,18 @@ const villageCards = computed(() =>
     .map((village) => ({ village, stats: villageStats(village.id) }))
     .sort(
       (a, b) =>
-        (a.village.no ?? a.village.mooNo ?? 999) - (b.village.no ?? b.village.mooNo ?? 999),
+        compareVillageOrder(
+          {
+            subdistrict: a.village.subdistrict,
+            mooNo: a.village.no ?? a.village.mooNo,
+            name: a.village.rawName || a.village.name,
+          },
+          {
+            subdistrict: b.village.subdistrict,
+            mooNo: b.village.no ?? b.village.mooNo,
+            name: b.village.rawName || b.village.name,
+          },
+        ),
     ),
 )
 

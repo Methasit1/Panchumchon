@@ -6,12 +6,12 @@ import { compareByRankingThenVillageStatus } from '@/shared/utils/ranking'
 import { MANAGE_PAGE_SIZE } from '@/shared/constants/project'
 import { PROJECT_STATUS } from '@/shared/constants/status'
 import {
+  approveProjectBudget,
   cancelProject,
   completeProject,
   confirmDraftProject,
   createProject,
   fetchManageProjects,
-  getStartBlockers,
   softDeleteProject,
 } from '@/services/projects'
 import { ALL_PLANS, fetchPlanPeriods } from '@/services/planPeriods'
@@ -50,7 +50,7 @@ const createOpen = ref(false)
 const creating = ref(false)
 const createError = ref('')
 
-const confirmAction = ref(null) // { type: 'start' | 'complete' | 'delete', project }
+const confirmAction = ref(null) // { type: 'start' | 'complete' | 'delete' | 'confirm' | 'approve', project }
 const cancelTarget = ref(null)
 const blockers = ref(null) // { project, items }
 const busy = ref(false)
@@ -92,6 +92,7 @@ const counts = computed(() => {
   const result = {
     [PROJECT_STATUS.DRAFT]: 0,
     [PROJECT_STATUS.PENDING_APPROVAL]: 0,
+    [PROJECT_STATUS.BUDGET_APPROVED]: 0,
     [PROJECT_STATUS.IN_PROGRESS]: 0,
     [PROJECT_STATUS.COMPLETED]: 0,
     [PROJECT_STATUS.CANCELLED]: 0,
@@ -195,7 +196,7 @@ onMounted(async () => {
     router.replace({ query })
   }
   if (route.query.confirmed === '1') {
-    showNotice('ยืนยันโครงการแล้ว — เปลี่ยนสถานะเป็น "รอดำเนินการ"')
+    showNotice('ยืนยันโครงการแล้ว — เปลี่ยนสถานะเป็น "บรรจุแผนพัฒนาท้องถิ่น"')
     const query = { ...route.query }
     delete query.confirmed
     router.replace({ query })
@@ -279,6 +280,10 @@ function handleComplete(project) {
   confirmAction.value = { type: 'complete', project }
 }
 
+function handleApprove(project) {
+  confirmAction.value = { type: 'approve', project }
+}
+
 function handleCancel(project) {
   cancelTarget.value = project
   actionError.value = ''
@@ -306,16 +311,24 @@ const confirmText = computed(() => {
   }
   if (action.type === 'complete') {
     return {
-      title: 'เสร็จสิ้นโครงการ',
-      message: `${action.project.name}\nระบบจะเปลี่ยนสถานะเป็น "เสร็จสิ้นโครงการ" และล็อกข้อมูลแท็บ 1–3`,
-      confirmLabel: 'ยืนยันเสร็จสิ้น',
+      title: 'ดำเนินการเสร็จสิ้น',
+      message: `${action.project.name}\nระบบจะเปลี่ยนสถานะเป็น "ดำเนินการเสร็จสิ้น" และล็อกข้อมูลแท็บ 1–3`,
+      confirmLabel: 'ยืนยันดำเนินการเสร็จสิ้น',
+      tone: 'primary',
+    }
+  }
+  if (action.type === 'approve') {
+    return {
+      title: 'อนุมัติงบประมาณ',
+      message: `${action.project.name}\nระบบจะเปลี่ยนสถานะจาก "บรรจุแผนพัฒนาท้องถิ่น" เป็น "อนุมัติงบประมาณ"`,
+      confirmLabel: 'ยืนยันอนุมัติงบประมาณ',
       tone: 'primary',
     }
   }
   if (action.type === 'confirm') {
     return {
       title: 'ยืนยันโครงการ',
-      message: `${action.project.name}\nระบบจะเปลี่ยนสถานะจาก "ฉบับร่าง" เป็น "รอดำเนินการ" และเผยแพร่ให้ประชาชนเห็น`,
+      message: `${action.project.name}\nระบบจะเปลี่ยนสถานะจาก "ฉบับร่าง" เป็น "บรรจุแผนพัฒนาท้องถิ่น" และเผยแพร่ให้ประชาชนเห็น`,
       confirmLabel: 'ยืนยันโครงการ',
       tone: 'primary',
     }
@@ -337,10 +350,13 @@ async function confirmActionRun() {
   try {
     if (action.type === 'complete') {
       await completeProject(action.project.id)
-      showNotice(`ปิดโครงการ "${action.project.name}" เป็นเสร็จสิ้นแล้ว`)
+      showNotice(`ดำเนินการโครงการ "${action.project.name}" เสร็จสิ้นแล้ว`)
+    } else if (action.type === 'approve') {
+      await approveProjectBudget(action.project.id)
+      showNotice(`อนุมัติงบประมาณโครงการ "${action.project.name}" แล้ว — อยู่ในสถานะอนุมัติงบประมาณ`)
     } else if (action.type === 'confirm') {
       await confirmDraftProject(action.project.id)
-      showNotice(`ยืนยันโครงการ "${action.project.name}" แล้ว — อยู่ในสถานะรอดำเนินการ`)
+      showNotice(`ยืนยันโครงการ "${action.project.name}" แล้ว — อยู่ในสถานะบรรจุแผนพัฒนาท้องถิ่น`)
     } else {
       await softDeleteProject(action.project.id)
       showNotice(`ลบโครงการ "${action.project.name}" แล้ว`)
@@ -455,6 +471,7 @@ function goToForm(project) {
           @start="handleStart"
           @complete="handleComplete"
           @confirm="handleConfirmDraft"
+          @approve="handleApprove"
           @cancel="handleCancel"
           @delete="handleDelete"
         />

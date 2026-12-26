@@ -18,6 +18,10 @@ const STATUS_STYLE = {
     chip: 'bg-[#FEF3C7] text-[#92400E]',
     dot: 'bg-[#F2B705]',
   },
+  [PROJECT_STATUS.BUDGET_APPROVED]: {
+    chip: 'bg-[#EDE9FE] text-[#5B21B6]',
+    dot: 'bg-[#8B5CF6]',
+  },
   [PROJECT_STATUS.IN_PROGRESS]: {
     chip: 'bg-[#DBEAFE] text-[#1D4ED8]',
     dot: 'bg-[#3B82F6]',
@@ -346,7 +350,7 @@ onUnmounted(() => {
                   class="leading-relaxed text-[#505F76]"
                   :class="objectiveExpanded ? '' : 'line-clamp-3'"
                 >
-                  <span class="font-semibold text-[#181C1B]">วัตถุประสงค์: </span>{{ project.objective || '-' }}
+                  <span class="font-semibold text-[#181C1B]">ปัญหา/ความต้องการ: </span>{{ project.objective || '-' }}
                 </p>
                 <button
                   v-if="project.objective && objectiveOverflow"

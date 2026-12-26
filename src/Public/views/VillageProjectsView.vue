@@ -36,6 +36,12 @@ const STATUS_STYLE = {
     top: 'bg-[#F2B705]',
     bar: 'bg-[#F2B705]',
   },
+  [PROJECT_STATUS.BUDGET_APPROVED]: {
+    chip: 'bg-[#EDE9FE] text-[#5B21B6]',
+    dot: 'bg-[#8B5CF6]',
+    top: 'bg-[#8B5CF6]',
+    bar: 'bg-[#8B5CF6]',
+  },
   [PROJECT_STATUS.IN_PROGRESS]: {
     chip: 'bg-[#DBEAFE] text-[#1D4ED8]',
     dot: 'bg-[#3B82F6]',
@@ -59,6 +65,7 @@ const STATUS_STYLE = {
 const FILTERS = [
   { id: 'ALL', label: 'ทั้งหมด' },
   { id: PROJECT_STATUS.PENDING_APPROVAL, label: STATUS_LABEL[PROJECT_STATUS.PENDING_APPROVAL] },
+  { id: PROJECT_STATUS.BUDGET_APPROVED, label: STATUS_LABEL[PROJECT_STATUS.BUDGET_APPROVED] },
   { id: PROJECT_STATUS.IN_PROGRESS, label: STATUS_LABEL[PROJECT_STATUS.IN_PROGRESS] },
   { id: PROJECT_STATUS.COMPLETED, label: STATUS_LABEL[PROJECT_STATUS.COMPLETED] },
   { id: PROJECT_STATUS.CANCELLED, label: STATUS_LABEL[PROJECT_STATUS.CANCELLED] },
@@ -180,6 +187,7 @@ const summary = computed(() => {
   const statusCount = (status) => list.filter((project) => project.status === status).length
   const statusItems = [
     { status: PROJECT_STATUS.PENDING_APPROVAL, label: STATUS_LABEL[PROJECT_STATUS.PENDING_APPROVAL] },
+    { status: PROJECT_STATUS.BUDGET_APPROVED, label: STATUS_LABEL[PROJECT_STATUS.BUDGET_APPROVED] },
     { status: PROJECT_STATUS.IN_PROGRESS, label: STATUS_LABEL[PROJECT_STATUS.IN_PROGRESS] },
     { status: PROJECT_STATUS.COMPLETED, label: STATUS_LABEL[PROJECT_STATUS.COMPLETED] },
   ].map((item) => ({ ...item, dot: statusStyle(item.status).dot, count: statusCount(item.status) }))

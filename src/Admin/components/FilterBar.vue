@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { FISCAL_YEAR_FILTER } from '@/shared/constants/project'
 import { PROJECT_STATUS, STATUS_SHORT_LABEL } from '@/shared/constants/status'
 import { ALL_PLANS } from '@/services/planPeriods'
-import { villageLabel } from '@/shared/utils/village'
+import { villageFullLabel } from '@/shared/utils/village'
 import AdminIcon from './icons/AdminIcon.vue'
 
 const props = defineProps({
@@ -29,12 +29,14 @@ const statusChips = computed(() => {
     ? [
         PROJECT_STATUS.DRAFT,
         PROJECT_STATUS.PENDING_APPROVAL,
+        PROJECT_STATUS.BUDGET_APPROVED,
         PROJECT_STATUS.IN_PROGRESS,
         PROJECT_STATUS.COMPLETED,
         PROJECT_STATUS.CANCELLED,
       ]
     : [
         PROJECT_STATUS.PENDING_APPROVAL,
+        PROJECT_STATUS.BUDGET_APPROVED,
         PROJECT_STATUS.IN_PROGRESS,
         PROJECT_STATUS.COMPLETED,
         PROJECT_STATUS.CANCELLED,
@@ -64,7 +66,7 @@ const statusChips = computed(() => {
         >
           <option value="">ทุกหมู่บ้าน</option>
           <option v-for="village in villages" :key="village.village_id" :value="village.village_id">
-            {{ villageLabel(village.village_name) }} หมู่ {{ village.moo_no }}
+            {{ villageFullLabel(village.village_name, village.moo_no, village.subdistrict) }}
           </option>
         </select>
         <AdminIcon

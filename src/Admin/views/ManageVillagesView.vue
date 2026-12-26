@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { villageLabel } from '@/shared/utils/village'
+import { villageFullLabel } from '@/shared/utils/village'
 import { MASTER_KINDS, MASTER_ORDER } from '@/shared/constants/masterData'
 import { fetchMasterCounts } from '@/services/masterData'
 import {
@@ -119,7 +119,7 @@ const deleting = ref(false)
 const deleteError = ref('')
 
 function villageLabelOf(village) {
-  return `${villageLabel(village.name)} หมู่ ${village.mooNo}`
+  return villageFullLabel(village.name, village.mooNo, village.subdistrict)
 }
 
 async function confirmDelete() {
@@ -189,12 +189,17 @@ async function handleSubmit(payload) {
       await updateVillage(editing.value.id, {
         name: payload.name,
         mooNo: payload.mooNo,
+        subdistrict: payload.subdistrict,
         isActive: payload.isActive,
       })
-      showNotice(`บันทึกการแก้ไข "${villageLabel(payload.name)} หมู่ ${payload.mooNo}" แล้ว`)
+      showNotice(
+        `บันทึกการแก้ไข "${villageFullLabel(payload.name, payload.mooNo, payload.subdistrict)}" แล้ว`,
+      )
     } else {
       await createVillage(payload)
-      showNotice(`เพิ่ม "${villageLabel(payload.name)} หมู่ ${payload.mooNo}" เรียบร้อยแล้ว`)
+      showNotice(
+        `เพิ่ม "${villageFullLabel(payload.name, payload.mooNo, payload.subdistrict)}" เรียบร้อยแล้ว`,
+      )
     }
     formOpen.value = false
     editing.value = null
@@ -287,7 +292,7 @@ async function handleSubmit(payload) {
                   village.isActive ? 'text-[#181C1B]' : 'text-[#9AA5A0]',
                 ]"
               >
-                {{ villageLabel(village.name) }} หมู่ {{ village.mooNo }}
+                {{ villageFullLabel(village.name, village.mooNo, village.subdistrict) }}
               </h2>
               <span
                 v-if="!village.isActive"
