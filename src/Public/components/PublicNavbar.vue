@@ -6,7 +6,7 @@ import logo from '@/assets/logo.png'
 <template>
   <header class="sticky top-0 z-20 border-b border-[#BFC9C3]/60 bg-white">
     <div class="mx-auto flex h-[51px] w-full max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
-      <RouterLink to="/public/villages" class="flex min-w-0 items-center gap-[7px]">
+      <RouterLink to="/" class="flex min-w-0 items-center gap-[7px]">
         <img :src="logo" alt="" class="h-[29px] w-[29px] shrink-0" />
         <span class="truncate text-[14px] font-normal leading-none text-[#181C1B] sm:text-[15px]">
           ระบบติดตามโครงการ

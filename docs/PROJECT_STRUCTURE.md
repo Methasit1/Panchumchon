@@ -42,13 +42,13 @@
 ## 2. ฟีเจอร์ที่มีในระบบ
 
 ### ฝั่งประชาชน
-- หน้าเลือกหมู่บ้าน (แสดงทุกหมู่บ้านที่เปิดใช้งาน + จำนวนโครงการ)
-- หน้าโครงการทั้งหมด (ทุกหมู่บ้านในหน้าเดียว กรองปี/สถานะ/ค้นหาได้)
-- หน้าโครงการรายหมู่บ้าน (กรองตามปีงบประมาณ)
+- หน้าแรก `/` แบบ landing page: แบนเนอร์ + ตัวเลขจริง, การ์ดหมู่บ้าน 13 แห่งจัดกลุ่มตามตำบล, แผนที่ดูอย่างเดียว, เกี่ยวกับแผนชุมชน, ผลงานในชุมชน
+- หน้าโครงการรายหมู่บ้าน (กรองค้นหา/ช่วงปีแผน/สถานะ, ตารางเรียงตามลำดับโครงการ, แผนที่หมู่บ้าน)
 - หน้ารายละเอียดโครงการ: ข้อมูล, สถานะ, งบประมาณ, กำหนดการ, หน่วยงาน, ไฟล์แนบ (ดูรูป/ดาวน์โหลด)
+- หน้าสถิติและภาพรวม `/public/statistics` (ตัวกรองแผน/ปี, KPI, กราฟ, สรุปรายหมู่บ้าน)
 - เรียงโครงการตามหมู่บ้าน → **ลำดับโครงการ** และแสดงป้าย "ลำดับที่ N"
 - ธีมสว่าง/มืด/ตามระบบ (ครอบคลุมทุกหน้า รวมกราฟ/แผนที่)
-- Responsive รองรับมือถือ
+- Responsive รองรับมือถือ (หน้าแรกมีแท็บเลือกตำบล + การ์ด 3 คอลัมน์; พื้นหลังเต็มจอคอม เนื้อหากึ่งกลาง)
 
 ### ฝั่งเจ้าหน้าที่
 - Login ด้วยอีเมล/รหัสผ่าน (Supabase Auth) + ตรวจ role `ADMIN`
@@ -131,7 +131,7 @@ npm run preview   # เปิด preview ของ build
 
 ```
 Panchumchon/
-├─ docs/                      เอกสาร (ไฟล์นี้ + DATABASE.md)
+├─ docs/                      เอกสาร (ไฟล์นี้ + DATABASE.md + BRANCHES.md + SQL_MIGRATIONS.md)
 ├─ src/
 │  ├─ main.js                 จุดเริ่มแอป
 │  ├─ App.vue                 layout กลาง + header ฝั่งประชาชน
@@ -143,12 +143,12 @@ Panchumchon/
 │  │  ├─ views/               หน้าจอฝั่งเจ้าหน้าที่
 │  │  └─ components/          คอมโพเนนต์เฉพาะ admin
 │  ├─ Public/
-│  │  ├─ views/               หน้าจอฝั่งประชาชน
-│  │  └─ components/          navbar ฝั่งประชาชน
+│  │  ├─ views/               หน้าจอฝั่งประชาชน (หน้าแรก/รายหมู่บ้าน/รายละเอียด + หน้าที่ซ่อนไว้)
+│  │  └─ components/          แผนที่อ่านอย่างเดียว, ตารางโครงการ, ภาพวาดหมู่บ้าน, navbar
 │  ├─ shared/                 ของที่ใช้ร่วมกัน
 │  │  ├─ components/          แบนเนอร์อัปเดต, placeholder
 │  │  ├─ composables/         useTheme, useAppUpdate
-│  │  ├─ constants/           สถานะ/สี/ตัวเลือก
+│  │  ├─ constants/           สถานะ/สี/ตัวเลือก/พิกัดหมู่บ้าน (villageLocations.js)
 │  │  ├─ utils/               ฟังก์ชันช่วย (วันที่, เลข, GPS, ค้นหา)
 │  │  └─ views/               NotFound, RoutePlaceholder
 │  └─ assets/                 ฟอนต์, โลโก้, CSS หลัก
@@ -179,8 +179,9 @@ Panchumchon/
 | `README.md` | เอกสารหลักของโปรเจกต์ | สถานะ, วิธีรัน, ทดสอบ, changelog |
 | `docs/DATABASE.md` | เอกสารฐานข้อมูล | ตาราง/ความสัมพันธ์/RLS/ตัวอย่าง query (อ้างอิง backup v2) |
 | `docs/PROJECT_STRUCTURE.md` | เอกสารนี้ | อธิบายทุกไฟล์/เส้นทาง/data flow |
+| `docs/BRANCHES.md` | สรุป branch ทั้งหมด | รายชื่อ branch/commit/สถานะ + วิธีสลับไปใช้ระบบเก่า `legacy/pre-landing` หรือทำงานต่อบน `title` |
 | `docs/SQL_MIGRATIONS.md` | index ของ SQL migration | ลำดับการรัน + สิ่งที่ตรวจสอบได้ |
-| `supabase/migrations/*.sql` | migration ทั้งหมด (0001–0011) | ใช้กับ DB ที่มีฐานเดิมอยู่แล้ว / project ใหม่ใช้ backup v2 |
+| `supabase/migrations/*.sql` | migration ทั้งหมด (0001–0014) | ใช้กับ DB ที่มีฐานเดิมอยู่แล้ว / project ใหม่ใช้ backup v2 |
 
 > ไฟล์ schema หลัก (`supabase_tables.sql`, `supabase_policies.sql`) และไฟล์รวม
 > **ไม่ได้อยู่ใน repo** — เก็บไว้ที่เครื่องผู้ดูแล
@@ -192,8 +193,8 @@ Panchumchon/
 | ไฟล์ | หน้าที่ | จุดสำคัญ |
 |---|---|---|
 | `src/main.js` | สร้าง Vue app, ติด router, เริ่ม auth listener, prefetch หมู่บ้าน, init ธีม | รอ `router.isReady()` ก่อน mount เพื่อกันเห็น header ผิดแวบ |
-| `src/App.vue` | Layout กลาง | ถ้าเป็นโซน admin หรือหน้า standalone จะไม่แสดง header ประชาชน; ฝั่งประชาชนมี header โลโก้ + `ThemeToggle`; แสดง `AppUpdateBanner` ทุกหน้า |
-| `src/router/index.js` | นิยาม route ทั้งหมด + guard | guard ตรวจ `area === 'admin'` แล้วเรียก `refreshAuth()`; ถ้าไม่ผ่าน → ไป `/admin/login?redirect=...` |
+| `src/App.vue` | Layout กลาง | ถ้าเป็นโซน admin หรือหน้า standalone จะไม่แสดง header ประชาชน; ฝั่งประชาชนมี header โลโก้ + “แผนชุมชน | เทศบาลตำบลเชียงม่วน” (ลิงก์ `/`) + เมนู “เกี่ยวกับแผนชุมชน” (`/#about`) + “ดูกราฟ” (`/public/statistics`) + `ThemeToggle`, `<main class="w-full">` ให้พื้นหลังเต็มจอ; logout ไป `/`; แสดง `AppUpdateBanner` ทุกหน้า |
+| `src/router/index.js` | นิยาม route ทั้งหมด + guard + scrollBehavior | guard ตรวจ `area === 'admin'` แล้วเรียก `refreshAuth()`; ถ้าไม่ผ่าน → ไป `/admin/login?redirect=...`; hash link เลื่อนแบบ smooth พร้อม offset header |
 | `src/store/auth.js` | สถานะ auth ระดับแอป | เก็บ `session`, `profile`, `isAdmin`, `authReady`; ฟังก์ชัน `login`, `logout`, `refreshAuth`, `startAuthListener` |
 
 ---
@@ -289,13 +290,20 @@ Panchumchon/
 
 | ไฟล์ | เส้นทาง | หน้าที่ | จุดสำคัญ |
 |---|---|---|---|
-| `PublicNavbar.vue` | — | navbar ฝั่งประชาชน | โลโก้ + ชื่อระบบ + ลิงก์หน้าแรก/โครงการทั้งหมด |
-| `VillageSelectView.vue` | `/public/villages` | เลือกหมู่บ้าน | แสดงจำนวนโครงการต่อหมู่บ้าน, ใช้ cache จาก `public.js`, มี error state |
-| `AllProjectsView.vue` | `/public/projects` | โครงการทั้งหมด | กรองปี/สถานะ/ค้นหา, เลือกหมู่บ้าน, แบ่งหน้า/โหลดเพิ่ม |
-| `VillageProjectsView.vue` | `/public/villages/:villageId/projects` | โครงการรายหมู่บ้าน | กรองปีจาก URL + ปีที่มีข้อมูลจริง, แสดงการ์ดสรุป |
-| `ProjectDetailView.vue` | `/public/projects/:projectId` | รายละเอียดโครงการ | แสดงเฉพาะข้อมูลที่เปิดเผย, ไฟล์แนบ/รูปภาพ + lightbox, ไม่มีปุ่มแก้ไข |
+| `PublicNavbar.vue` | — | navbar ฝั่งประชาชน (ไม่ได้แสดงในหน้าปัจจุบัน) | โลโก้ + ชื่อระบบ + ลิงก์หน้าแรก `/` |
+| `PublicMap.vue` | — | แผนที่ Leaflet แบบดูอย่างเดียว | ปักหมุดหลายจุด/จุดเดียว, ปิด drag/ซูม/คลิก/คีย์บอร์ดและปุ่มควบคุม, ใช้ `villageLocations.js` เป็นพิกัดเริ่มต้น |
+| `PublicProjectTable.vue` | — | ตารางโครงการฝั่งประชาชน | สไตล์เดียวกับ `Admin/components/ProjectTable.vue`, คอลัมน์ลำดับ/ชื่อโครงการ-ปัญหา/ปีที่เสนอ/งบ/สถานะ, แบ่งหน้า, คลิกแถวหรือ Enter ไปรายละเอียด |
+| `VillageArt.vue` | — | ภาพวาดหมู่บ้านแบบเส้นมือ (SVG 7 ฉาก) | ใช้ในหน้าแรก/หน้าหมู่บ้าน/ภาพประกอบการ์ดผลงาน |
+| `LandingView.vue` | `/` (`public-home`) | หน้าแรกของเว็บไซต์ | Hero + panorama โทนกระดาษ/เขียว + ตัวเลขจริง, การ์ดหมู่บ้าน 13 แห่งจัดกลุ่มตามตำบล (มือถือเป็นแท็บตำบล + การ์ด 3 คอลัมน์), แผนที่ 13 หมุด, เกี่ยวกับแผนชุมชน (`#about`) 2 ย่อหน้า, ผลงานในชุมชนสุ่ม 3 การ์ดจาก `COMPLETED` (รูปหลังปรับปรุงหรือภาพประกอบ) |
+| `VillageProjectsView.vue` | `/public/villages/:villageId/projects` (`public-projects`) | โครงการรายหมู่บ้าน | ไม่กรอง/ดึงตามปีงบประมาณแล้ว; กรองค้นหา/ช่วงปีแผน/สถานะ (query `q`, `plan`, `status`), การ์ดสรุป 3 ใบ, ตารางเรียงตาม `ranking`, แผนที่หมู่บ้าน 1 หมุด |
+| `ProjectDetailView.vue` | `/public/projects/:projectId` (`public-project-detail`) | รายละเอียดโครงการ | แสดงเฉพาะข้อมูลที่เปิดเผย, ไฟล์แนบ/รูปภาพ + lightbox, ไม่มีปุ่มแก้ไข; ปุ่มย้อนกลับไปหน้าหมู่บ้านหรือหน้าแรก |
+| `VillageSelectView.vue` | ซ่อน (เดิม `/public/villages` → redirect `/`) | เลือกหมู่บ้าน | ยังเก็บไฟล์ไว้ ไม่ได้ผูกเข้า router |
+| `AllProjectsView.vue` | ซ่อน (เดิม `/public/projects` → redirect `/`) | โครงการทั้งหมด | ยังเก็บไฟล์ไว้ ไม่ได้ผูกเข้า router |
+| `PublicStatisticsView.vue` | `/public/statistics` (`public-statistics`) | สถิติและภาพรวม | เปิดใช้อีกครั้งสำหรับเมนู “ดูกราฟ” และหน้าแรก; ตัวกรองแผน/ปี, KPI, กราฟ, ตาราง/การ์ดรายหมู่บ้าน |
 
 **หลักการฝั่งประชาชน:** อ่านอย่างเดียว, ไม่มีฟอร์มแก้ไข, ไม่แสดงข้อมูลที่ถูกลบ/ปิดใช้งาน
+พิกัดหมู่บ้านทั้ง 13 แห่งเป็นค่าคงที่ใน `src/shared/constants/villageLocations.js` (คีย์ `ตำบล:หมู่ที่`)
+โดยไม่เก็บในฐานข้อมูล
 
 ---
 
@@ -323,6 +331,7 @@ Panchumchon/
 | `colors.js` | `STATUS_COLOR`, `STATUS_BADGE`, `STATUS_DOT` — สีของแต่ละสถานะ |
 | `project.js` | `STRUCTURE_STATUS_OPTIONS`, `PROJECT_STATUS_GUIDE`, `STATUS_SORT_ORDER`, `MANAGE_PAGE_SIZE`, `FISCAL_YEAR_FILTER` |
 | `masterData.js` | `MASTER_KINDS` (path/ชื่อ/ตารางของข้อมูลพื้นฐานแต่ละชนิด), `MASTER_ORDER`, `MASTER_SUBTITLE` |
+| `villageLocations.js` | `VILLAGE_LOCATIONS` (พิกัดละติจูด/ลองจิจูดหมู่บ้าน 13 แห่งตาม `ตำบล:หมู่ที่`), `MAP_DEFAULT_CENTER`, `getVillageLocation(village)` |
 
 #### utils
 
@@ -361,9 +370,10 @@ Panchumchon/
 
 | Path | Name | Component | ต้องล็อกอิน | Layout |
 |---|---|---|---|---|
-| `/` | — | redirect → `/public/villages` | ไม่ | — |
-| `/public/villages` | `public-villages` | `VillageSelectView` | ไม่ | public header |
-| `/public/projects` | `public-all-projects` | `AllProjectsView` | ไม่ | public header |
+| `/` | `public-home` | `LandingView` | ไม่ | public header |
+| `/public/villages` | `public-villages` | redirect → `/` (ไฟล์ `VillageSelectView` เก็บไว้) | ไม่ | — |
+| `/public/projects` | `public-all-projects` | redirect → `/` (ไฟล์ `AllProjectsView` เก็บไว้) | ไม่ | — |
+| `/public/statistics` | `public-statistics` | `PublicStatisticsView` | ไม่ | public header |
 | `/public/villages/:villageId/projects` | `public-projects` | `VillageProjectsView` | ไม่ | public header |
 | `/public/projects/:projectId` | `public-project-detail` | `ProjectDetailView` | ไม่ | public header |
 | `/admin/login` | `admin-login` | `LoginView` | ไม่ | standalone |
@@ -461,14 +471,21 @@ ManageProjectsView
 ### 8.4 ประชาชนดูข้อมูล
 
 ```
-VillageSelectView
+LandingView (/)
   → listVillages()  [cache 60 วิ + localStorage]
+      → การ์ดหมู่บ้าน 13 แห่ง (จัดกลุ่มตามตำบล) + แผนที่ 13 หมุด (พิกัดจาก villageLocations.js)
+  → listAllProjects()
+      → กรอง COMPLETED → สุ่ม 3 โครงการ → getPublicProjectById(id) ขอรูปหลังปรับปรุง
   → เลือกหมู่บ้าน → /public/villages/:id/projects
-      → listProjectsByVillage(villageId, { year })
+      → getVillage(id) + listProjectsByVillage(id)   [ไม่ระบุปี]
+      → กรองคำค้น/ช่วงปีแผน/สถานะ → เรียงตาม ranking → ตาราง + แผนที่หมู่บ้าน 1 หมุด
   → เลือกโครงการ → /public/projects/:id
       → getPublicProjectById(id)
           → project + งบ + แผน + หน่วยงาน + ไฟล์แนบ + หมายเหตุ
       → getPublicAttachmentUrl(path)  [signed URL]
+  → เมนู “ดูกราฟ” / ลิงก์หน้าแรก → /public/statistics
+      → listAllProjects() + summarizePublicStatistics()
+      → กราฟสถานะ/งบรายปี + สรุปรายหมู่บ้าน
 ```
 
 ### 8.5 การเปลี่ยนสถานะโครงการ
@@ -582,7 +599,8 @@ VillageSelectView
 
 - [ ] `npm run build` ผ่าน ไม่มี error
 - [ ] ตั้ง env บน Vercel ครบ (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`)
-- [ ] ทดสอบ public 3–4 หน้า (เลือกหมู่บ้าน, โครงการทั้งหมด, รายหมู่บ้าน, รายละเอียด)
+- [ ] ทดสอบ public (หน้าแรก `/`, รายหมู่บ้าน, รายละเอียด, สถิติ `/public/statistics`) + ตรวจว่า `/public/villages`, `/public/projects` redirect ไป `/`
+- [ ] ทดสอบ navbar (เกี่ยวกับแผนชุมชนเลื่อนไป `#about`, ดูกราฟไป `/public/statistics`) และพื้นหลังเต็มจอ/ไม่ล้นแนวนอนที่ 320/390/768/1440px
 - [ ] ทดสอบ login → dashboard → จัดการโครงการ → ฟอร์ม → อัปโหลดไฟล์ชื่อไทย
 - [ ] ทดสอบเปลี่ยนสถานะ (เริ่ม/เสร็จ/ยกเลิก) และ soft delete
 - [ ] ทดสอบโหมดมืด/สว่าง/ตามระบบ ทุกหน้าหลัก
@@ -596,4 +614,5 @@ VillageSelectView
 ## 14. เอกสารที่เกี่ยวข้อง
 
 - [`README.md`](../README.md) — สถานะโปรเจกต์, วิธีรัน, ประวัติการเปลี่ยนแปลง
+- [`docs/BRANCHES.md`](./BRANCHES.md) — สรุป branch ทั้งหมด (main / title / legacy/pre-landing / fana ฯลฯ) และวิธีสลับ/กู้คืน
 - [`docs/DATABASE.md`](./DATABASE.md) — โครงสร้างฐานข้อมูลทุกตาราง, RLS, Storage, ตัวอย่าง query

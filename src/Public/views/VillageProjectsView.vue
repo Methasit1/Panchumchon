@@ -1,13 +1,16 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import PublicNavbar from '@/Public/components/PublicNavbar.vue'
+import VillageArt from '@/Public/components/VillageArt.vue'
+import PublicMap from '@/Public/components/PublicMap.vue'
+import PublicProjectTable from '@/Public/components/PublicProjectTable.vue'
 import { PROJECT_STATUS, STATUS_LABEL } from '@/shared/constants/status'
+import { getVillageLocation } from '@/shared/constants/villageLocations'
 import { ALL_PLANS, planPeriodLabel } from '@/services/planPeriods'
 import { formatNumber } from '@/shared/utils/format'
 import { compareByRankingThenStatus } from '@/shared/utils/ranking'
+import { villageLabel } from '@/shared/utils/village'
 import {
-  UNAPPROVED_YEAR,
   getCachedProjects,
   getCachedVillage,
   getVillage,
@@ -18,48 +21,12 @@ const route = useRoute()
 const router = useRouter()
 const villageId = computed(() => String(route.params.villageId ?? ''))
 
-function yearFromQuery() {
-  const raw = route.query.year
-  if (raw === undefined || raw === '') return ''
-  const text = String(raw)
-  if (text === UNAPPROVED_YEAR || text === 'none') return UNAPPROVED_YEAR
-  const value = Number(text)
-  return Number.isFinite(value) && value > 0 ? value : ''
-}
-
-// ปีที่โชว์ใน dropdown: ใช้ปีที่มีการอนุมัติจริงใน DB + ปีจาก URL เพื่อให้ลิงก์ที่แชร์ไว้ไม่พัง
-
-const STATUS_STYLE = {
-  [PROJECT_STATUS.PENDING_APPROVAL]: {
-    chip: 'bg-[#FEF3C7] text-[#92400E]',
-    dot: 'bg-[#F2B705]',
-    top: 'bg-[#F2B705]',
-    bar: 'bg-[#F2B705]',
-  },
-  [PROJECT_STATUS.BUDGET_APPROVED]: {
-    chip: 'bg-[#EDE9FE] text-[#5B21B6]',
-    dot: 'bg-[#8B5CF6]',
-    top: 'bg-[#8B5CF6]',
-    bar: 'bg-[#8B5CF6]',
-  },
-  [PROJECT_STATUS.IN_PROGRESS]: {
-    chip: 'bg-[#DBEAFE] text-[#1D4ED8]',
-    dot: 'bg-[#3B82F6]',
-    top: 'bg-[#3B82F6]',
-    bar: 'bg-[#3B82F6]',
-  },
-  [PROJECT_STATUS.COMPLETED]: {
-    chip: 'bg-[#DCFCE7] text-[#166534]',
-    dot: 'bg-[#2E9E5B]',
-    top: 'bg-[#2E9E5B]',
-    bar: 'bg-[#2E9E5B]',
-  },
-  [PROJECT_STATUS.CANCELLED]: {
-    chip: 'bg-[#FEE2E2] text-[#991B1B]',
-    dot: 'bg-[#F87171]',
-    top: 'bg-[#F87171]',
-    bar: 'bg-[#F87171]',
-  },
+const STATUS_DOT = {
+  [PROJECT_STATUS.PENDING_APPROVAL]: 'bg-[#F2B705]',
+  [PROJECT_STATUS.BUDGET_APPROVED]: 'bg-[#8B5CF6]',
+  [PROJECT_STATUS.IN_PROGRESS]: 'bg-[#3B82F6]',
+  [PROJECT_STATUS.COMPLETED]: 'bg-[#2E9E5B]',
+  [PROJECT_STATUS.CANCELLED]: 'bg-[#F87171]',
 }
 
 const FILTERS = [
@@ -76,23 +43,44 @@ function parseStatusQuery(raw) {
   return FILTERS.some((item) => item.id === value) ? value : 'ALL'
 }
 
+const PAGE_SIZE = 10
+
 const activeFilter = ref(parseStatusQuery(route.query.status))
 const village = ref(null)
 const projects = ref([])
 const loading = ref(true)
 const errorMessage = ref('')
 const page = ref(1)
-const PAGE_SIZE = 6
 
-const selectedYear = ref(yearFromQuery())
 const selectedPlan = ref(route.query.plan ? String(route.query.plan) : ALL_PLANS)
 const searchQuery = ref(String(route.query.q ?? ''))
 
-const activeYear = computed(() => {
-  const value = selectedYear.value
-  if (value === '' || value == null) return null
-  if (value === UNAPPROVED_YEAR) return UNAPPROVED_YEAR
-  return Number(value)
+const villageHeading = computed(() => {
+  const current = village.value
+  if (!current) return 'หมู่บ้าน'
+  return current.rawName ? villageLabel(current.rawName) : current.name || 'หมู่บ้าน'
+})
+
+const villageMeta = computed(() => {
+  const current = village.value
+  if (!current) return ''
+  const parts = []
+  if (current.mooNo != null) parts.push(`หมู่ที่ ${current.mooNo}`)
+  if (current.subdistrict) parts.push(`ต.${current.subdistrict}`)
+  return parts.join(' · ')
+})
+
+const mapMarkers = computed(() => {
+  const location = getVillageLocation(village.value)
+  if (!location || !village.value) return []
+  return [
+    {
+      id: village.value.id,
+      latitude: location.latitude,
+      longitude: location.longitude,
+      label: villageHeading.value,
+    },
+  ]
 })
 
 const selectedPlanRange = computed(() => {
@@ -101,19 +89,6 @@ const selectedPlanRange = computed(() => {
   if (!Number.isFinite(start) || start <= 0) return null
   return { start, end: Number.isFinite(end) && end >= start ? end : start }
 })
-
-// เหมือนฝั่งเจ้าหน้าที่: เลือกช่วงปีแผนแล้ว → แสดงทุกปีในช่วงนั้น
-// ถ้ายังไม่เลือกแผน ("ทุกแผน") → ไม่แสดงรายการปี
-const yearOptions = computed(() => {
-  const range = selectedPlanRange.value
-  if (!range) return []
-
-  const list = []
-  for (let value = range.end; value >= range.start; value -= 1) list.push(value)
-  return list
-})
-
-const villageName = computed(() => village.value?.name || 'หมู่บ้าน')
 
 const planOptions = computed(() => {
   const map = new Map()
@@ -186,127 +161,62 @@ const summary = computed(() => {
 
   const statusCount = (status) => list.filter((project) => project.status === status).length
   const statusItems = [
-    { status: PROJECT_STATUS.PENDING_APPROVAL, label: STATUS_LABEL[PROJECT_STATUS.PENDING_APPROVAL] },
-    { status: PROJECT_STATUS.BUDGET_APPROVED, label: STATUS_LABEL[PROJECT_STATUS.BUDGET_APPROVED] },
-    { status: PROJECT_STATUS.IN_PROGRESS, label: STATUS_LABEL[PROJECT_STATUS.IN_PROGRESS] },
-    { status: PROJECT_STATUS.COMPLETED, label: STATUS_LABEL[PROJECT_STATUS.COMPLETED] },
-  ].map((item) => ({ ...item, dot: statusStyle(item.status).dot, count: statusCount(item.status) }))
-
-  statusItems.push({
-    status: PROJECT_STATUS.CANCELLED,
-    label: STATUS_LABEL[PROJECT_STATUS.CANCELLED],
-    dot: statusStyle(PROJECT_STATUS.CANCELLED).dot,
-    count: cancelledCount,
-  })
+    PROJECT_STATUS.PENDING_APPROVAL,
+    PROJECT_STATUS.BUDGET_APPROVED,
+    PROJECT_STATUS.IN_PROGRESS,
+    PROJECT_STATUS.COMPLETED,
+    PROJECT_STATUS.CANCELLED,
+  ].map((status) => ({
+    status,
+    label: STATUS_LABEL[status],
+    dot: STATUS_DOT[status],
+    count: statusCount(status),
+  }))
 
   return { budgetTotal, count, statusItems }
 })
 
-// เรียงการ์ด: โครงการที่มี Ranking ขึ้นก่อน (หมู่ 1 ครบก่อน → หมู่ 2)
-// โครงการที่ไม่มี Ranking ไปท้ายสุด แล้วเรียงตามสถานะ
+// เรียงตาม ranking ก่อน (เหมือนหน้าฝั่งเจ้าหน้าที่) โครงการที่ไม่มี ranking ไปท้ายสุด
 const orderedProjects = computed(() =>
   [...visibleProjects.value].sort(compareByRankingThenStatus),
 )
 
-const totalPages = computed(() => Math.max(1, Math.ceil(orderedProjects.value.length / PAGE_SIZE)))
+const lastPage = computed(() => Math.max(1, Math.ceil(orderedProjects.value.length / PAGE_SIZE)))
 
-const pagedProjects = computed(() => {
-  const safePage = Math.min(Math.max(1, page.value), totalPages.value)
-  const start = (safePage - 1) * PAGE_SIZE
-  return orderedProjects.value.slice(start, start + PAGE_SIZE)
-})
+const emptyText = computed(() =>
+  hasActiveFilters.value ? 'ไม่พบโครงการตามเงื่อนไขที่เลือก' : 'ยังไม่มีโครงการในหมู่บ้านนี้',
+)
 
-const pageItems = computed(() => {
-  const total = totalPages.value
-  const current = Math.min(Math.max(1, page.value), total)
-  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1)
-
-  const items = []
-  const add = (value) => {
-    if (items[items.length - 1] !== value) items.push(value)
-  }
-
-  add(1)
-  const start = Math.max(2, current - 1)
-  const end = Math.min(total - 1, current + 1)
-  if (start > 2) add('...')
-  for (let i = start; i <= end; i += 1) add(i)
-  if (end < total - 1) add('...')
-  add(total)
-  return items
-})
-
-function statusStyle(status) {
-  return STATUS_STYLE[status] ?? STATUS_STYLE[PROJECT_STATUS.PENDING_APPROVAL]
-}
-
-function statusLabel(status) {
-  return STATUS_LABEL[status] || 'ไม่ระบุสถานะ'
-}
-
-function formatBudget(value) {
-  if (value == null || value === '') return 'รอจัดสรรงบประมาณ'
-  const num = Number(value)
-  if (!Number.isFinite(num) || num <= 0) return 'รอจัดสรรงบประมาณ'
-  return `${num.toLocaleString('th-TH', { maximumFractionDigits: 2 })} บาท`
-}
-
-// ใช้ในการ์ดสถิติ: ไม่มีข้อมูลแสดง '-' แบบหน้าหมู่บ้าน
 function formatSummaryBudget(value) {
   const amount = Number(value) || 0
   if (amount <= 0) return '-'
   return `${formatNumber(amount)} บาท`
 }
 
-function planRange(project) {
-  const start = project?.planYear
-  if (start == null) return ''
-  const end = project?.planEndYear ?? start
-  return start === end ? String(start) : `${start}–${end}`
-}
-
-function isValidYearSelection(value) {
-  if (value === '' || value == null) return true
-  if (value === UNAPPROVED_YEAR) return true
-  return yearOptions.value.includes(Number(value))
-}
-
-function sanitizeYearSelection() {
-  // กันเคส URL ใส่ปีที่ไม่มีจริง/อยู่นอกช่วงแผน; แต่ “ยังไม่ได้รับอนุมัติ” ต้องรอดแม้ query ปีพัง
-  if (!isValidYearSelection(selectedYear.value)) selectedYear.value = ''
-}
-
 const currentFiltersQuery = computed(() => {
   const query = {}
   if (searchQuery.value.trim()) query.q = searchQuery.value.trim()
   if (selectedPlan.value !== ALL_PLANS) query.plan = selectedPlan.value
-  if (selectedYear.value !== '') {
-    query.year = selectedYear.value === UNAPPROVED_YEAR ? 'none' : String(selectedYear.value)
-  }
   if (activeFilter.value !== 'ALL') query.status = activeFilter.value
   return query
 })
-
-const backLink = computed(() => ({ name: 'public-villages', query: currentFiltersQuery.value }))
 
 const hasActiveFilters = computed(
   () =>
     !!searchQuery.value.trim() ||
     selectedPlan.value !== ALL_PLANS ||
-    selectedYear.value !== '' ||
     activeFilter.value !== 'ALL',
 )
 
 function resetFilters() {
   searchQuery.value = ''
   selectedPlan.value = ALL_PLANS
-  selectedYear.value = ''
   activeFilter.value = 'ALL'
 }
 
 function syncFiltersQuery() {
   const next = currentFiltersQuery.value
-  const same = ['q', 'plan', 'year', 'status'].every(
+  const same = ['q', 'plan', 'status', 'year'].every(
     (key) => String(route.query[key] ?? '') === String(next[key] ?? ''),
   )
   if (!same) router.replace({ query: next })
@@ -322,18 +232,18 @@ async function loadData({ force = false } = {}) {
   }
 
   const cachedVillage = getCachedVillage(id)
-  const cachedProjects = getCachedProjects(id, activeYear.value)
+  const cachedProjects = getCachedProjects(id)
   if (cachedVillage) village.value = cachedVillage
   if (cachedProjects) projects.value = cachedProjects
 
-  const hasData = Boolean(village.value) || projects.value.length > 0
+  const hasData = Boolean(cachedVillage) || projects.value.length > 0
   if (!hasData) loading.value = true
   errorMessage.value = ''
 
   try {
     const [villageResult, projectsResult] = await Promise.allSettled([
       getVillage(id, { force }),
-      listProjectsByVillage(id, { force, year: activeYear.value }),
+      listProjectsByVillage(id, { force }),
     ])
 
     if (villageResult.status === 'fulfilled') {
@@ -371,58 +281,30 @@ watch(villageId, () => {
   searchQuery.value = ''
   page.value = 1
   village.value = getCachedVillage(villageId.value)
-  projects.value = getCachedProjects(villageId.value, activeYear.value) ?? []
+  projects.value = getCachedProjects(villageId.value) ?? []
   loadData()
 })
 
-watch(selectedYear, () => {
-  page.value = 1
-  syncFiltersQuery()
-  projects.value = getCachedProjects(villageId.value, activeYear.value) ?? []
-  loadData()
-})
-
-watch(selectedPlan, () => {
-  page.value = 1
-  // เปลี่ยนช่วงปีแผน → ปีงบประมาณที่เลือกต้องอยู่ในช่วงใหม่
-  if (
-    selectedYear.value !== '' &&
-    selectedYear.value !== UNAPPROVED_YEAR &&
-    !yearOptions.value.includes(Number(selectedYear.value))
-  ) {
-    selectedYear.value = ''
-  }
-  syncFiltersQuery()
-})
-
-watch(searchQuery, () => {
+watch([searchQuery, selectedPlan, activeFilter], () => {
   page.value = 1
   syncFiltersQuery()
 })
 
-watch(activeFilter, () => {
-  page.value = 1
-  syncFiltersQuery()
-})
-
-watch(totalPages, (total) => {
+watch(lastPage, (total) => {
   if (page.value > total) page.value = total
 })
 
 onMounted(() => {
-  sanitizeYearSelection()
   loadData()
 })
 </script>
 
 <template>
-  <div class="min-h-screen w-full bg-[#F8FAFC] text-[#181C1B]">
-    <!-- <PublicNavbar /> -->
-
-    <main class="mx-auto w-full max-w-6xl px-4 pb-10 pt-5 sm:px-6 sm:pt-8 lg:px-8">
+  <div class="min-h-screen w-full bg-[#F8FAF9] text-[#181C1B]">
+    <div class="mx-auto w-full max-w-6xl px-4 pb-10 pt-5 sm:px-6 sm:pt-7 lg:px-8">
       <RouterLink
-        :to="backLink"
-        class="inline-flex items-center gap-2 rounded-md text-[15px] font-medium text-[#004432] transition hover:text-[#1D5C48] focus:outline-none focus:ring-2 focus:ring-[#1D5C48]/20"
+        :to="{ name: 'public-home' }"
+        class="inline-flex items-center gap-2 rounded-md text-[15px] font-medium text-[#1D5C48] transition hover:text-[#174C3B] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5C48]/20"
       >
         <svg viewBox="0 0 24 24" class="h-5 w-5 shrink-0" fill="none" aria-hidden="true">
           <path
@@ -433,36 +315,94 @@ onMounted(() => {
             stroke-linejoin="round"
           />
         </svg>
-        <span>กลับไปหน้าหมู่บ้าน</span>
+        <span>กลับไปหน้าแรก</span>
       </RouterLink>
 
-      <div class="mt-3 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+      <header class="mt-3 flex items-end justify-between gap-4">
         <div class="min-w-0">
-          <h1 class="mt-1 truncate text-[24px] font-semibold leading-tight text-[#181C1B] sm:text-[30px]">
-            {{ villageName }}
+          <p class="text-[12px] font-semibold tracking-[0.08em] text-[#1D5C48]">
+            โครงการแผนชุมชน
+          </p>
+          <h1 class="mt-1 text-[25px] font-bold leading-tight text-[#181C1B] sm:text-[32px]">
+            {{ villageHeading }}
           </h1>
-          <p class="mt-2 max-w-2xl text-[14px] leading-6 text-[#64748B] sm:text-[15px]">
+          <p v-if="villageMeta" class="mt-1.5 text-[13px] font-medium text-[#505F76] sm:text-[14px]">
+            {{ villageMeta }}
+          </p>
+          <p class="mt-1 text-[13px] leading-6 text-[#505F76] sm:text-[14px]">
             รายการโครงการและความคืบหน้าการดำเนินงานของหมู่บ้าน
           </p>
         </div>
+        <VillageArt
+          v-if="village"
+          :moo="village.mooNo || 1"
+          :variant="village.id || 1"
+          class="hidden h-[74px] w-[110px] sm:block"
+        />
+      </header>
+
+      <!-- 1) สรุปตัวเลข -->
+      <div class="mt-5 grid grid-cols-1 gap-3 md:grid-cols-3">
+        <div
+          class="rounded-[20px] border border-[#DCE5E1] bg-white p-5 shadow-[0_3px_8px_#153c2c06,0_1px_2px_#153c2c08]"
+        >
+          <p class="text-[12px] font-medium text-[#4f685f]">งบประมาณรวม (บาท)</p>
+          <p class="mt-2 text-[28px] font-bold leading-none tracking-[-0.02em] text-[#163a33]">
+            {{ formatSummaryBudget(summary.budgetTotal) }}
+          </p>
+          <p class="mt-2 text-[12px] text-[#4f685f]">คำนวณเฉพาะโครงการที่ไม่ถูกยกเลิก</p>
+        </div>
+
+        <div
+          class="rounded-[20px] border border-[#DCE5E1] bg-white p-5 shadow-[0_3px_8px_#153c2c06,0_1px_2px_#153c2c08]"
+        >
+          <p class="text-[12px] font-medium text-[#4f685f]">จำนวนโครงการทั้งหมด</p>
+          <p class="mt-2 text-[28px] font-bold leading-none tracking-[-0.02em] text-[#163a33]">
+            {{ formatNumber(summary.count) }}
+            <span class="ml-1 text-[14px] font-medium text-[#4f685f]">โครงการ</span>
+          </p>
+          <p class="mt-2 text-[12px] text-[#4f685f]">
+            {{ activeFilter === PROJECT_STATUS.CANCELLED ? 'แสดงตามตัวกรองที่เลือก' : 'ไม่นับโครงการที่ยกเลิก' }}
+          </p>
+        </div>
+
+        <div
+          class="rounded-[20px] border border-[#DCE5E1] bg-white p-5 shadow-[0_3px_8px_#153c2c06,0_1px_2px_#153c2c08]"
+        >
+          <p class="text-[12px] font-medium text-[#4f685f]">สัดส่วนความคืบหน้า</p>
+          <div class="mt-3 flex flex-wrap gap-x-4 gap-y-2">
+            <div
+              v-for="item in summary.statusItems"
+              :key="item.status"
+              class="inline-flex items-center gap-2 text-[13px] text-[#354f47]"
+            >
+              <span class="h-2.5 w-2.5 rounded-full" :class="item.dot"></span>
+              <span class="text-[#4f685f]">{{ item.label }}</span>
+              <span class="font-semibold text-[#163a33]">{{ formatNumber(item.count) }}</span>
+            </div>
+          </div>
+          <p class="mt-3 text-[12px] text-[#4f685f]">อัปเดตตามตัวกรองที่เลือก</p>
+        </div>
       </div>
 
-      <!-- แถบตัวกรอง -->
-      <div class="mt-5 rounded-[14px] border border-[#DCE5E1] bg-white p-4 shadow-[0_8px_20px_rgba(17,24,39,0.03)] sm:p-5">
+      <!-- 2) แถบตัวกรอง -->
+      <div
+        class="mt-4 rounded-[22px] border border-[#DCE5E1] bg-white p-4 shadow-[0_3px_8px_#153c2c06,0_1px_2px_#153c2c08] sm:p-5"
+      >
         <div class="flex flex-col gap-3">
           <div class="flex items-center justify-between gap-3">
             <span class="text-[12px] font-medium text-[#6B7280]">ตัวกรองโครงการ</span>
             <button
               v-if="hasActiveFilters"
               type="button"
-              class="rounded text-[12px] font-medium text-[#1D5C48] transition hover:text-[#174C3B] hover:underline focus:outline-none focus:ring-2 focus:ring-[#1D5C48]/20"
+              class="rounded text-[12px] font-medium text-[#1D5C48] transition hover:text-[#174C3B] hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5C48]/20"
               @click="resetFilters"
             >
               ล้างตัวกรอง
             </button>
           </div>
 
-          <div class="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)]">
+          <div class="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
             <label class="flex flex-col gap-1.5">
               <span class="text-[12px] font-medium text-[#5F6B68]">ค้นหาชื่อโครงการ</span>
               <div class="relative">
@@ -498,18 +438,6 @@ onMounted(() => {
                 </option>
               </select>
             </label>
-
-            <label class="flex flex-col gap-1.5">
-              <span class="text-[12px] font-medium text-[#5F6B68]">ปีงบประมาณ</span>
-              <select
-                v-model="selectedYear"
-                class="h-[42px] w-full rounded-[10px] border border-[#D3DDDA] bg-[#FCFDFD] px-3 text-[13px] text-[#1F2937] outline-none transition focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
-              >
-                <option value="">ทุกปีงบประมาณ</option>
-                <option :value="UNAPPROVED_YEAR">ยังไม่ได้รับอนุมัติงบประมาณ</option>
-                <option v-for="year in yearOptions" :key="year" :value="year">{{ year }}</option>
-              </select>
-            </label>
           </div>
 
           <div class="flex flex-col gap-2">
@@ -540,48 +468,13 @@ onMounted(() => {
         </div>
       </div>
 
-      <!-- สถิติภาพรวม -->
-      <div class="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
-        <div class="rounded-[14px] border border-[#DCE5E1] bg-white p-4 shadow-[0_8px_20px_rgba(17,24,39,0.03)]">
-          <p class="text-[12px] font-medium text-[#6B7280]">งบประมาณรวม (บาท)</p>
-          <p class="mt-2 text-[28px] font-semibold leading-none tracking-[-0.02em] text-[#111827]">
-            {{ formatSummaryBudget(summary.budgetTotal) }}
-          </p>
-          <p class="mt-2 text-[12px] text-[#6B7280]">คำนวณเฉพาะโครงการที่ไม่ถูกยกเลิก</p>
-        </div>
-
-        <div class="rounded-[14px] border border-[#DCE5E1] bg-white p-4 shadow-[0_8px_20px_rgba(17,24,39,0.03)]">
-          <p class="text-[12px] font-medium text-[#6B7280]">จำนวนโครงการทั้งหมด</p>
-          <p class="mt-2 text-[28px] font-semibold leading-none tracking-[-0.02em] text-[#111827]">
-            {{ formatNumber(summary.count) }}
-            <span class="ml-1 text-[14px] font-medium text-[#6B7280]">โครงการ</span>
-          </p>
-          <p class="mt-2 text-[12px] text-[#6B7280]">
-            {{ activeFilter === PROJECT_STATUS.CANCELLED ? 'แสดงตามตัวกรองที่เลือก' : 'ไม่นับโครงการที่ยกเลิก' }}
-          </p>
-        </div>
-
-        <div class="rounded-[14px] border border-[#DCE5E1] bg-white p-4 shadow-[0_8px_20px_rgba(17,24,39,0.03)]">
-          <p class="text-[12px] font-medium text-[#6B7280]">สัดส่วนความคืบหน้า</p>
-          <div class="mt-3 flex flex-wrap gap-x-4 gap-y-2">
-            <div
-              v-for="item in summary.statusItems"
-              :key="item.status"
-              class="inline-flex items-center gap-2 text-[13px] text-[#374151]"
-            >
-              <span class="h-2.5 w-2.5 rounded-full" :class="item.dot"></span>
-              <span class="text-[#6B7280]">{{ item.label }}</span>
-              <span class="font-semibold text-[#111827]">{{ formatNumber(item.count) }}</span>
-            </div>
-          </div>
-          <p class="mt-3 text-[12px] text-[#6B7280]">อัปเดตตามตัวกรองที่เลือก</p>
-        </div>
-      </div>
-
-      <div class="mt-6 flex items-center justify-between gap-3">
+      <!-- 3) ตารางโครงการ -->
+      <div class="mt-6 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 class="text-[18px] font-semibold text-[#111827]">รายการโครงการ</h2>
-          <p class="mt-0.5 text-[12px] text-[#6B7280]">แสดงข้อมูลตามตัวกรองด้านบน</p>
+          <h2 class="text-[18px] font-semibold text-[#163a33]">รายการโครงการ</h2>
+          <p class="mt-0.5 text-[12px] text-[#4f685f]">
+            เรียงตามลำดับความสำคัญ (ranking) คลิกที่แถวเพื่อดูรายละเอียดโครงการ
+          </p>
         </div>
         <div class="flex items-center gap-3">
           <p class="text-[12px] text-[#6B7280]">
@@ -614,165 +507,53 @@ onMounted(() => {
         </button>
       </div>
 
-      <div v-else-if="loading" class="mt-4 grid gap-4 lg:grid-cols-2" aria-hidden="true">
-        <div v-for="n in 4" :key="n" class="h-[220px] animate-pulse rounded-[12px] border border-[#BFC9C3]/70 bg-white" />
+      <div
+        v-else-if="loading"
+        class="mt-4 overflow-hidden rounded-[20px] border border-[#DCE5E1] bg-white p-4 shadow-[0_3px_8px_#153c2c06,0_1px_2px_#153c2c08]"
+        aria-hidden="true"
+      >
+        <div v-for="n in 4" :key="n" class="h-[58px] animate-pulse border-b border-[#E3E8E5] bg-[#F1F4F2] last:border-b-0" />
       </div>
 
-      <p
-        v-else-if="visibleProjects.length === 0"
-        class="mt-4 rounded-[12px] border border-[#BFC9C3] bg-white px-4 py-8 text-center text-[14px] text-[#505F76]"
+      <div
+        v-else
+        class="mt-4 overflow-hidden rounded-[20px] border border-[#DCE5E1] bg-white shadow-[0_3px_8px_#153c2c06,0_1px_2px_#153c2c08]"
       >
-        <span v-if="projects.length === 0 && activeYear === UNAPPROVED_YEAR">ไม่พบโครงการที่ยังไม่ได้รับอนุมัติงบประมาณ</span>
-        <span v-else-if="projects.length === 0 && activeYear">ไม่พบโครงการในปีที่เลือก</span>
-        <span v-else-if="projects.length === 0">ยังไม่มีโครงการในหมู่บ้านนี้</span>
-        <span v-else>ไม่พบโครงการในสถานะที่เลือก</span>
-      </p>
+        <PublicProjectTable
+          :projects="orderedProjects"
+          :page="page"
+          :page-size="PAGE_SIZE"
+          :empty-text="emptyText"
+          @update:page="page = $event"
+        />
+      </div>
 
-      <div v-else class="mt-4 grid gap-4 lg:grid-cols-2">
-        <article
-          v-for="project in pagedProjects"
-          :key="project.id"
-          :class="project.status === PROJECT_STATUS.CANCELLED ? 'opacity-70' : ''"
-          class="overflow-hidden rounded-[12px] border border-[#BFC9C3] bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+      <!-- 4) แผนที่ตำแหน่งหมู่บ้าน -->
+      <section class="mt-6" aria-labelledby="village-map-heading">
+        <div
+          class="rounded-[22px] border border-[#DCE5E1] bg-white p-2 shadow-[0_3px_8px_#153c2c06,0_1px_2px_#153c2c08] sm:p-3"
         >
-          <div class="h-1 w-full" :class="statusStyle(project.status).top" aria-hidden="true" />
-
-          <div class="p-4 sm:p-5">
-            <div class="flex items-start justify-between gap-3 border-b border-[#E5E7EB] pb-4">
-              <div class="min-w-0">
-                <span
-                  v-if="project.ranking != null"
-                  class="mb-1 inline-flex items-center rounded-full bg-[#EAF2EE] px-2 py-[3px] text-[11px] font-medium leading-none text-[#1D5C48]"
-                >
-                  ลำดับที่ {{ project.ranking }}
-                </span>
-                <h2 class="text-[16px] font-semibold leading-snug text-[#181C1B]">
-                  {{ project.name }}
-                </h2>
-                
-                <p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] leading-snug text-[#505F76]">
-                  <span>
-                    <!-- <span class="text-[#707974]">ประเภทโครงสร้าง: </span> -->
-                    <span class="font-medium text-[#181C1B]">{{ project.infraType || '-' }}</span>
-                  </span>
-                  <span class="text-[#BFC9C3]" aria-hidden="true">•</span>
-                  <span>
-                    <!-- <span class="text-[#707974]">ประเภทยุทธศาสตร์: </span> -->
-                    <span class="font-medium text-[#181C1B]">{{ project.strategyName || '-' }}</span>
-                  </span>
-                </p>
-
-                <div class="mt-1.5">
-                  <span
-                  class=" mt-1 inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[12px] font-medium leading-none"
-                  :class="statusStyle(project.status).chip"
-                >
-                  <span
-                    class="h-1.5 w-1.5 shrink-0 rounded-full"
-                    :class="statusStyle(project.status).dot"
-                    aria-hidden="true"
-                  />
-                    {{ statusLabel(project.status) }}
-                  </span>
-                </div>
-              </div>
-              <!-- <span
-                class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[12px] font-medium leading-none"
-                :class="statusStyle(project.status).chip"
-              >
-                <span
-                  class="h-1.5 w-1.5 shrink-0 rounded-full"
-                  :class="statusStyle(project.status).dot"
-                  aria-hidden="true"
-                />
-                {{ statusLabel(project.status) }}
-              </span> -->
+          <div class="flex items-center justify-between gap-3 px-2 pb-2 pt-1 sm:px-1">
+            <div class="min-w-0">
+              <h2 id="village-map-heading" class="text-[16px] font-semibold text-[#163a33]">
+                แผนที่หมู่บ้าน
+              </h2>
+              <p class="mt-0.5 text-[12px] text-[#4f685f]">ตำแหน่งที่ตั้งของหมู่บ้านในแผนที่</p>
             </div>
-
-            <dl class="mt-3 flex flex-col gap-1.5 text-[13px]">
-              <div class="flex items-baseline gap-2">
-                <dt class="shrink-0 text-[#707974]">งบประมาณ:</dt>
-                <dd class="font-semibold tabular-nums text-[#004432]">
-                  {{ project.status === PROJECT_STATUS.CANCELLED ? '-' : formatBudget(project.budgetAmount) }}
-                </dd>
-              </div>
-              <div class="flex items-baseline gap-2">
-                <dt class="shrink-0 text-[#707974]">ช่วงปีแผน:</dt>
-                <dd class="min-w-0 font-medium leading-snug text-[#181C1B]">
-                  {{ planRange(project) || 'ยังไม่ระบุช่วงปีแผน' }}
-                </dd>
-              </div>
-              <div class="flex items-baseline gap-2">
-                <dt class="shrink-0 text-[#707974]">หน่วยงานที่รับผิดชอบ:</dt>
-                <dd class="min-w-0 font-medium leading-snug text-[#181C1B]">
-                  {{ project.agencies?.length ? project.agencies.join(', ') : 'ยังไม่ระบุหน่วยงาน' }}
-                </dd>
-              </div>
-            </dl>
-
-            <div class="mt-4 flex justify-end border-t border-[#E5E7EB] pt-3">
-              <RouterLink
-                :to="{ name: 'public-project-detail', params: { projectId: project.id } }"
-                class="inline-flex items-center gap-1 text-[14px] font-medium text-[#1D5C48] transition hover:text-[#174C3B] focus:outline-none focus:ring-2 focus:ring-[#1D5C48]/20 rounded"
-              >
-                ดูรายละเอียด
-                <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" aria-hidden="true">
-                  <path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-                </svg>
-              </RouterLink>
-            </div>
+            <span v-if="villageMeta" class="hidden truncate text-[12px] text-[#4f685f] sm:block">
+              {{ villageMeta }}
+            </span>
           </div>
-        </article>
-      </div>
-
-      <nav
-        v-if="!loading && !errorMessage && visibleProjects.length > 0"
-        class="mt-8 flex items-center justify-center gap-1.5"
-        aria-label="แบ่งหน้ารายการโครงการ"
-      >
-        <button
-          type="button"
-          class="inline-flex h-8 w-8 items-center justify-center rounded-[6px] border text-[13px] transition focus:outline-none focus:ring-2 focus:ring-[#1D5C48]/20"
-          :class="page <= 1 ? 'cursor-not-allowed border-[#E5E7EB] bg-[#F8FAFC] text-[#BFC9C3]' : 'border-[#BFC9C3] bg-white text-[#505F76] hover:border-[#1D5C48]/40 hover:text-[#1D5C48]'"
-          :disabled="page <= 1"
-          aria-label="หน้าก่อนหน้า"
-          @click="page = Math.max(1, page - 1)"
-        >
-          &lt;
-        </button>
-
-        <template v-for="(item, index) in pageItems" :key="`${item}-${index}`">
-          <span
-            v-if="item === '...'"
-            class="inline-flex h-8 min-w-8 items-center justify-center px-1 text-[13px] text-[#707974]"
-            aria-hidden="true"
-          >
-            ...
-          </span>
-          <button
-            v-else
-            type="button"
-            class="inline-flex h-8 min-w-8 items-center justify-center rounded-[6px] border px-2 text-[13px] font-medium transition focus:outline-none focus:ring-2 focus:ring-[#1D5C48]/20"
-            :class="item === page ? 'border-[#1D5C48] bg-[#1D5C48] text-white' : 'border-[#BFC9C3] bg-white text-[#505F76] hover:border-[#1D5C48]/40 hover:text-[#1D5C48]'"
-            :aria-current="item === page ? 'page' : undefined"
-            :aria-label="`หน้า ${item}`"
-            @click="page = item"
-          >
-            {{ item }}
-          </button>
-        </template>
-
-        <button
-          type="button"
-          class="inline-flex h-8 w-8 items-center justify-center rounded-[6px] border text-[13px] transition focus:outline-none focus:ring-2 focus:ring-[#1D5C48]/20"
-          :class="page >= totalPages ? 'cursor-not-allowed border-[#E5E7EB] bg-[#F8FAFC] text-[#BFC9C3]' : 'border-[#BFC9C3] bg-white text-[#505F76] hover:border-[#1D5C48]/40 hover:text-[#1D5C48]'"
-          :disabled="page >= totalPages"
-          aria-label="หน้าถัดไป"
-          @click="page = Math.min(totalPages, page + 1)"
-        >
-          &gt;
-        </button>
-      </nav>
-    </main>
+          <PublicMap
+            :markers="mapMarkers"
+            :fit="false"
+            :zoom="14"
+            height-class="h-[230px] sm:h-[290px]"
+            :label="`แผนที่แสดงที่ตั้งของ${villageHeading}`"
+            :empty-text="loading ? 'กำลังโหลดตำแหน่งที่ตั้ง...' : 'ยังไม่มีข้อมูลพิกัดที่ตั้งของหมู่บ้าน'"
+          />
+        </div>
+      </section>
+    </div>
   </div>
 </template>

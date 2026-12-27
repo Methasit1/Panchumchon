@@ -227,35 +227,89 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="min-h-screen w-full bg-[#F8FAFC] text-[#181C1B]">
-    <main class="mx-auto w-full max-w-6xl px-4 pb-10 pt-5 sm:px-6 sm:pt-8 lg:px-8">
+  <div class="min-h-screen w-full bg-[#F8FAF9] text-[#163a33]">
+    <div class="mx-auto w-full max-w-6xl px-4 pb-12 pt-5 sm:px-6 sm:pt-7 lg:px-8">
       <section aria-labelledby="statistics-heading">
-        <div class="min-w-0">
-          <p class="text-[12px] font-semibold tracking-[0.08em] text-[#1D5C48]">
-            แผนชุมชนเทศบาลตำบลเชียงม่วน
-          </p>
-          <h1
-            id="statistics-heading"
-            class="mt-1 text-[24px] font-semibold leading-tight text-[#181C1B] sm:text-[30px]"
-          >
-            สถิติและภาพรวมโครงการ
-          </h1>
-          <p class="mt-2 max-w-2xl text-[14px] leading-6 text-[#64748B] sm:text-[15px]">
-            สรุปจำนวนโครงการ งบประมาณ และความคืบหน้าของทุกหมู่บ้าน ไม่รวมโครงการที่ยกเลิก
-          </p>
-          <p v-if="loadedDateLabel" class="mt-1 text-[12px] text-[#6B7280]">
-            ข้อมูล ณ วันที่ {{ loadedDateLabel }}
-          </p>
+        <!-- ส่วนหัวโทนเดียวกับหน้าแรก -->
+        <div
+          class="public-page-hero relative isolate overflow-hidden rounded-[28px] border border-[#DCE5E1] px-5 py-7 sm:px-8 sm:py-9"
+        >
+          <span
+            class="pointer-events-none absolute -right-10 -top-12 h-44 w-44 rounded-full bg-[#FFCD65]/35 blur-2xl"
+            aria-hidden="true"
+          />
+          <span
+            class="pointer-events-none absolute -bottom-16 left-1/3 h-44 w-44 rounded-full bg-[#78B7A0]/25 blur-2xl"
+            aria-hidden="true"
+          />
+          <div class="relative z-10 min-w-0">
+            <span
+              class="inline-flex items-center gap-2 rounded-full border border-[#DCE5E1] bg-white/80 px-3 py-1.5 text-[11.5px] font-semibold leading-none text-[#086449] shadow-[0_1px_2px_#153c2c08] sm:text-[12.5px]"
+            >
+              <span class="h-1.5 w-1.5 rounded-full bg-[#086449]" aria-hidden="true" />
+              แผนชุมชนเทศบาลตำบลเชียงม่วน
+            </span>
+            <h1
+              id="statistics-heading"
+              class="mt-4 text-[26px] font-bold leading-tight tracking-[-0.02em] text-[#163a33] sm:text-[36px]"
+            >
+              สถิติและภาพรวมโครงการ
+            </h1>
+            <p class="mt-3 max-w-2xl text-[14px] leading-7 text-[#354f47] sm:text-[16px]">
+              สรุปจำนวนโครงการ งบประมาณ และความคืบหน้าของทุกหมู่บ้าน ไม่รวมโครงการที่ยกเลิก
+            </p>
+            <div class="mt-4 flex flex-wrap items-center gap-2">
+              <p
+                v-if="loadedDateLabel"
+                class="inline-flex items-center gap-1.5 rounded-full border border-[#DCE5E1] bg-white/70 px-3 py-1.5 text-[12px] text-[#4f685f]"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  class="h-3.5 w-3.5"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect x="3" y="5" width="18" height="16" rx="2" />
+                  <path d="M8 3v4M16 3v4M3 10h18" />
+                </svg>
+                ข้อมูล ณ วันที่ {{ loadedDateLabel }}
+              </p>
+              <RouterLink
+                :to="{ name: 'public-home' }"
+                class="inline-flex items-center gap-1.5 rounded-full border border-[#CFE2D7] bg-white/85 px-3 py-1.5 text-[12px] font-semibold text-[#1D5C48] transition hover:border-[#86B79C] hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5C48]/30"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  class="h-3.5 w-3.5"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M19 12H5m0 0 6 6m-6-6 6-6" />
+                </svg>
+                กลับไปหน้าแรก
+              </RouterLink>
+            </div>
+          </div>
         </div>
 
         <!-- แถบตัวกรอง -->
-        <div class="mt-5 rounded-[14px] border border-[#DCE5E1] bg-white p-4 shadow-[0_8px_20px_rgba(17,24,39,0.03)] sm:p-5">
+        <div
+          class="mt-4 rounded-[22px] border border-[#DCE5E1] bg-white p-4 shadow-[0_3px_8px_#153c2c06,0_1px_2px_#153c2c08] sm:p-5"
+        >
           <div class="flex items-center justify-between gap-3">
-            <span class="text-[12px] font-medium text-[#6B7280]">ตัวกรองสถิติ</span>
+            <span class="text-[12px] font-medium text-[#4f685f]">ตัวกรองสถิติ</span>
             <button
               v-if="hasActiveFilters"
               type="button"
-              class="rounded text-[12px] font-medium text-[#1D5C48] transition hover:text-[#174C3B] hover:underline focus:outline-none focus:ring-2 focus:ring-[#1D5C48]/20"
+              class="rounded text-[12px] font-semibold text-[#1D5C48] transition hover:text-[#174C3B] hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5C48]/20"
               @click="resetFilters"
             >
               ล้างตัวกรอง
@@ -267,7 +321,7 @@ onMounted(() => {
               <span class="text-[12px] font-medium text-[#5F6B68]">ช่วงปีแผน</span>
               <select
                 v-model="selectedPlan"
-                class="h-[42px] w-full rounded-[10px] border border-[#D3DDDA] bg-[#FCFDFD] px-3 text-[13px] text-[#1F2937] outline-none transition focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
+                class="h-[42px] w-full rounded-[12px] border border-[#D3DDDA] bg-[#FCFDFD] px-3 text-[13px] text-[#1F2937] outline-none transition focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
               >
                 <option :value="ALL_PLANS">ทุกแผน</option>
                 <option v-for="plan in planOptions" :key="plan.id" :value="plan.id">
@@ -280,7 +334,7 @@ onMounted(() => {
               <span class="text-[12px] font-medium text-[#5F6B68]">ปีงบประมาณ</span>
               <select
                 v-model="selectedYear"
-                class="h-[42px] w-full rounded-[10px] border border-[#D3DDDA] bg-[#FCFDFD] px-3 text-[13px] text-[#1F2937] outline-none transition focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
+                class="h-[42px] w-full rounded-[12px] border border-[#D3DDDA] bg-[#FCFDFD] px-3 text-[13px] text-[#1F2937] outline-none transition focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
               >
                 <option value="">ทุกปีงบประมาณ</option>
                 <option :value="UNAPPROVED_YEAR">ยังไม่ได้รับอนุมัติงบประมาณ</option>
@@ -291,7 +345,8 @@ onMounted(() => {
             </label>
           </div>
 
-          <p class="mt-3 text-[12px] text-[#6B7280]">
+          <p class="mt-3 inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-full bg-[#EDF6ED] px-3 py-1.5 text-[12px] font-medium text-[#1D5C48]">
+            <span class="h-1.5 w-1.5 rounded-full bg-[#086449]" aria-hidden="true" />
             {{ scopeLabel }} · {{ fiscalYearLabel }}
           </p>
         </div>
@@ -317,45 +372,65 @@ onMounted(() => {
             <div
               v-for="i in 3"
               :key="i"
-              class="h-[112px] animate-pulse rounded-[14px] border border-[#BFC9C3]/70 bg-white"
+              class="h-[124px] animate-pulse rounded-[22px] border border-[#DCE5E1] bg-white"
             />
           </template>
           <template v-else>
             <article
               v-for="card in highlightCards"
               :key="card.label"
-              class="rounded-[14px] border bg-white p-4 shadow-[0_8px_20px_rgba(17,24,39,0.03)]"
-              :class="card.accent ? 'border-[#B7DCC9]' : 'border-[#DCE5E1]'"
+              class="relative overflow-hidden rounded-[22px] border p-5 shadow-[0_3px_8px_#153c2c06,0_1px_2px_#153c2c08]"
+              :class="card.accent ? 'border-[#B7DCC9] bg-[#EDF6ED]' : 'border-[#DCE5E1] bg-white'"
             >
+              <span
+                v-if="card.accent"
+                class="pointer-events-none absolute -right-6 -top-8 h-24 w-24 rounded-full bg-[#FFCD65]/35 blur-2xl"
+                aria-hidden="true"
+              />
               <p
-                class="text-[12px] font-medium"
-                :class="card.accent ? 'text-[#1D5C48]' : 'text-[#6B7280]'"
+                class="relative text-[12px] font-medium"
+                :class="card.accent ? 'text-[#086449]' : 'text-[#4f685f]'"
               >
                 {{ card.label }}
               </p>
-              <p class="mt-2 flex flex-wrap items-baseline gap-x-1 gap-y-0.5">
-                <span class="break-all text-[26px] font-semibold leading-none tracking-[-0.02em] text-[#111827] sm:text-[28px]">
+              <p class="relative mt-2 flex flex-wrap items-baseline gap-x-1 gap-y-0.5">
+                <span
+                  class="break-all text-[26px] font-bold leading-none tracking-[-0.02em] text-[#163a33] sm:text-[30px]"
+                >
                   {{ card.value }}
                 </span>
-                <span v-if="card.unit" class="text-[13px] font-medium text-[#6B7280]">
+                <span v-if="card.unit" class="text-[13px] font-medium text-[#4f685f]">
                   {{ card.unit }}
                 </span>
               </p>
-              <p class="mt-2 text-[12px] leading-5 text-[#6B7280]">{{ card.hint }}</p>
+              <p class="relative mt-2.5 text-[12px] leading-5 text-[#4f685f]">{{ card.hint }}</p>
             </article>
           </template>
         </div>
 
         <!-- กราฟ 2 คอลัมน์ (มือถือเรียงลงมา) -->
-        <div class="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <article class="min-w-0 rounded-[14px] border border-[#DCE5E1] bg-white p-4 shadow-[0_8px_20px_rgba(17,24,39,0.03)] sm:p-5">
-            <header class="mb-3">
-              <h2 class="text-[15px] font-semibold leading-[20px] text-[#181C1B]">
-                สัดส่วนสถานะโครงการ
-              </h2>
-              <p class="mt-1 text-[12px] text-[#6B7280]">ไม่รวมโครงการที่ยกเลิก</p>
+        <div class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <article
+            class="min-w-0 rounded-[22px] border border-[#DCE5E1] bg-white p-4 shadow-[0_3px_8px_#153c2c06,0_1px_2px_#153c2c08] sm:p-6"
+          >
+            <header class="mb-4 flex items-start justify-between gap-3">
+              <div>
+                <h2 class="text-[16px] font-bold leading-[22px] text-[#163a33] sm:text-[18px]">
+                  สัดส่วนสถานะโครงการ
+                </h2>
+                <p class="mt-1 text-[12px] text-[#4f685f]">ไม่รวมโครงการที่ยกเลิก</p>
+              </div>
+              <span
+                class="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#EDF6ED] text-[#1D5C48]"
+                aria-hidden="true"
+              >
+                <svg viewBox="0 0 24 24" class="h-[18px] w-[18px]" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 3a9 9 0 1 0 9 9h-9V3Z" />
+                  <path d="M15 3.5A9 9 0 0 1 20.5 9H15V3.5Z" />
+                </svg>
+              </span>
             </header>
-            <div class="py-2">
+            <div class="rounded-[18px] bg-[#F8FAF9] py-3">
               <StatusDonutChart
                 :counts="statistics.statusCounts"
                 :completion-percent="statistics.totals.completionPercent"
@@ -363,37 +438,61 @@ onMounted(() => {
             </div>
           </article>
 
-          <article class="min-w-0 rounded-[14px] border border-[#DCE5E1] bg-white p-4 shadow-[0_8px_20px_rgba(17,24,39,0.03)] sm:p-5">
-            <header class="mb-3">
-              <h2 class="text-[15px] font-semibold leading-[20px] text-[#181C1B]">
-                งบประมาณแยกตามปีงบประมาณ (บาท)
-              </h2>
-              <p class="mt-1 text-[12px] text-[#6B7280]">เรียงตามปี พ.ศ. (แกน Y หน่วยล้าน)</p>
+          <article
+            class="min-w-0 rounded-[22px] border border-[#DCE5E1] bg-white p-4 shadow-[0_3px_8px_#153c2c06,0_1px_2px_#153c2c08] sm:p-6"
+          >
+            <header class="mb-4 flex items-start justify-between gap-3">
+              <div>
+                <h2 class="text-[16px] font-bold leading-[22px] text-[#163a33] sm:text-[18px]">
+                  งบประมาณแยกตามปีงบประมาณ (บาท)
+                </h2>
+                <p class="mt-1 text-[12px] text-[#4f685f]">เรียงตามปี พ.ศ. (แกน Y หน่วยล้าน)</p>
+              </div>
+              <span
+                class="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#EDF6ED] text-[#1D5C48]"
+                aria-hidden="true"
+              >
+                <svg viewBox="0 0 24 24" class="h-[18px] w-[18px]" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 20V10M10 20V4M16 20v-7M20 20H4" />
+                </svg>
+              </span>
             </header>
-            <VerticalBudgetBarChart :items="statistics.budgetByYear" value-label="บาท" />
+            <div class="rounded-[18px] bg-[#F8FAF9] p-3">
+              <VerticalBudgetBarChart :items="statistics.budgetByYear" value-label="บาท" />
+            </div>
           </article>
         </div>
 
         <!-- สรุปงบประมาณและความคืบหน้ารายหมู่บ้าน -->
-        <section class="mt-5 rounded-[14px] border border-[#DCE5E1] bg-white shadow-[0_8px_20px_rgba(17,24,39,0.03)]">
-          <header class="border-b border-[#E3E8E5] px-4 py-4 sm:px-5">
-            <h2 class="text-[15px] font-semibold leading-[20px] text-[#181C1B]">
-              สรุปงบประมาณและความคืบหน้า รายหมู่บ้าน
-            </h2>
-            <p class="mt-1 text-[12px] text-[#6B7280]">
-              เรียงตามเลขหมู่ที่ (ไม่รวมโครงการที่ยกเลิก) · แตะชื่อหมู่บ้านเพื่อดูโครงการ
-            </p>
+        <section
+          class="mt-4 overflow-hidden rounded-[22px] border border-[#DCE5E1] bg-white shadow-[0_3px_8px_#153c2c06,0_1px_2px_#153c2c08]"
+        >
+          <header class="flex flex-wrap items-end justify-between gap-3 border-b border-[#E3E8E5] px-4 py-4 sm:px-6 sm:py-5">
+            <div>
+              <p class="text-[12px] font-semibold tracking-[0.08em] text-[#086449]">รายหมู่บ้าน</p>
+              <h2 class="mt-1 text-[17px] font-bold leading-snug text-[#163a33] sm:text-[19px]">
+                สรุปงบประมาณและความคืบหน้า รายหมู่บ้าน
+              </h2>
+              <p class="mt-1 text-[12px] text-[#4f685f]">
+                เรียงตามเลขหมู่ที่ (ไม่รวมโครงการที่ยกเลิก) · แตะชื่อหมู่บ้านเพื่อดูโครงการ
+              </p>
+            </div>
+            <span
+              class="inline-flex items-center gap-1.5 rounded-full bg-[#EDF6ED] px-3 py-1.5 text-[12px] font-semibold text-[#1D5C48]"
+            >
+              {{ statistics.villages.length }} หมู่บ้าน
+            </span>
           </header>
 
           <!-- จอใหญ่: ตาราง -->
           <div class="hidden overflow-x-auto md:block">
             <table class="min-w-full border-collapse text-[13px]">
               <thead>
-                <tr class="border-b border-[#E3E8E5] bg-[#F8FAF9] text-left text-[#505F76]">
-                  <th class="px-5 py-3 font-medium">หมู่บ้าน</th>
-                  <th class="px-4 py-3 font-medium text-right">จำนวนโครงการ</th>
-                  <th class="px-4 py-3 font-medium text-right">งบประมาณรวม (บาท)</th>
-                  <th class="px-5 py-3 font-medium">ความคืบหน้า</th>
+                <tr class="border-b border-[#E3E8E5] bg-[#F8FAF9] text-left text-[12.5px] text-[#4f685f]">
+                  <th class="px-6 py-3.5 font-semibold">หมู่บ้าน</th>
+                  <th class="px-4 py-3.5 text-right font-semibold">จำนวนโครงการ</th>
+                  <th class="px-4 py-3.5 text-right font-semibold">งบประมาณรวม (บาท)</th>
+                  <th class="px-6 py-3.5 font-semibold">ความคืบหน้า</th>
                 </tr>
               </thead>
               <tbody>
@@ -410,25 +509,25 @@ onMounted(() => {
                 <tr
                   v-for="row in statistics.villages"
                   :key="row.id || row.label"
-                  class="border-b border-[#EDF1EF] last:border-b-0 hover:bg-[#FAFCFB]"
+                  class="border-b border-[#EDF1EF] transition last:border-b-0 hover:bg-[#FAFCFB]"
                 >
-                  <td class="px-5 py-3 text-[#181C1B]">
+                  <td class="px-6 py-3.5 text-[#163a33]">
                     <RouterLink
                       v-if="row.id"
                       :to="`/public/villages/${row.id}/projects`"
-                      class="rounded font-medium text-[#1D5C48] hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5C48]/30"
+                      class="rounded font-semibold text-[#1D5C48] hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5C48]/30"
                     >
                       {{ row.label }}
                     </RouterLink>
                     <span v-else>{{ row.label }}</span>
                   </td>
-                  <td class="px-4 py-3 text-right tabular-nums text-[#181C1B]">
+                  <td class="px-4 py-3.5 text-right tabular-nums text-[#163a33]">
                     {{ formatNumber(row.total) }}
                   </td>
-                  <td class="px-4 py-3 text-right tabular-nums text-[#181C1B]">
+                  <td class="px-4 py-3.5 text-right tabular-nums font-medium text-[#163a33]">
                     {{ formatNumber(row.budget) }}
                   </td>
-                  <td class="px-5 py-3">
+                  <td class="px-6 py-3.5">
                     <div class="flex min-w-[180px] items-center gap-3">
                       <div class="h-[8px] flex-1 overflow-hidden rounded-full bg-[#E6ECE9]">
                         <div
@@ -436,7 +535,7 @@ onMounted(() => {
                           :style="{ width: row.percent + '%' }"
                         />
                       </div>
-                      <span class="w-[84px] shrink-0 text-[12px] tabular-nums text-[#505F76]">
+                      <span class="w-[84px] shrink-0 text-[12px] tabular-nums text-[#4f685f]">
                         {{ row.percent }}% ({{ row.completed }}/{{ row.total }})
                       </span>
                     </div>
@@ -467,7 +566,7 @@ onMounted(() => {
                 class="px-4 py-4"
               >
                 <div class="flex items-start justify-between gap-3">
-                  <h3 class="min-w-0 text-[15px] font-semibold leading-snug text-[#181C1B]">
+                  <h3 class="min-w-0 text-[15px] font-semibold leading-snug text-[#163a33]">
                     <RouterLink
                       v-if="row.id"
                       :to="`/public/villages/${row.id}/projects`"
@@ -477,20 +576,20 @@ onMounted(() => {
                     </RouterLink>
                     <span v-else>{{ row.label }}</span>
                   </h3>
-                  <span class="shrink-0 whitespace-nowrap text-[13px] text-[#6B7280]">
+                  <span class="shrink-0 whitespace-nowrap rounded-full bg-[#EDF6ED] px-2.5 py-1 text-[12px] font-medium text-[#1D5C48]">
                     {{ formatNumber(row.total) }} โครงการ
                   </span>
                 </div>
 
                 <div class="mt-2 flex items-baseline justify-between gap-3 text-[13px]">
-                  <span class="text-[#6B7280]">งบประมาณรวม</span>
-                  <span class="font-semibold tabular-nums text-[#181C1B]">
+                  <span class="text-[#4f685f]">งบประมาณรวม</span>
+                  <span class="font-semibold tabular-nums text-[#163a33]">
                     {{ formatNumber(row.budget) }} บาท
                   </span>
                 </div>
 
                 <div class="mt-3">
-                  <div class="flex items-center justify-between text-[12px] text-[#6B7280]">
+                  <div class="flex items-center justify-between text-[12px] text-[#4f685f]">
                     <span>ความคืบหน้า</span>
                     <span class="tabular-nums">
                       {{ row.percent }}% ({{ row.completed }}/{{ row.total }})
@@ -526,6 +625,6 @@ onMounted(() => {
           </div>
         </section>
       </section>
-    </main>
+    </div>
   </div>
 </template>

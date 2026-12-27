@@ -3,10 +3,11 @@ import { refreshAuth } from '@/store/auth'
 import RoutePlaceholder from '@/shared/views/RoutePlaceholder.vue'
 import LoginView from '@/Admin/views/LoginView.vue'
 import ResetPasswordView from '@/Admin/views/ResetPasswordView.vue'
-import VillageSelectView from '@/Public/views/VillageSelectView.vue'
+import LandingView from '@/Public/views/LandingView.vue'
 import VillageProjectsView from '@/Public/views/VillageProjectsView.vue'
-import AllProjectsView from '@/Public/views/AllProjectsView.vue'
 import PublicStatisticsView from '@/Public/views/PublicStatisticsView.vue'
+// หน้าสาธารณะที่ซ่อนไว้ชั่วคราว (ยังเก็บไฟล์ไว้ ไม่ได้ผูกเข้า router):
+// VillageSelectView.vue, AllProjectsView.vue
 import ProjectDetailView from '@/Public/views/ProjectDetailView.vue'
 import NotFoundView from '@/shared/views/NotFoundView.vue'
 import AdminLayout from '@/Admin/layouts/AdminLayout.vue'
@@ -20,35 +21,25 @@ import StatisticsView from '@/Admin/views/StatisticsView.vue'
 // เส้นทางจัดตามหน้าจอในข้อ 12 ของ Proposal
 // ฝั่ง admin ใช้ AdminLayout เป็นแม่ เพื่อให้ sidebar/header ใช้ร่วมทุกหน้า
 const routes = [
-  { path: '/', redirect: '/public/villages' },
+  // หน้าแรกของเว็บไซต์ (ฝั่งประชาชน ดูอย่างเดียว ไม่ต้อง Login)
+  {
+    path: '/',
+    name: 'public-home',
+    component: LandingView,
+    meta: {
+      area: 'public',
+      title: 'หน้าแรก',
+      feature: 'F08 · หน้าแรกแผนชุมชน',
+      description: 'หน้าแรกของเว็บไซต์: แนะนำแผนชุมชน เลือกหมู่บ้าน แผนที่หมู่บ้าน และผลงานในชุมชน',
+      bareLayout: true,
+    },
+  },
 
-  // ฝั่งประชาชน (ข้อ 3): ดูอย่างเดียว ไม่ต้อง Login
-  {
-    path: '/public/villages',
-    name: 'public-villages',
-    component: VillageSelectView,
-    meta: {
-      area: 'public',
-      title: 'เลือกหมู่บ้าน',
-      feature: 'F08 · หน้าเลือกหมู่บ้าน',
-      description: 'แสดงรายการหมู่บ้านให้ประชาชนเลือก โดยไม่ต้อง Login',
-      notes: ['โครงการที่ถูกลบไม่แสดงต่อประชาชน'],
-      bareLayout: true,
-    },
-  },
-  {
-    path: '/public/projects',
-    name: 'public-all-projects',
-    component: AllProjectsView,
-    meta: {
-      area: 'public',
-      title: 'โครงการทั้งหมด',
-      feature: 'F08 · รายการโครงการทั้งหมด',
-      description: 'ดูรายการโครงการของทุกหมู่บ้านในที่เดียว',
-      notes: ['ไม่ต้องเลือกหมู่บ้านก่อน', 'กรองตามสถานะ/ปี/คำค้นได้'],
-      bareLayout: true,
-    },
-  },
+  // เส้นทางเดิมที่ซ่อนไว้ชั่วคราว: redirect กลับหน้าแรก (ไฟล์หน้าจอยังเก็บไว้ครบ)
+  { path: '/public/villages', name: 'public-villages', redirect: '/' },
+  { path: '/public/projects', name: 'public-all-projects', redirect: '/' },
+
+  // สถิติและภาพรวมฝั่งประชาชน — เปิดใช้อีกครั้งสำหรับเมนู “ดูกราฟ” และหน้าแรก
   {
     path: '/public/statistics',
     name: 'public-statistics',
@@ -56,12 +47,13 @@ const routes = [
     meta: {
       area: 'public',
       title: 'สถิติและภาพรวม',
-      feature: 'F08 · สถิติและภาพรวมฝั่งประชาชน',
-      description: 'สรุปจำนวนโครงการ งบประมาณ และความคืบหน้าของทุกหมู่บ้านสำหรับประชาชน',
-      notes: ['ไม่ต้อง Login', 'ไม่รวมโครงการที่ยกเลิก', 'แชร์ลิงก์พร้อมตัวกรองได้ผ่าน query plan/year'],
+      feature: 'สถิติและภาพรวมฝั่งประชาชน',
+      description: 'สรุปจำนวนโครงการ งบประมาณ และความคืบหน้าของทุกหมู่บ้าน',
       bareLayout: true,
     },
   },
+
+  // ฝั่งประชาชน (ข้อ 3): ดูอย่างเดียว ไม่ต้อง Login
   {
     path: '/public/villages/:villageId/projects',
     name: 'public-projects',
@@ -294,6 +286,12 @@ const routes = [
 const router = createRouter({
   history: createWebHistory(),
   routes,
+  scrollBehavior(to) {
+    if (to.hash) {
+      return { el: to.hash, top: 88, behavior: 'smooth' }
+    }
+    return { top: 0 }
+  },
 })
 
 // F02: ผู้ที่ไม่ได้ Login หรือไม่มีสิทธิ์ ADMIN เข้าถึงหน้าจัดการข้อมูลไม่ได้

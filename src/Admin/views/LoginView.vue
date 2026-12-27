@@ -205,7 +205,7 @@ async function submitForgot() {
         </div>
 
         <RouterLink
-          to="/public/villages"
+          to="/"
           class="mt-[27px] flex -translate-x-[2px] items-center justify-center gap-[7px] text-[12px] font-normal leading-[14px] text-[#505F76] hover:underline"
         >
           <svg viewBox="662 717 12 12" class="h-3 w-3" fill="currentColor" aria-hidden="true">

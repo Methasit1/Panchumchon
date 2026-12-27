@@ -319,6 +319,12 @@ input[type='radio'] {
 .dark ::selection { background-color: rgba(127, 209, 180, 0.28); }
 
 /* แผนที่ Leaflet */
+.pc-static-map .leaflet-pane {
+  pointer-events: none;
+}
+.pc-static-map .leaflet-control-attribution {
+  pointer-events: auto;
+}
 .dark .leaflet-container {
   background-color: var(--bg-card);
   color: var(--text-primary);
@@ -350,4 +356,62 @@ input[type='radio'] {
 }
 .dark .leaflet-popup-content { color: var(--text-primary); }
 .dark .leaflet-popup-close-button { color: var(--text-secondary); }
+
+/* =====================================================================
+   Dark mode: โทนสีหน้าแรก/หน้าหมู่บ้านฉบับปรับปรุง (paper / forest green)
+   ===================================================================== */
+.dark .bg-\[\#EDF6ED\] { background-color: var(--bg-active) !important; }
+.dark .bg-white\/85 {
+  background-color: color-mix(in srgb, var(--bg-card) 85%, transparent) !important;
+}
+.dark .bg-white\/70 {
+  background-color: color-mix(in srgb, var(--bg-card) 70%, transparent) !important;
+}
+.dark .hover\:bg-\[\#EDF6ED\]:hover { background-color: var(--bg-hover) !important; }
+.dark .bg-\[\#B6CDBB\] { background-color: var(--border) !important; }
+
+.dark .border-\[\#DBE5DC\],
+.dark .border-\[\#DCE5E1\]\/70,
+.dark .border-\[\#DCE5E1\]\/60,
+.dark .border-\[\#CFE2D7\],
+.dark .border-\[\#D3E4D6\],
+.dark .border-\[\#CFDED4\] {
+  border-color: var(--border-soft) !important;
+}
+.dark .hover\:border-\[\#86B79C\]:hover {
+  border-color: color-mix(in srgb, var(--text-brand) 55%, transparent) !important;
+}
+
+.dark .text-\[\#163a33\],
+.dark .text-\[\#163A33\] { color: var(--text-primary) !important; }
+.dark .text-\[\#086449\] { color: var(--text-brand) !important; }
+.dark .text-\[\#354f47\],
+.dark .text-\[\#354F47\] { color: var(--text-secondary) !important; }
+.dark .text-\[\#4f685f\],
+.dark .text-\[\#4F685F\] { color: var(--text-secondary) !important; }
+
+.dark .public-hero {
+  background:
+    radial-gradient(circle at 82% 18%, rgba(255, 205, 101, 0.12), transparent 30%),
+    linear-gradient(110deg, #0f1e1a 5%, #14221c 47%, #102522);
+}
+
+.public-page-hero {
+  background:
+    radial-gradient(circle at 88% 10%, rgba(255, 205, 101, 0.28), transparent 32%),
+    linear-gradient(110deg, #edf6eb 5%, #f5f8e9 47%, #e4f3ef);
+}
+
+.dark .public-page-hero {
+  background:
+    radial-gradient(circle at 88% 10%, rgba(255, 205, 101, 0.12), transparent 32%),
+    linear-gradient(110deg, #0f1e1a 5%, #14221c 47%, #102522);
+}
+
+.dark .public-page-hero .bg-white\/80 {
+  background-color: color-mix(in srgb, var(--bg-card) 80%, transparent) !important;
+}
+
+.dark .bg-\[\#FFF4CB\] { background-color: #3a3116 !important; }
+.dark .text-\[\#8A5A12\] { color: #f0c978 !important; }
 

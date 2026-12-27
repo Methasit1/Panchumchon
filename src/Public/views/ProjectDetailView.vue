@@ -46,7 +46,7 @@ const lightboxLoading = ref(false)
 const villageBackTo = computed(() => {
   const villageId = project.value?.villageId
   if (villageId) return { name: 'public-projects', params: { villageId } }
-  return { name: 'public-villages' }
+  return { name: 'public-home' }
 })
 
 function goBack() {
@@ -217,13 +217,13 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="min-h-screen w-full bg-[#F8FAF9] text-[#181C1B]">
+  <div class="min-h-screen w-full bg-[#F8FAF9] text-[#163a33]">
     <!-- <PublicNavbar /> -->
 
-    <main class="mx-auto w-full max-w-3xl px-4 py-5 sm:py-6">
+    <div class="mx-auto w-full max-w-5xl px-4 pb-12 pt-5 sm:px-6 sm:pt-7 lg:px-8">
       <button
         type="button"
-        class="inline-flex items-center gap-2 rounded-md text-[15px] font-medium text-[#004432] transition hover:text-[#1D5C48] focus:outline-none focus:ring-2 focus:ring-[#1D5C48]/20"
+        class="inline-flex items-center gap-2 rounded-md text-[14px] font-medium text-[#1D5C48] transition hover:text-[#174C3B] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5C48]/20"
         @click="goBack"
       >
         <svg viewBox="0 0 24 24" class="h-5 w-5 shrink-0" fill="none" aria-hidden="true">
@@ -248,28 +248,65 @@ onUnmounted(() => {
       </div>
 
       <div v-else-if="loading" class="space-y-4" aria-hidden="true">
-        <div class="h-36 animate-pulse rounded-2xl border border-[#E2E8F0] bg-white" />
-        <div class="h-96 animate-pulse rounded-2xl border border-[#E2E8F0] bg-white" />
+        <div class="mt-4 h-44 animate-pulse rounded-[28px] border border-[#DCE5E1] bg-white" />
+        <div class="mt-4 h-96 animate-pulse rounded-[22px] border border-[#DCE5E1] bg-white" />
       </div>
 
       <p
         v-else-if="!project"
-        class="rounded-2xl border border-[#E2E8F0] bg-white px-4 py-10 text-center text-[14px] text-[#505F76]"
+        class="mt-4 rounded-[22px] border border-[#DCE5E1] bg-white px-4 py-10 text-center text-[14px] text-[#4f685f]"
       >
         ไม่พบข้อมูลโครงการ
       </p>
 
       <template v-else>
-        <section class="px-5 pb-4 pt-5">
-          <div class="flex flex-wrap items-start justify-between gap-3">
-            <h2 class="min-w-0 flex-1 text-[18px] font-bold leading-tight text-[#181C1B] sm:text-[20px]">
+        <section
+          class="public-page-hero relative isolate mt-4 overflow-hidden rounded-[28px] border border-[#DCE5E1] px-5 py-6 sm:px-8 sm:py-8"
+        >
+          <span
+            class="pointer-events-none absolute -right-10 -top-12 h-44 w-44 rounded-full bg-[#FFCD65]/35 blur-2xl"
+            aria-hidden="true"
+          />
+          <span
+            class="pointer-events-none absolute -bottom-16 left-1/3 h-40 w-40 rounded-full bg-[#78B7A0]/25 blur-2xl"
+            aria-hidden="true"
+          />
+          <div class="relative z-10">
+            <p class="flex items-center gap-2 text-[12px] font-semibold tracking-[0.08em] text-[#086449]">
+              <svg
+                viewBox="0 0 24 24"
+                class="h-4 w-4"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M6 3h9l5 5v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" />
+                <path d="M15 3v5h5M9 12h7M9 16h5" />
+              </svg>
+              รายละเอียดโครงการ
+            </p>
+            <h1
+              class="mt-2.5 max-w-3xl text-[22px] font-bold leading-snug tracking-[-0.01em] text-[#163a33] sm:text-[30px]"
+            >
               {{ project.name }}
-            </h2>
-          </div>
+            </h1>
 
-          <!-- <div class="py-1.5">
-            <span
-                class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[12px] font-medium leading-none"
+            <div class="mt-4 flex flex-wrap items-center gap-2">
+              <span
+                class="inline-flex items-center rounded-full border border-[#DCE5E1] bg-white/80 px-3 py-1.5 text-[12px] font-medium text-[#354f47]"
+              >
+                {{ project.infraType || '-' }}
+              </span>
+              <span
+                class="inline-flex items-center rounded-full border border-[#DCE5E1] bg-white/80 px-3 py-1.5 text-[12px] font-medium text-[#354f47]"
+              >
+                {{ project.strategyName || '-' }}
+              </span>
+              <span
+                class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1.5 text-[12px] font-semibold leading-none"
                 :class="statusStyle(project.status).chip"
               >
                 <span
@@ -279,78 +316,101 @@ onUnmounted(() => {
                 />
                 {{ statusLabel(project.status) }}
               </span>
-          </div> -->
-
-          <p class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] leading-snug text-[#505F76]">
-            <span class="font-medium text-[#181C1B]">{{ project.infraType || '-' }}</span>
-            <span class="text-[#BFC9C3]" aria-hidden="true">•</span>
-            <span class="font-medium text-[#181C1B]">{{ project.strategyName || '-' }}</span>
-          </p>
-
-          <div class="mt-1.5">
-            <span
-                class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[12px] font-medium leading-none"
-                :class="statusStyle(project.status).chip"
-              >
-                <span
-                  class="h-1.5 w-1.5 shrink-0 rounded-full"
-                  :class="statusStyle(project.status).dot"
-                  aria-hidden="true"
-                />
-                {{ statusLabel(project.status) }}
-              </span>
+            </div>
           </div>
-          <!-- <div class="my-4 border-t border-[#E2E8F0]" /> -->
-
-          <!-- <nav class="flex items-center gap-4 text-[13px]" aria-label="แท็บรายละเอียดโครงการ">
-            <span class="font-medium text-[#181C1B]">ข้อมูลทั่วไป</span>
-            <span class="text-[#94A3B8]" aria-hidden="true">•</span>
-            <span class="cursor-not-allowed text-[#94A3B8]" aria-disabled="true" title="ยังไม่เปิดใช้งานในเวอร์ชันนี้">ประเมินความพึงพอใจ</span>
-          </nav> -->
         </section>
 
         <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div class="rounded-xl border border-[#E2E8F0] bg-white p-4">
-            <p class="text-[12px] text-[#707974]">งบประมาณ</p>
-            <p class="mt-1 text-[15px] font-semibold text-[#181C1B]">{{ budgetLabel }}</p>
+          <div
+            class="relative overflow-hidden rounded-[22px] border border-[#B7DCC9] bg-[#EDF6ED] p-5 shadow-[0_3px_8px_#153c2c06,0_1px_2px_#153c2c08]"
+          >
+            <span
+              class="pointer-events-none absolute -right-6 -top-8 h-24 w-24 rounded-full bg-[#FFCD65]/35 blur-2xl"
+              aria-hidden="true"
+            />
+            <p class="relative flex items-center gap-2 text-[12px] font-medium text-[#086449]">
+              <span
+                class="grid h-7 w-7 place-items-center rounded-full bg-white/70 text-[#1D5C48]"
+                aria-hidden="true"
+              >
+                <svg viewBox="0 0 24 24" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3 7h18v11H3zM3 11h18M7 15h3" />
+                </svg>
+              </span>
+              งบประมาณ
+            </p>
+            <p class="relative mt-3 text-[19px] font-bold leading-snug text-[#163a33] sm:text-[21px]">
+              {{ budgetLabel }}
+            </p>
           </div>
-          <div class="rounded-xl border border-[#E2E8F0] bg-white p-4">
-            <p class="text-[12px] text-[#707974]">ช่วงปีแผน</p>
-            <p class="mt-1 text-[15px] font-semibold text-[#181C1B]">
+          <div
+            class="rounded-[22px] border border-[#DCE5E1] bg-white p-5 shadow-[0_3px_8px_#153c2c06,0_1px_2px_#153c2c08]"
+          >
+            <p class="flex items-center gap-2 text-[12px] font-medium text-[#4f685f]">
+              <span
+                class="grid h-7 w-7 place-items-center rounded-full bg-[#EDF6ED] text-[#1D5C48]"
+                aria-hidden="true"
+              >
+                <svg viewBox="0 0 24 24" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="5" width="18" height="16" rx="2" />
+                  <path d="M8 3v4M16 3v4M3 10h18" />
+                </svg>
+              </span>
+              ช่วงปีแผน
+            </p>
+            <p class="mt-3 text-[19px] font-bold leading-snug text-[#163a33] sm:text-[21px]">
               {{ planRange || 'ยังไม่ระบุช่วงปีแผน' }}
             </p>
           </div>
-          <div class="rounded-xl border border-[#E2E8F0] bg-white p-4">
-            <p class="text-[12px] text-[#707974]">ปีงบประมาณที่อนุมัติ</p>
-            <p class="mt-1 text-[15px] font-semibold text-[#181C1B]">
+          <div
+            class="rounded-[22px] border border-[#DCE5E1] bg-white p-5 shadow-[0_3px_8px_#153c2c06,0_1px_2px_#153c2c08]"
+          >
+            <p class="flex items-center gap-2 text-[12px] font-medium text-[#4f685f]">
+              <span
+                class="grid h-7 w-7 place-items-center rounded-full bg-[#EDF6ED] text-[#1D5C48]"
+                aria-hidden="true"
+              >
+                <svg viewBox="0 0 24 24" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 20V10M10 20V4M16 20v-7M20 20H4" />
+                </svg>
+              </span>
+              ปีงบประมาณที่อนุมัติ
+            </p>
+            <p class="mt-3 text-[19px] font-bold leading-snug text-[#163a33] sm:text-[21px]">
               {{ project.budgetYears?.length ? project.budgetYears.join(', ') : 'ยังไม่ระบุปีงบประมาณที่อนุมัติ' }}
             </p>
           </div>
         </div>
 
-        <section class="mt-4 rounded-2xl border border-[#E2E8F0] bg-white p-5 sm:p-6">
+        <section
+          class="mt-4 rounded-[22px] border border-[#DCE5E1] bg-white p-5 shadow-[0_3px_8px_#153c2c06,0_1px_2px_#153c2c08] sm:p-7"
+        >
+          <header class="mb-4 flex items-center gap-2">
+            <span class="h-1.5 w-1.5 rounded-full bg-[#086449]" aria-hidden="true" />
+            <h2 class="text-[16px] font-bold text-[#163a33] sm:text-[18px]">ข้อมูลโครงการ</h2>
+          </header>
           <div class="flex flex-col gap-3.5 text-[14px]">
             <!-- <div>
-              <span class="font-semibold text-[#181C1B]">ประเภทโครงสร้างพื้นฐาน: </span>
-              <span class="text-[#505F76]">{{ project.infraType || '-' }}</span>
+              <span class="font-semibold text-[#163a33]">ประเภทโครงสร้างพื้นฐาน: </span>
+              <span class="text-[#4f685f]">{{ project.infraType || '-' }}</span>
             </div>
             
             <div>
-              <span class="font-semibold text-[#181C1B]">ประเภทยุทธศาสตร์: </span>
-              <span class="text-[#505F76]">{{ project.strategyName || '-' }}</span>
+              <span class="font-semibold text-[#163a33]">ประเภทยุทธศาสตร์: </span>
+              <span class="text-[#4f685f]">{{ project.strategyName || '-' }}</span>
             </div> -->
 
             <div class="flex items-start gap-2.5">
-              <svg viewBox="0 0 24 24" class="mt-0.5 h-5 w-5 shrink-0 text-[#004432]" fill="none" aria-hidden="true">
+              <svg viewBox="0 0 24 24" class="mt-0.5 h-5 w-5 shrink-0 text-[#1D5C48]" fill="none" aria-hidden="true">
                 <path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
               </svg>
               <div class="min-w-0 flex-1">
                 <p
                   ref="objectiveEl"
-                  class="leading-relaxed text-[#505F76]"
+                  class="leading-relaxed text-[#4f685f]"
                   :class="objectiveExpanded ? '' : 'line-clamp-3'"
                 >
-                  <span class="font-semibold text-[#181C1B]">ปัญหา/ความต้องการ: </span>{{ project.objective || '-' }}
+                  <span class="font-semibold text-[#163a33]">ปัญหา/ความต้องการ: </span>{{ project.objective || '-' }}
                 </p>
                 <button
                   v-if="project.objective && objectiveOverflow"
@@ -364,33 +424,33 @@ onUnmounted(() => {
             </div>
 
             <div class="flex items-start gap-2.5">
-              <svg viewBox="0 0 24 24" class="mt-0.5 h-5 w-5 shrink-0 text-[#004432]" fill="none" aria-hidden="true">
+              <svg viewBox="0 0 24 24" class="mt-0.5 h-5 w-5 shrink-0 text-[#1D5C48]" fill="none" aria-hidden="true">
                 <path d="M3 21h18M5 21V7l8-4 6 3v15M9 10h.01M9 14h.01M9 18h.01M15 10h.01M15 14h.01M15 18h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
               </svg>
-              <p><span class="font-semibold text-[#181C1B]">หน่วยงานผู้รับผิดชอบ: </span><span class="text-[#505F76]">{{ project.agencies?.length ? project.agencies.join(', ') : 'ยังไม่ระบุหน่วยงาน' }}</span></p>
+              <p><span class="font-semibold text-[#163a33]">หน่วยงานผู้รับผิดชอบ: </span><span class="text-[#4f685f]">{{ project.agencies?.length ? project.agencies.join(', ') : 'ยังไม่ระบุหน่วยงาน' }}</span></p>
             </div>
 
             <div class="flex items-start gap-2.5">
-              <svg viewBox="0 0 24 24" class="mt-0.5 h-5 w-5 shrink-0 text-[#004432]" fill="none" aria-hidden="true">
+              <svg viewBox="0 0 24 24" class="mt-0.5 h-5 w-5 shrink-0 text-[#1D5C48]" fill="none" aria-hidden="true">
                 <path d="M3 7h18v12H3zM3 7l2-3h14l2 3M16 13h2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
               </svg>
               <p>
-                <span class="font-semibold text-[#181C1B]">แหล่งเงิน: </span>
-                <span class="text-[#505F76]">{{ project.fundingSources?.length ? project.fundingSources.join(' / ') : 'ยังไม่ระบุแหล่งเงิน' }}</span>
+                <span class="font-semibold text-[#163a33]">แหล่งเงิน: </span>
+                <span class="text-[#4f685f]">{{ project.fundingSources?.length ? project.fundingSources.join(' / ') : 'ยังไม่ระบุแหล่งเงิน' }}</span>
               </p>
             </div>
 
             <div class="flex items-start gap-2.5">
-              <svg viewBox="0 0 24 24" class="mt-0.5 h-5 w-5 shrink-0 text-[#004432]" fill="none" aria-hidden="true">
+              <svg viewBox="0 0 24 24" class="mt-0.5 h-5 w-5 shrink-0 text-[#1D5C48]" fill="none" aria-hidden="true">
                 <path d="M12 21s7-6.2 7-11a7 7 0 10-14 0c0 4.8 7 11 7 11z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
                 <circle cx="12" cy="10" r="2.5" stroke="currentColor" stroke-width="1.8" />
               </svg>
               <div class="min-w-0 flex-1">
                 <p>
-                  <span class="font-semibold text-[#181C1B]">ที่ตั้ง: </span>
-                  <span v-if="!hasLocation(project)" class="text-[#505F76]">{{ project.locationText || 'ยังไม่ระบุตำแหน่งที่ตั้ง' }}</span>
+                  <span class="font-semibold text-[#163a33]">ที่ตั้ง: </span>
+                  <span v-if="!hasLocation(project)" class="text-[#4f685f]">{{ project.locationText || 'ยังไม่ระบุตำแหน่งที่ตั้ง' }}</span>
                 </p>
-                <div v-if="hasLocation(project)" class="mt-2 overflow-hidden rounded-xl border border-[#E2E8F0]">
+                <div v-if="hasLocation(project)" class="mt-2 overflow-hidden rounded-xl border border-[#DCE5E1]">
                   <iframe
                     :title="`แผนที่โครงการ ${project.name}`"
                     :src="osmEmbedUrl(project.latitude, project.longitude)"
@@ -402,7 +462,7 @@ onUnmounted(() => {
                     :href="googleMapsLink(project.latitude, project.longitude)"
                     target="_blank"
                     rel="noopener noreferrer"
-                    class="block border-t border-[#E2E8F0] px-3 py-2 text-[12px] text-[#004432] hover:bg-[#F8FAF9]"
+                    class="block border-t border-[#DCE5E1] px-3 py-2 text-[12px] font-medium text-[#1D5C48] hover:bg-[#F8FAF9]"
                   >
                     เปิดใน Google Maps
                   </a>
@@ -411,30 +471,38 @@ onUnmounted(() => {
             </div>
 
             <div v-if="project.note?.trim() || project.status === PROJECT_STATUS.CANCELLED" class="flex items-start gap-2.5">
-              <svg viewBox="0 0 24 24" class="mt-0.5 h-5 w-5 shrink-0 text-[#004432]" fill="none" aria-hidden="true">
+              <svg viewBox="0 0 24 24" class="mt-0.5 h-5 w-5 shrink-0 text-[#1D5C48]" fill="none" aria-hidden="true">
                 <path d="M6 3h9l5 5v11a2 2 0 01-2 2H6a2 2 0 01-2-2V5a2 2 0 012-2z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
                 <path d="M15 3v5h5M9 12h7M9 16h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
               </svg>
               <div class="min-w-0 flex-1">
                 <p>
-                  <span class="font-semibold text-[#181C1B]">หมายเหตุ: </span>
-                  <span class="text-[#505F76]">{{ project.note?.trim() || '-' }}</span>
+                  <span class="font-semibold text-[#163a33]">หมายเหตุ: </span>
+                  <span class="text-[#4f685f]">{{ project.note?.trim() || '-' }}</span>
                 </p>
               </div>
             </div>
           </div>
         </section>
 
-        <section class="mt-4 rounded-2xl border border-[#E2E8F0] bg-white p-5 sm:p-6">
-          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <section
+          class="mt-4 rounded-[22px] border border-[#DCE5E1] bg-white p-5 shadow-[0_3px_8px_#153c2c06,0_1px_2px_#153c2c08] sm:p-7"
+        >
+          <header class="mb-4 flex items-center gap-2">
+            <span class="h-1.5 w-1.5 rounded-full bg-[#086449]" aria-hidden="true" />
+            <h2 class="text-[16px] font-bold text-[#163a33] sm:text-[18px]">ภาพก่อน–หลังปรับปรุง</h2>
+          </header>
+          <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
             <div>
-              <h3 class="text-[14px] font-semibold text-[#181C1B]">ก่อนปรับปรุง</h3>
+              <h3 class="flex items-center gap-2 text-[14px] font-semibold text-[#163a33]">
+                <span class="inline-flex items-center rounded-full bg-[#FFF4CB] px-2.5 py-1 text-[11.5px] font-semibold text-[#8A5A12]">ก่อนปรับปรุง</span>
+              </h3>
               <div v-if="project.beforeImages?.length" class="mt-3 grid grid-cols-1 gap-3">
                 <button
                   v-for="(img, i) in project.beforeImages"
                   :key="img.path + i"
                   type="button"
-                  class="group relative block overflow-hidden rounded-xl border border-[#E2E8F0] bg-[#F8FAF9] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5C48]/30"
+                  class="group relative block overflow-hidden rounded-xl border border-[#DCE5E1] bg-[#F8FAF9] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5C48]/30"
                   :aria-label="`ขยายรูปก่อนปรับปรุง ${i + 1}`"
                   @click="openImage(img, 'ก่อนปรับปรุง')"
                 >
@@ -453,23 +521,25 @@ onUnmounted(() => {
                   </span>
                 </button>
               </div>
-              <div v-else class="mt-3 flex min-h-[200px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[#E2E8F0] bg-[#F8FAF9] px-4 py-6 text-center">
+              <div v-else class="mt-3 flex min-h-[200px] flex-col items-center justify-center gap-2 rounded-[18px] border border-dashed border-[#DCE5E1] bg-[#F8FAF9] px-4 py-6 text-center">
                 <svg viewBox="0 0 24 24" class="h-8 w-8 text-[#94A3B8]" fill="none" aria-hidden="true">
                   <path d="M4 7a2 2 0 012-2h12a2 2 0 012 2v10a2 2 0 01-2 2H6a2 2 0 01-2-2V7z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
                   <path d="M8.5 11.5a1.5 1.5 0 100-3 1.5 1.5 0 000 3zM20 15l-4.5-4.5L6 20" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
                 </svg>
-                <span class="text-[13px] text-[#505F76]">ยังไม่มีรูปภาพ</span>
+                <span class="text-[13px] text-[#4f685f]">ยังไม่มีรูปภาพ</span>
               </div>
             </div>
 
             <div>
-              <h3 class="text-[14px] font-semibold text-[#181C1B]">หลังปรับปรุง</h3>
+              <h3 class="flex items-center gap-2 text-[14px] font-semibold text-[#163a33]">
+                <span class="inline-flex items-center rounded-full bg-[#EDF6ED] px-2.5 py-1 text-[11.5px] font-semibold text-[#1D5C48]">หลังปรับปรุง</span>
+              </h3>
               <div v-if="project.afterImages?.length" class="mt-3 grid grid-cols-1 gap-3">
                 <button
                   v-for="(img, i) in project.afterImages"
                   :key="img.path + i"
                   type="button"
-                  class="group relative block overflow-hidden rounded-xl border border-[#E2E8F0] bg-[#F8FAF9] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5C48]/30"
+                  class="group relative block overflow-hidden rounded-xl border border-[#DCE5E1] bg-[#F8FAF9] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5C48]/30"
                   :aria-label="`ขยายรูปหลังปรับปรุง ${i + 1}`"
                   @click="openImage(img, 'หลังปรับปรุง')"
                 >
@@ -488,18 +558,18 @@ onUnmounted(() => {
                   </span>
                 </button>
               </div>
-              <div v-else class="mt-3 flex min-h-[200px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[#E2E8F0] bg-[#F8FAF9] px-4 py-6 text-center">
+              <div v-else class="mt-3 flex min-h-[200px] flex-col items-center justify-center gap-2 rounded-[18px] border border-dashed border-[#DCE5E1] bg-[#F8FAF9] px-4 py-6 text-center">
                 <svg viewBox="0 0 24 24" class="h-8 w-8 text-[#94A3B8]" fill="none" aria-hidden="true">
                   <path d="M4 7a2 2 0 012-2h12a2 2 0 012 2v10a2 2 0 01-2 2H6a2 2 0 01-2-2V7z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
                   <path d="M8.5 11.5a1.5 1.5 0 100-3 1.5 1.5 0 000 3zM20 15l-4.5-4.5L6 20" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
                 </svg>
-                <span class="text-[13px] text-[#505F76]">ยังไม่มีรูปภาพ</span>
+                <span class="text-[13px] text-[#4f685f]">ยังไม่มีรูปภาพ</span>
               </div>
             </div>
           </div>
         </section>
       </template>
-    </main>
+    </div>
 
     <Teleport to="body">
       <div
