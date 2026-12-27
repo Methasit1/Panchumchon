@@ -7,13 +7,13 @@
 
 | Branch | Commit ล่าสุด | วันที่ | สถานะ / ใช้ทำอะไร |
 |---|---|---|---|
-| `main` | `e9b5ac9` | 26 ธ.ค. 2569 | สายงานหลักที่ deploy ขึ้น Vercel — เป็นระบบก่อนหน้า landing page ใหม่ |
-| `title` | `e9b5ac9` | 26 ธ.ค. 2569 | สายงานพัฒนาปัจจุบัน — มีงานหน้าแรกใหม่ + หน้าหมู่บ้านปรับปรุง + เอกสาร 27 ธ.ค. 2569 แก้ค้างอยู่ใน working tree (ยังไม่ commit) |
+| `main` | `6a39174` | 27 ธ.ค. 2569 | สายงานหลักที่ deploy ขึ้น Vercel — รวมงาน landing page ใหม่ + หน้าหมู่บ้าน/สถิติ/รายละเอียดโครงการแล้ว |
+| `title` | `6a39174` | 27 ธ.ค. 2569 | สายงานพัฒนาปัจจุบัน — commit เดียวกับ `main` (merge แล้ว) |
 | `legacy/pre-landing` | `e9b5ac9` | 26 ธ.ค. 2569 | **branch ระบบเก่า** ก่อนทำ landing page — สร้างไว้เป็นจุดอ้างอิง/local snapshot เอาไว้กลับมาใช้ถ้าไม่เอางานหน้าใหม่ |
 | `fana` | `0d920f5` | 22 พ.ย. 2569 | branch งานเก่า (เอกสาร README เรื่อง Supabase/branch) ไม่ได้ใช้งานแล้ว |
 | `fana-check` | `04a3510` | 2 ธ.ค. 2569 | branch ตรวจงาน/merge `origin/fana` เรื่องหน้าฝั่งประชาชน ไม่ได้ใช้งานแล้ว |
-| `origin/main` | `e9b5ac9` | 26 ธ.ค. 2569 | remote หลักของ repo |
-| `origin/title` | `e9b5ac9` | 26 ธ.ค. 2569 | remote ของ `title` (ยังไม่รวมงาน 27 ธ.ค. เพราะยังไม่ commit/push) |
+| `origin/main` | `6a39174` | 27 ธ.ค. 2569 | remote หลักของ repo (push งานใหม่แล้ว) |
+| `origin/title` | `6a39174` | 27 ธ.ค. 2569 | remote ของ `title` (push งานใหม่แล้ว) |
 | `origin/fana` | `417e0d3` | 12 ธ.ค. 2569 | remote ของ `fana` เวอร์ชันล่าสุด |
 | `origin/feat/statistics-charts` | `b998b32` | 7 ธ.ค. 2569 | remote งานหน้า statistics ฝั่ง admin (ไม่ได้ merge เข้า main) |
 
@@ -22,25 +22,23 @@
 ## แต่ละ branch ต่างกันตรงไหน
 
 ### `main` — ระบบที่ใช้งานจริง
-- เป็นฐานของ repo และเป็น commit เดียวกับ `legacy/pre-landing` ในตอนนี้ (`e9b5ac9`)
-- ยังไม่มีหน้า landing page ใหม่ ยังใช้หน้าเลือกหมู่บ้านเดิม (`/public/villages`)
-- ใช้เป็น base เวลา deploy หรือ merge งานที่พร้อมแล้ว
+- เป็นฐานของ repo และรวมงาน 27 ธ.ค. 2569 แล้ว (`6a39174` — merge แบบ fast-forward จาก `title`)
+- ใช้เป็น base เวลา deploy
 
-### `title` — สายงานพัฒนาใหม่ (ยังไม่ commit)
-- ต่อยอดจาก `main` (`e9b5ac9`)
-- งาน 27 ธ.ค. 2569 ที่แก้ค้างใน working tree:
+### `title` — สายงานพัฒนาใหม่
+- ต่อยอดจาก `main` (`e9b5ac9`) และถูก merge เข้า `main` แล้วที่ `6a39174`
+- งาน 27 ธ.ค. 2569:
   - `LandingView.vue` หน้าแรก `/` ดีไซน์ใหม่ (hero, การ์ดหมู่บ้าน 13 แห่ง, แผนที่ 13 หมุด, เกี่ยวกับแผนชุมชน, ผลงานในชุมชน)
-  - `VillageProjectsView.vue` หน้าหมู่บ้าน `/public/villages/:villageId/projects` ปรับใหม่
+  - `VillageProjectsView.vue` หน้าหมู่บ้าน `/public/villages/:villageId/projects` ปรับใหม่ (เรียง สรุปตัวเลข → ตัวกรอง → ตาราง → แผนที่)
   - `PublicMap.vue`, `PublicProjectTable.vue`, `VillageArt.vue`, `src/shared/constants/villageLocations.js`
   - Header ใหม่ (แผนชุมชน | เทศบาลตำบลเชียงม่วน + เกี่ยวกับแผนชุมชน + ดูกราฟ + ปุ่มธีม) และ `<main>` เต็มความกว้างจอ
-  - เปิดเส้นทาง `/public/statistics` กลับมาใช้กับเมนู “ดูกราฟ”
+  - เปิดเส้นทาง `/public/statistics` กลับมาใช้กับเมนู “ดูกราฟ” และปรับดีไซน์หน้าสถิติ/รายละเอียดโครงการตามโทนหน้าแรก
   - ซ่อน `/public/villages` และ `/public/projects` ให้ redirect ไป `/` (ไฟล์ยังเก็บไว้ครบ)
-- **งานทั้งหมดยังไม่ commit** — ถ้าจะสลับ branch ต้อง commit หรือ stash ก่อน
 
 ### `legacy/pre-landing` — ระบบเก่าก่อน landing page
-- ชี้ที่ `e9b5ac9` เท่ากับ `main` และเป็นสถานะก่อนงาน 27 ธ.ค. 2569 ทั้งหมด
+- ชี้ที่ `e9b5ac9` เท่ากับ `main` เดิม และเป็นสถานะก่อนงาน 27 ธ.ค. 2569 ทั้งหมด
 - ใช้เมื่อต้องการกลับไปดู/รันระบบเดิมก่อนมีหน้าแรกใหม่
-- ยังไม่มี commit ของงาน landing page ใหม่ จึงยังเทียบความต่างกับ `title` แบบ commit ต่อ commit ไม่ได้ จนกว่าจะ commit งานบน `title`
+- เปรียบเทียบกับระบบใหม่ได้ด้วย `git diff legacy/pre-landing..main`
 
 ## วิธีใช้งาน
 
@@ -75,20 +73,21 @@ git push -u origin legacy/pre-landing
 ```
 
 ### ถ้าไม่เอางานหน้าใหม่ทั้งหมด
-- งานใหม่ยังเป็นไฟล์ค้างใน `title` ไม่ได้แตะ `main`
-- กลับไปใช้ระบบเก่าได้ด้วย `git switch legacy/pre-landing` หรือ `git switch main`
-- หากต้องการทิ้งงานค้างบน `title` ให้เก็บสำรองก่อนด้วย `git stash -u` แล้วค่อย reset/ลบ branch ภายหลัง
+- งานใหม่ถูก merge เข้า `main` แล้ว (`6a39174`) — กลับไปใช้ระบบเก่าได้ด้วย `git switch legacy/pre-landing`
+- หรือย้อน commit บน `main` ด้วย `git revert 6a39174` (ควรสำรอง/สร้าง branch ก่อน)
 
-### ถ้าจะรวมงานใหม่เข้า `main` ภายหลัง
+### การรวมงานเข้า `main` (ทำแล้ว)
 ```bash
 git switch title
 git add -A
-git commit -m "feat(public): revamp landing page and village page"
+git commit -m "feat(public): revamp landing page, village pages, statistics and project detail"
+git push origin title
 git switch main
-git merge --no-ff title
+git merge --ff-only title
+git push origin main
 ```
 
 ## ข้อควรระวัง
 - อย่า force-push หรือลบ `main` / `legacy/pre-landing` โดยไม่สำรองข้อมูล
 - ไฟล์ SQL migration และ `.env.local` ยังอยู่นอก repo ตามเดิม
-- งาน 27 ธ.ค. 2569 ยังไม่ commit: ตรวจ `git status` ทุกครั้งก่อนสลับ branch
+- ตรวจ `git status` ทุกครั้งก่อนสลับ branch
