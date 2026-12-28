@@ -8,6 +8,8 @@ import {
   getPublicAttachmentUrl,
   getPublicProjectById,
 } from '@/services/public'
+import { formatNumber } from '@/shared/utils/format'
+import { formatThaiDate } from '@/shared/utils/thaiDate'
 
 const route = useRoute()
 const router = useRouter()
@@ -75,13 +77,27 @@ const budgetLabel = computed(() => {
   return Number.isFinite(n) && n > 0 ? formatBudget(n) : 'รอจัดสรรงบประมาณ'
 })
 
+const budgetYearAmountRows = computed(() => {
+  const entries = Object.entries(project.value?.budgetYearAmounts ?? {})
+    .map(([year, amount]) => ({ year: Number(year), amount: Number(amount) || 0 }))
+    .filter((item) => Number.isFinite(item.year))
+    .sort((a, b) => b.year - a.year)
+  return entries
+})
+
+function formatDate(value) {
+  return formatThaiDate(value) || 'ยังไม่ระบุ'
+}
+
 const objectiveEl = ref(null)
 const objectiveExpanded = ref(false)
 const objectiveOverflow = ref(false)
+const purposeEl = ref(null)
+const purposeExpanded = ref(false)
+const purposeOverflow = ref(false)
 
-function measureObjective() {
-  const el = objectiveEl.value
-  if (!el || objectiveExpanded.value) return
+function measureClampedText(el, expanded) {
+  if (!el || expanded) return false
 
   const clampedHeight = el.clientHeight
 
@@ -92,23 +108,37 @@ function measureObjective() {
   el.classList.add('line-clamp-3')
   el.style.removeProperty('-webkit-line-clamp')
 
-  objectiveOverflow.value = fullHeight > clampedHeight + 1
+  return fullHeight > clampedHeight + 1
 }
 
-async function scheduleObjectiveMeasure() {
-  if (objectiveExpanded.value) return
+function measureObjective() {
+  objectiveOverflow.value = measureClampedText(objectiveEl.value, objectiveExpanded.value)
+}
+
+function measurePurpose() {
+  purposeOverflow.value = measureClampedText(purposeEl.value, purposeExpanded.value)
+}
+
+async function scheduleTextMeasure() {
   await nextTick()
   // วัดหลัง DOM อัปเดตทันที ไม่พึ่ง requestAnimationFrame
   // เพราะ rAF อาจถูก throttle/ไม่ทำงานเมื่อแท็บไม่ถูกโฟกัส ทำให้ปุ่ม "อ่านเพิ่มเติม" หาย
+  if (!objectiveExpanded.value) measureObjective()
+  if (!purposeExpanded.value) measurePurpose()
+}
+
+function measureAllText() {
   measureObjective()
+  measurePurpose()
 }
 
 watch(project, () => {
   objectiveExpanded.value = false
+  purposeExpanded.value = false
 })
 
-watch([project, objectiveExpanded, loading], () => {
-  if (!loading.value) scheduleObjectiveMeasure()
+watch([project, objectiveExpanded, purposeExpanded, loading], () => {
+  if (!loading.value) scheduleTextMeasure()
 }, { immediate: true })
 
 watch(lightbox, (value) => {
@@ -205,12 +235,12 @@ watch(projectId, () => {
 
 onMounted(() => {
   loadProject()
-  window.addEventListener('resize', measureObjective)
+  window.addEventListener('resize', measureAllText)
   window.addEventListener('keydown', handleKeydown)
 })
 
 onUnmounted(() => {
-  window.removeEventListener('resize', measureObjective)
+  window.removeEventListener('resize', measureAllText)
   window.removeEventListener('keydown', handleKeydown)
   document.body.style.overflow = ''
 })
@@ -389,16 +419,52 @@ onUnmounted(() => {
             <span class="h-1.5 w-1.5 rounded-full bg-[#086449]" aria-hidden="true" />
             <h2 class="text-[16px] font-bold text-[#163a33] sm:text-[18px]">ข้อมูลโครงการ</h2>
           </header>
-          <div class="flex flex-col gap-3.5 text-[14px]">
-            <!-- <div>
-              <span class="font-semibold text-[#163a33]">ประเภทโครงสร้างพื้นฐาน: </span>
-              <span class="text-[#4f685f]">{{ project.infraType || '-' }}</span>
+          <div class="grid gap-3.5 text-[14px]">
+            <div class="flex items-start gap-2.5">
+              <svg viewBox="0 0 24 24" class="mt-0.5 h-5 w-5 shrink-0 text-[#1D5C48]" fill="none" aria-hidden="true">
+                <path d="M12 3v3m0 12v3m9-9h-3M6 12H3m14.36 5.36-2.12-2.12M8.76 8.76 6.64 6.64m10.72 0-2.12 2.12M8.76 15.24l-2.12 2.12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                <circle cx="12" cy="12" r="3.5" stroke="currentColor" stroke-width="1.8" />
+              </svg>
+              <p><span class="font-semibold text-[#163a33]">สถานะโครงการ: </span><span class="text-[#4f685f]">{{ statusLabel(project.status) || '-' }}</span></p>
             </div>
-            
-            <div>
-              <span class="font-semibold text-[#163a33]">ประเภทยุทธศาสตร์: </span>
-              <span class="text-[#4f685f]">{{ project.strategyName || '-' }}</span>
-            </div> -->
+
+            <div class="flex items-start gap-2.5">
+              <svg viewBox="0 0 24 24" class="mt-0.5 h-5 w-5 shrink-0 text-[#1D5C48]" fill="none" aria-hidden="true">
+                <path d="M8 7V3m8 4V3M4 11h16M5 5h14a1 1 0 011 1v13a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+              </svg>
+              <p><span class="font-semibold text-[#163a33]">ปีที่เสนอแผน: </span><span class="text-[#4f685f]">{{ project.proposedYear || '-' }}</span></p>
+            </div>
+
+            <div class="flex items-start gap-2.5">
+              <svg viewBox="0 0 24 24" class="mt-0.5 h-5 w-5 shrink-0 text-[#1D5C48]" fill="none" aria-hidden="true">
+                <path d="M3 21h18M5 21V7l8-4 6 3v15M9 10h.01M9 14h.01M9 18h.01M15 10h.01M15 14h.01M15 18h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              <p><span class="font-semibold text-[#163a33]">หน่วยงานผู้รับผิดชอบ: </span><span class="text-[#4f685f]">{{ project.agencies?.length ? project.agencies.join(', ') : 'ยังไม่ระบุหน่วยงาน' }}</span></p>
+            </div>
+
+            <div class="flex items-start gap-2.5">
+              <svg viewBox="0 0 24 24" class="mt-0.5 h-5 w-5 shrink-0 text-[#1D5C48]" fill="none" aria-hidden="true">
+                <path d="M12 3v18M5 7h14M7 7l-2 5h4L7 7zm10 0-2 5h4l-2-5z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              <p><span class="font-semibold text-[#163a33]">ยุทธศาสตร์: </span><span class="text-[#4f685f]">{{ project.strategyName || '-' }}</span></p>
+            </div>
+
+            <div class="flex items-start gap-2.5">
+              <svg viewBox="0 0 24 24" class="mt-0.5 h-5 w-5 shrink-0 text-[#1D5C48]" fill="none" aria-hidden="true">
+                <path d="M3 7h18v12H3zM3 7l2-3h14l2 3M16 13h2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              <p>
+                <span class="font-semibold text-[#163a33]">แหล่งเงิน: </span>
+                <span class="text-[#4f685f]">{{ project.fundingSources?.length ? project.fundingSources.join(' / ') : 'ยังไม่ระบุแหล่งเงิน' }}</span>
+              </p>
+            </div>
+
+            <div class="flex items-start gap-2.5">
+              <svg viewBox="0 0 24 24" class="mt-0.5 h-5 w-5 shrink-0 text-[#1D5C48]" fill="none" aria-hidden="true">
+                <path d="M4 6h16M4 12h16M4 18h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+              </svg>
+              <p><span class="font-semibold text-[#163a33]">ประเภทโครงสร้างพื้นฐาน: </span><span class="text-[#4f685f]">{{ project.infraType || '-' }}</span></p>
+            </div>
 
             <div class="flex items-start gap-2.5">
               <svg viewBox="0 0 24 24" class="mt-0.5 h-5 w-5 shrink-0 text-[#1D5C48]" fill="none" aria-hidden="true">
@@ -425,19 +491,27 @@ onUnmounted(() => {
 
             <div class="flex items-start gap-2.5">
               <svg viewBox="0 0 24 24" class="mt-0.5 h-5 w-5 shrink-0 text-[#1D5C48]" fill="none" aria-hidden="true">
-                <path d="M3 21h18M5 21V7l8-4 6 3v15M9 10h.01M9 14h.01M9 18h.01M15 10h.01M15 14h.01M15 18h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                <circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="1.8" />
+                <circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="1.8" />
+                <circle cx="12" cy="12" r="1" fill="currentColor" />
               </svg>
-              <p><span class="font-semibold text-[#163a33]">หน่วยงานผู้รับผิดชอบ: </span><span class="text-[#4f685f]">{{ project.agencies?.length ? project.agencies.join(', ') : 'ยังไม่ระบุหน่วยงาน' }}</span></p>
-            </div>
-
-            <div class="flex items-start gap-2.5">
-              <svg viewBox="0 0 24 24" class="mt-0.5 h-5 w-5 shrink-0 text-[#1D5C48]" fill="none" aria-hidden="true">
-                <path d="M3 7h18v12H3zM3 7l2-3h14l2 3M16 13h2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-              </svg>
-              <p>
-                <span class="font-semibold text-[#163a33]">แหล่งเงิน: </span>
-                <span class="text-[#4f685f]">{{ project.fundingSources?.length ? project.fundingSources.join(' / ') : 'ยังไม่ระบุแหล่งเงิน' }}</span>
-              </p>
+              <div class="min-w-0 flex-1">
+                <p
+                  ref="purposeEl"
+                  class="leading-relaxed text-[#4f685f]"
+                  :class="purposeExpanded ? '' : 'line-clamp-3'"
+                >
+                  <span class="font-semibold text-[#163a33]">วัตถุประสงค์: </span>{{ project.purpose || '-' }}
+                </p>
+                <button
+                  v-if="project.purpose && purposeOverflow"
+                  type="button"
+                  class="mt-1 text-[13px] font-medium text-[#1D5C48] hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5C48]/20"
+                  @click="purposeExpanded = !purposeExpanded"
+                >
+                  {{ purposeExpanded ? 'ย่อ' : 'อ่านเพิ่มเติม' }}
+                </button>
+              </div>
             </div>
 
             <div class="flex items-start gap-2.5">
@@ -469,29 +543,64 @@ onUnmounted(() => {
                 </div>
               </div>
             </div>
-
-            <div v-if="project.note?.trim() || project.status === PROJECT_STATUS.CANCELLED" class="flex items-start gap-2.5">
-              <svg viewBox="0 0 24 24" class="mt-0.5 h-5 w-5 shrink-0 text-[#1D5C48]" fill="none" aria-hidden="true">
-                <path d="M6 3h9l5 5v11a2 2 0 01-2 2H6a2 2 0 01-2-2V5a2 2 0 012-2z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-                <path d="M15 3v5h5M9 12h7M9 16h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-              </svg>
-              <div class="min-w-0 flex-1">
-                <p>
-                  <span class="font-semibold text-[#163a33]">หมายเหตุ: </span>
-                  <span class="text-[#4f685f]">{{ project.note?.trim() || '-' }}</span>
-                </p>
-              </div>
-            </div>
           </div>
         </section>
 
         <section
           class="mt-4 rounded-[22px] border border-[#DCE5E1] bg-white p-5 shadow-[0_3px_8px_#153c2c06,0_1px_2px_#153c2c08] sm:p-7"
         >
-          <header class="mb-4 flex items-center gap-2">
-            <span class="h-1.5 w-1.5 rounded-full bg-[#086449]" aria-hidden="true" />
-            <h2 class="text-[16px] font-bold text-[#163a33] sm:text-[18px]">ภาพก่อน–หลังปรับปรุง</h2>
-          </header>
+              <header class="mb-4 flex items-center gap-2">
+                <span class="h-1.5 w-1.5 rounded-full bg-[#086449]" aria-hidden="true" />
+                <h2 class="text-[16px] font-bold text-[#163a33] sm:text-[18px]">งบประมาณและแผนการดำเนินงาน</h2>
+              </header>
+
+              <div class="grid gap-4 sm:grid-cols-2">
+                <div class="rounded-[16px] border border-[#E6EEEA] bg-[#FAFCFB] p-4">
+                  <p class="text-[13px] font-semibold text-[#163a33]">งบประมาณรายปี</p>
+                  <div v-if="budgetYearAmountRows.length" class="mt-3 space-y-2">
+                    <div
+                      v-for="row in budgetYearAmountRows"
+                      :key="row.year"
+                      class="flex items-center justify-between gap-3 text-[13px]"
+                    >
+                      <span class="text-[#4f685f]">ปี {{ row.year }}</span>
+                      <span class="font-medium text-[#163a33]">{{ formatNumber(row.amount) }} บาท</span>
+                    </div>
+                  </div>
+                  <p v-else class="mt-2 text-[13px] text-[#4f685f]">ยังไม่ระบุงบประมาณรายปี</p>
+                </div>
+
+                <div class="rounded-[16px] border border-[#E6EEEA] bg-[#FAFCFB] p-4">
+                  <p class="text-[13px] font-semibold text-[#163a33]">ระยะเวลาดำเนินงาน</p>
+                  <dl class="mt-3 space-y-2 text-[13px]">
+                    <div class="flex items-start justify-between gap-3">
+                      <dt class="text-[#4f685f]">วันเริ่มตามแผน</dt>
+                      <dd class="text-right font-medium text-[#163a33]">{{ formatDate(project.plannedStart) }}</dd>
+                    </div>
+                    <div class="flex items-start justify-between gap-3">
+                      <dt class="text-[#4f685f]">วันสิ้นสุดตามแผน</dt>
+                      <dd class="text-right font-medium text-[#163a33]">{{ formatDate(project.plannedEnd) }}</dd>
+                    </div>
+                    <div class="flex items-start justify-between gap-3">
+                      <dt class="text-[#4f685f]">วันเริ่มจริง</dt>
+                      <dd class="text-right font-medium text-[#163a33]">{{ formatDate(project.actualStart) }}</dd>
+                    </div>
+                    <div class="flex items-start justify-between gap-3">
+                      <dt class="text-[#4f685f]">วันสิ้นสุดจริง</dt>
+                      <dd class="text-right font-medium text-[#163a33]">{{ formatDate(project.actualEnd) }}</dd>
+                    </div>
+                  </dl>
+                </div>
+              </div>
+            </section>
+
+            <section
+              class="mt-4 rounded-[22px] border border-[#DCE5E1] bg-white p-5 shadow-[0_3px_8px_#153c2c06,0_1px_2px_#153c2c08] sm:p-7"
+            >
+              <header class="mb-4 flex items-center gap-2">
+                <span class="h-1.5 w-1.5 rounded-full bg-[#086449]" aria-hidden="true" />
+                <h2 class="text-[16px] font-bold text-[#163a33] sm:text-[18px]">ภาพก่อน–หลังปรับปรุง</h2>
+              </header>
           <div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
             <div>
               <h3 class="flex items-center gap-2 text-[14px] font-semibold text-[#163a33]">

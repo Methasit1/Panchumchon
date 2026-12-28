@@ -267,10 +267,18 @@ export async function getPublicAttachmentUrl(filePath, expiresIn = 3600, downloa
 
 async function hydrateImageUrls(project) {
   if (!project) return project
-  const images = [...(project.beforeImages ?? []), ...(project.afterImages ?? [])]
+  const images = [...(project.beforeImages ?? []), ...(project.afterImages ?? []), ...(project.attachments ?? [])]
+  const unique = []
+  const seen = new Set()
+  for (const item of images) {
+    const key = String(item?.path ?? '')
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    unique.push(item)
+  }
   await Promise.all(
-    images.map(async (img) => {
-      img.url = await getPublicAttachmentUrl(img.path)
+    unique.map(async (img) => {
+      img.url = await getPublicAttachmentUrl(img.path, 3600, img.name)
     }),
   )
   return project
@@ -333,12 +341,14 @@ function normalizeProject(row) {
     id,
     name: String(row.project_name ?? '').trim(),
     objective: String(row.objective ?? '').trim(),
+    purpose: String(row.purpose ?? '').trim(),
     status: String(row.progress_status ?? '').trim(),
     planYear: row.plan_year == null ? null : Number(row.plan_year),
     // plan_end_year อาจไม่ถูก select ในทุก query; ถ้า DB ไม่มีคอลัมน์นี้จะ fallback ตอน select
     planEndYear: row.plan_end_year == null ? null : Number(row.plan_end_year),
     proposedYear: row.proposed_year == null ? null : Number(row.proposed_year),
     ranking: row.ranking == null ? null : Number(row.ranking),
+    structureStatus: String(row.structure_status ?? '').trim(),
     infraType: String(infra?.type_name ?? '').trim(),
     strategyName: String(strategy?.strategy_name ?? '').trim(),
     budgetYear: row.budget_year == null ? null : Number(row.budget_year),
@@ -347,6 +357,8 @@ function normalizeProject(row) {
     budgetAmount: toNum(budget?.budget_amount),
     actualStart: plan?.actual_start ?? null,
     plannedStart: plan?.planned_start ?? null,
+    plannedEnd: plan?.planned_end ?? null,
+    actualEnd: plan?.actual_end ?? null,
     agencies,
     fundingSources,
     villageId: row.village_id == null ? '' : String(row.village_id),
@@ -375,12 +387,17 @@ function normalizeProjectDetail(row, extra = {}) {
 
   const beforeImages = []
   const afterImages = []
+  const allAttachments = []
   for (const item of attachments) {
     const docType = String(firstOf(item?.doc_type)?.doc_type_name ?? '').trim()
     const filePath = String(item?.file_path ?? '').trim()
-    if (!filePath || !isImagePath(filePath)) continue
+    const name = String(item?.file_name ?? '').trim()
+    if (!filePath) continue
+    const file = { url: '', name: name || filePath.split('/').pop() || 'ไฟล์แนบ', path: filePath, docType }
+    allAttachments.push(file)
+    if (!isImagePath(filePath)) continue
     // เก็บ path ไว้ก่อน แล้วค่อยสร้าง signed URL ตอนอ่าน/ตอน render (URL มีอายุ)
-    const img = { url: '', name: String(item?.file_name ?? '').trim(), path: filePath }
+    const img = { url: '', name, path: filePath, docType }
     if (docType.includes('ก่อน')) beforeImages.push(img)
     else if (docType.includes('หลัง')) afterImages.push(img)
   }
@@ -392,17 +409,26 @@ function normalizeProjectDetail(row, extra = {}) {
   const cancelReason = String(extra.cancelReason ?? row.cancel_reason ?? '').trim()
 
   // project_budget_year อาจไม่ถูก select ในทุก query; ถ้า DB ไม่มีคอลัมน์นี้จะ fallback ตอน select
+  const budgetYearRows = Array.isArray(row.project_budget_year) ? row.project_budget_year : []
   const budgetYears = Array.isArray(extra.budgetYears)
     ? extra.budgetYears
-    : Array.isArray(row.project_budget_year)
-      ? row.project_budget_year
+    : budgetYearRows.length
+      ? budgetYearRows
           .map((item) => Number(item?.fiscal_year))
           .filter((year) => Number.isFinite(year))
           .sort((a, b) => b - a)
       : []
+  const budgetYearAmounts =
+    budgetYearRows.length > 0
+      ? Object.fromEntries(
+          budgetYearRows
+            .filter((item) => Number.isFinite(Number(item?.fiscal_year)))
+            .map((item) => [String(Number(item.fiscal_year)), toNum(item?.amount) ?? 0]),
+        )
+      : base.budgetYearAmounts || {}
 
-  const plannedEnd = plan?.planned_end ?? null
-  const actualEnd = plan?.actual_end ?? null
+  const plannedEnd = plan?.planned_end ?? base.plannedEnd ?? null
+  const actualEnd = plan?.actual_end ?? base.actualEnd ?? null
   const isDelayed =
     base.status === 'COMPLETED' && !!plannedEnd && !!actualEnd && String(actualEnd) > String(plannedEnd)
 
@@ -414,13 +440,18 @@ function normalizeProjectDetail(row, extra = {}) {
 
   return {
     ...base,
+    purpose: String(extra.purpose ?? base.purpose ?? '').trim(),
+    structureStatus: String(row.structure_status ?? base.structureStatus ?? '').trim(),
+    proposedYear: row.proposed_year == null ? base.proposedYear ?? null : Number(row.proposed_year),
     budgetYears,
+    budgetYearAmounts,
     villageId: String(row.village_id ?? village?.village_id ?? base.villageId ?? ''),
     villageName,
     subdistrict,
     infraType: String(infra?.type_name ?? base.infraType ?? '').trim(),
+    plannedStart: plan?.planned_start ?? base.plannedStart ?? null,
     plannedEnd,
-    actualStart: plan?.actual_start ?? null,
+    actualStart: plan?.actual_start ?? base.actualStart ?? null,
     actualEnd,
     budgetAmount: toNum(budget?.budget_amount),
     latitude: toNum(budget?.latitude),
@@ -428,6 +459,7 @@ function normalizeProjectDetail(row, extra = {}) {
     locationText: String(budget?.location_text ?? '').trim(),
     beforeImages,
     afterImages,
+    attachments: allAttachments,
     // หมายเหตุ: ใช้เหตุผลยกเลิกเมื่อเป็นโครงการที่ถูกยกเลิก; ถ้าไม่มีให้ fallback ไป note ล่าสุด
     note: base.status === 'CANCELLED' ? (cancelReason || latestNote?.content || '') : (latestNote?.content || ''),
     isDelayed,
@@ -838,7 +870,7 @@ export async function getPublicProjectById(projectId, { force = false } = {}) {
   const request = (async () => {
     const selects = [
       [
-        'project_id, project_name, objective, progress_status, plan_year, plan_end_year, village_id, cancel_reason, ranking',
+        'project_id, project_name, objective, progress_status, structure_status, plan_year, plan_end_year, proposed_year, village_id, cancel_reason, ranking',
         'village:village_id(village_id, village_name, moo_no, subdistrict)',
         'infra_type:infra_type_id(type_name)',
         'strategy:strategy_id(strategy_name)',
@@ -853,7 +885,7 @@ export async function getPublicProjectById(projectId, { force = false } = {}) {
         'project_note(content, note_type, created_at)',
       ].join(', '),
       [
-        'project_id, project_name, objective, progress_status, plan_year, village_id, cancel_reason',
+        'project_id, project_name, objective, progress_status, structure_status, plan_year, proposed_year, village_id, cancel_reason',
         'village:village_id(village_id, village_name, moo_no, subdistrict)',
         'infra_type:infra_type_id(type_name)',
         'strategy:strategy_id(strategy_name)',
@@ -865,7 +897,7 @@ export async function getPublicProjectById(projectId, { force = false } = {}) {
         'project_external_agency(agency_name)',
       ].join(', '),
       [
-        'project_id, project_name, objective, progress_status, plan_year, plan_end_year, village_id',
+        'project_id, project_name, objective, progress_status, structure_status, plan_year, plan_end_year, proposed_year, village_id',
         'village:village_id(village_id, village_name, moo_no, subdistrict)',
         'infra_type:infra_type_id(type_name)',
         'strategy:strategy_id(strategy_name)',
@@ -880,7 +912,7 @@ export async function getPublicProjectById(projectId, { force = false } = {}) {
         'project_note(content, note_type, created_at)',
       ].join(', '),
       [
-        'project_id, project_name, objective, progress_status, plan_year, village_id',
+        'project_id, project_name, objective, progress_status, structure_status, plan_year, proposed_year, village_id',
         'village:village_id(village_id, village_name, moo_no, subdistrict)',
         'infra_type:infra_type_id(type_name)',
         'strategy:strategy_id(strategy_name)',
@@ -891,7 +923,7 @@ export async function getPublicProjectById(projectId, { force = false } = {}) {
         'project_external_funding_source(source_name)',
         'project_external_agency(agency_name)',
       ].join(', '),
-      'project_id, project_name, objective, progress_status, plan_year, village_id, cancel_reason, ranking',
+      'project_id, project_name, objective, progress_status, structure_status, plan_year, proposed_year, village_id, cancel_reason, ranking',
       'project_id, project_name, objective, progress_status, plan_year, village_id, ranking',
       'project_id, project_name, objective, progress_status, plan_year, village_id, cancel_reason',
       'project_id, project_name, objective, progress_status, plan_year, village_id',
@@ -919,6 +951,17 @@ export async function getPublicProjectById(projectId, { force = false } = {}) {
     if (!data) return null
 
     const extra = {}
+
+    // วัตถุประสงค์ (migration 0015) — ดึงแยกเพื่อให้หน้ารายละเอียดยังทำงานได้ก่อนรัน SQL
+    if (!('purpose' in data)) {
+      const { data: purposeRow, error: purposeError } = await supabase
+        .from('project')
+        .select('purpose')
+        .eq('project_id', id)
+        .maybeSingle()
+      if (!purposeError) extra.purpose = purposeRow?.purpose ?? ''
+      else console.warn('Failed to load project purpose', purposeError)
+    }
 
     if (!('project_attachment' in data)) {
       const { data: rows, error } = await supabase
@@ -984,13 +1027,15 @@ export async function getPublicProjectById(projectId, { force = false } = {}) {
 // กติกาเดียวกับหน้าสถิติฝั่งเจ้าหน้าที่: ตัดโครงการที่ยกเลิกออกจากการนับและงบประมาณ
 export function summarizePublicStatistics(
   projects,
-  { planStartYear = 0, planEndYear = 0, fiscalYear = '' } = {},
+  { planStartYear = 0, planEndYear = 0, fiscalYear = '', villageId = '', status = '' } = {},
 ) {
   const list = Array.isArray(projects) ? projects : []
   const planStart = Number(planStartYear) || 0
   const planEnd = Number(planEndYear) || planStart
   const fy = fiscalYear === '' || fiscalYear == null ? '' : String(fiscalYear)
   const isUnapproved = fy === UNAPPROVED_YEAR
+  const villageFilter = villageId == null ? '' : String(villageId)
+  const statusFilter = status == null ? '' : String(status)
 
   function inPlan(project) {
     if (!planStart) return true
@@ -1021,7 +1066,9 @@ export function summarizePublicStatistics(
       project.status !== PROJECT_STATUS.DRAFT &&
       project.status !== PROJECT_STATUS.CANCELLED &&
       inPlan(project) &&
-      inYear(project),
+      inYear(project) &&
+      (!villageFilter || String(project.villageId ?? '') === villageFilter) &&
+      (!statusFilter || project.status === statusFilter),
   )
 
   const statusCounts = {

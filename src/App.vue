@@ -60,28 +60,6 @@ const isStatisticsRoute = computed(() => route.name === 'public-statistics')
 
           <div class="flex shrink-0 items-center gap-0.5 sm:gap-1">
             <RouterLink
-              :to="{ path: '/', hash: '#about' }"
-              class="inline-flex h-10 shrink-0 items-center justify-center gap-1 rounded-[12px] px-2 text-[12.5px] font-semibold text-[#086449] transition hover:bg-[#EDF6ED] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5C48]/30 sm:h-11 sm:gap-1.5 sm:px-3 sm:text-[14px] lg:text-[15.5px]"
-            >
-              <svg
-                viewBox="0 0 24 24"
-                class="h-[18px] w-[18px] shrink-0 max-[399px]:hidden"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <circle cx="12" cy="12" r="9" />
-                <path d="M12 11v5M12 8h.01" />
-              </svg>
-              <span
-                >เกี่ยวกับ<span class="hidden sm:inline">แผนชุมชน</span></span
-              >
-            </RouterLink>
-
-            <RouterLink
               :to="{ name: 'public-statistics' }"
               class="inline-flex h-10 shrink-0 items-center justify-center gap-1 rounded-[12px] px-2 text-[12.5px] font-semibold text-[#086449] transition hover:bg-[#EDF6ED] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5C48]/30 sm:h-11 sm:gap-1.5 sm:px-3 sm:text-[14px] lg:text-[15.5px]"
               :class="isStatisticsRoute ? 'bg-[#EDF6ED]' : ''"

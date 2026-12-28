@@ -4,10 +4,13 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import {
   UNAPPROVED_YEAR,
   getCachedAllProjects,
+  getCachedVillages,
   listAllProjects,
+  listVillages,
   summarizePublicStatistics,
 } from '@/services/public'
 import { ALL_PLANS } from '@/services/planPeriods'
+import { PROJECT_STATUS, STATUS_LABEL } from '@/shared/constants/status'
 import { formatNumber } from '@/shared/utils/format'
 import StatusDonutChart from '@/shared/components/charts/StatusDonutChart.vue'
 import VerticalBudgetBarChart from '@/shared/components/charts/VerticalBudgetBarChart.vue'
@@ -21,8 +24,20 @@ const loading = ref(!projects.value.length)
 const errorMessage = ref('')
 const loadedAt = ref(new Date())
 
+const STATUS_FILTERS = [
+  { id: '', label: 'ทุกสถานะ' },
+  { id: PROJECT_STATUS.PENDING_APPROVAL, label: STATUS_LABEL[PROJECT_STATUS.PENDING_APPROVAL] },
+  { id: PROJECT_STATUS.BUDGET_APPROVED, label: STATUS_LABEL[PROJECT_STATUS.BUDGET_APPROVED] },
+  { id: PROJECT_STATUS.IN_PROGRESS, label: STATUS_LABEL[PROJECT_STATUS.IN_PROGRESS] },
+  { id: PROJECT_STATUS.COMPLETED, label: STATUS_LABEL[PROJECT_STATUS.COMPLETED] },
+]
+
+const villages = ref(getCachedVillages() ?? [])
+
 const selectedPlan = ref(route.query.plan ? String(route.query.plan) : ALL_PLANS)
 const selectedYear = ref(parseYearQuery(route.query.year))
+const selectedVillage = ref(route.query.village ? String(route.query.village) : '')
+const selectedStatus = ref(parseStatusQuery(route.query.status))
 
 function parseYearQuery(raw) {
   if (raw === undefined || raw === '' || raw === null) return ''
@@ -30,6 +45,11 @@ function parseYearQuery(raw) {
   if (text === UNAPPROVED_YEAR || text === 'none') return UNAPPROVED_YEAR
   const value = Number(text)
   return Number.isFinite(value) && value > 0 ? value : ''
+}
+
+function parseStatusQuery(raw) {
+  const value = String(raw ?? '').trim()
+  return STATUS_FILTERS.some((item) => item.id === value && value !== '') ? value : ''
 }
 
 const planRange = computed(() => {
@@ -110,8 +130,22 @@ watch(
   { immediate: true },
 )
 
+watch(
+  villages,
+  (list) => {
+    if (selectedVillage.value && !list.some((village) => village.id === selectedVillage.value)) {
+      selectedVillage.value = ''
+    }
+  },
+  { immediate: true },
+)
+
 const hasActiveFilters = computed(
-  () => selectedPlan.value !== ALL_PLANS || selectedYear.value !== '',
+  () =>
+    selectedPlan.value !== ALL_PLANS ||
+    selectedYear.value !== '' ||
+    selectedVillage.value !== '' ||
+    selectedStatus.value !== '',
 )
 
 const statistics = computed(() =>
@@ -119,6 +153,8 @@ const statistics = computed(() =>
     planStartYear: planRange.value?.start ?? 0,
     planEndYear: planRange.value?.end ?? 0,
     fiscalYear: selectedYear.value,
+    villageId: selectedVillage.value,
+    status: selectedStatus.value,
   }),
 )
 
@@ -132,6 +168,16 @@ const fiscalYearLabel = computed(() => {
   if (selectedYear.value === UNAPPROVED_YEAR) return 'ยังไม่ได้รับอนุมัติงบประมาณ'
   if (selectedYear.value !== '') return `ปีงบประมาณ ${selectedYear.value}`
   return 'ทุกปีงบประมาณ'
+})
+
+const villageScopeLabel = computed(() => {
+  if (!selectedVillage.value) return 'ทุกหมู่บ้าน'
+  return villages.value.find((village) => village.id === selectedVillage.value)?.name ?? 'ทุกหมู่บ้าน'
+})
+
+const statusScopeLabel = computed(() => {
+  if (!selectedStatus.value) return 'ทุกสถานะ'
+  return STATUS_FILTERS.find((item) => item.id === selectedStatus.value)?.label ?? 'ทุกสถานะ'
 })
 
 const highlightCards = computed(() => {
@@ -177,18 +223,20 @@ const currentFilterQuery = computed(() => {
   if (selectedYear.value !== '') {
     query.year = selectedYear.value === UNAPPROVED_YEAR ? 'none' : String(selectedYear.value)
   }
+  if (selectedVillage.value) query.village = selectedVillage.value
+  if (selectedStatus.value) query.status = selectedStatus.value
   return query
 })
 
 function syncQuery() {
   const next = currentFilterQuery.value
-  const same = ['plan', 'year'].every(
+  const same = ['plan', 'year', 'village', 'status'].every(
     (key) => String(route.query[key] ?? '') === String(next[key] ?? ''),
   )
   if (!same) router.replace({ query: next })
 }
 
-watch([selectedPlan, selectedYear], syncQuery)
+watch([selectedPlan, selectedYear, selectedVillage, selectedStatus], syncQuery)
 
 watch(selectedPlan, (value, oldValue) => {
   if (value === oldValue) return
@@ -204,6 +252,17 @@ watch(selectedPlan, (value, oldValue) => {
 function resetFilters() {
   selectedPlan.value = ALL_PLANS
   selectedYear.value = ''
+  selectedVillage.value = ''
+  selectedStatus.value = ''
+}
+
+async function loadVillages() {
+  try {
+    const list = await listVillages()
+    if (Array.isArray(list)) villages.value = list
+  } catch {
+    // ถ้าโหลดรายชื่อหมู่บ้านไม่ได้ ให้ใช้ตัวเลือกเท่าที่มี (ทุกหมู่บ้าน)
+  }
 }
 
 async function load({ force = false } = {}) {
@@ -223,6 +282,7 @@ async function load({ force = false } = {}) {
 onMounted(() => {
   syncQuery()
   load()
+  loadVillages()
 })
 </script>
 
@@ -278,24 +338,6 @@ onMounted(() => {
                 </svg>
                 ข้อมูล ณ วันที่ {{ loadedDateLabel }}
               </p>
-              <RouterLink
-                :to="{ name: 'public-home' }"
-                class="inline-flex items-center gap-1.5 rounded-full border border-[#CFE2D7] bg-white/85 px-3 py-1.5 text-[12px] font-semibold text-[#1D5C48] transition hover:border-[#86B79C] hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5C48]/30"
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  class="h-3.5 w-3.5"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M19 12H5m0 0 6 6m-6-6 6-6" />
-                </svg>
-                กลับไปหน้าแรก
-              </RouterLink>
             </div>
           </div>
         </div>
@@ -316,7 +358,7 @@ onMounted(() => {
             </button>
           </div>
 
-          <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <label class="flex flex-col gap-1.5">
               <span class="text-[12px] font-medium text-[#5F6B68]">ช่วงปีแผน</span>
               <select
@@ -343,11 +385,36 @@ onMounted(() => {
                 </option>
               </select>
             </label>
+
+            <label class="flex flex-col gap-1.5">
+              <span class="text-[12px] font-medium text-[#5F6B68]">หมู่บ้าน</span>
+              <select
+                v-model="selectedVillage"
+                class="h-[42px] w-full rounded-[12px] border border-[#D3DDDA] bg-[#FCFDFD] px-3 text-[13px] text-[#1F2937] outline-none transition focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
+              >
+                <option value="">ทุกหมู่บ้าน</option>
+                <option v-for="village in villages" :key="village.id" :value="village.id">
+                  {{ village.name }}
+                </option>
+              </select>
+            </label>
+
+            <label class="flex flex-col gap-1.5">
+              <span class="text-[12px] font-medium text-[#5F6B68]">สถานะ</span>
+              <select
+                v-model="selectedStatus"
+                class="h-[42px] w-full rounded-[12px] border border-[#D3DDDA] bg-[#FCFDFD] px-3 text-[13px] text-[#1F2937] outline-none transition focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
+              >
+                <option v-for="item in STATUS_FILTERS" :key="item.id || 'all'" :value="item.id">
+                  {{ item.label }}
+                </option>
+              </select>
+            </label>
           </div>
 
           <p class="mt-3 inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-full bg-[#EDF6ED] px-3 py-1.5 text-[12px] font-medium text-[#1D5C48]">
             <span class="h-1.5 w-1.5 rounded-full bg-[#086449]" aria-hidden="true" />
-            {{ scopeLabel }} · {{ fiscalYearLabel }}
+            {{ scopeLabel }} · {{ fiscalYearLabel }} · {{ villageScopeLabel }} · {{ statusScopeLabel }}
           </p>
         </div>
 

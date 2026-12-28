@@ -216,6 +216,7 @@ erDiagram
 | `infra_type_id` | `smallint` | NOT NULL, FK → `infra_type` | ประเภทโครงสร้างพื้นฐาน |
 | `village_id` | `bigint` | NOT NULL, FK → `village` | หมู่บ้านที่ตั้งโครงการ |
 | `objective` | `text` | NOT NULL, ต้องไม่ว่าง | ปัญหา/ความต้องการ |
+| `purpose` | `text` | NULL ได้ (ฟอร์มบังคับกรอก) — เพิ่มด้วย 0015 | วัตถุประสงค์ของโครงการ (แยกจากปัญหา/ความต้องการ) |
 | `structure_status` | `text` | NOT NULL, default `ใช้งานได้ปกติ` | สภาพสิ่งก่อสร้าง |
 | `progress_status` | `text` | NOT NULL, default `PENDING_APPROVAL` (แอปส่ง `DRAFT` เองเมื่อสร้างโครงการ) | สถานะโครงการ |
 | `plan_year` | `integer` | NOT NULL, default ปีปัจจุบัน+543 | ปีเริ่มต้นของแผน |
@@ -233,6 +234,7 @@ erDiagram
 **กฎที่บังคับใน DB**
 
 - `project_check`: ชื่อโครงการและปัญหา/ความต้องการ (`objective`) ต้องไม่เป็นค่าว่าง
+- `purpose` ไม่มี check constraint ใน DB (migration 0015 เพิ่มเฉพาะคอลัมน์) — การบังคับกรอกทำที่ฟอร์มแอดมินทั้ง modal สร้างโครงการและหน้าแก้ไขโครงการ
 - `project_progress_status_check`: สถานะต้องเป็น 1 ใน 6 ค่า
   (`DRAFT`, `PENDING_APPROVAL`, `BUDGET_APPROVED`, `IN_PROGRESS`, `COMPLETED`, `CANCELLED`)
 - `project_proposed_year_range_check`: `proposed_year` เป็น NULL หรืออยู่ระหว่าง 2400–2700 (เพิ่มด้วย 0012)

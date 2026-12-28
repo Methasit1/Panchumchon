@@ -9,12 +9,14 @@ import { getVillageLocation } from '@/shared/constants/villageLocations'
 import { ALL_PLANS, planPeriodLabel } from '@/services/planPeriods'
 import { formatNumber } from '@/shared/utils/format'
 import { compareByRankingThenStatus } from '@/shared/utils/ranking'
-import { villageLabel } from '@/shared/utils/village'
+import { compareVillageOrder, villageLabel } from '@/shared/utils/village'
 import {
   getCachedProjects,
   getCachedVillage,
+  getCachedVillages,
   getVillage,
   listProjectsByVillage,
+  listVillages,
 } from '@/services/public'
 
 const route = useRoute()
@@ -47,6 +49,7 @@ const PAGE_SIZE = 10
 
 const activeFilter = ref(parseStatusQuery(route.query.status))
 const village = ref(null)
+const villages = ref(getCachedVillages() ?? [])
 const projects = ref([])
 const loading = ref(true)
 const errorMessage = ref('')
@@ -54,6 +57,31 @@ const page = ref(1)
 
 const selectedPlan = ref(route.query.plan ? String(route.query.plan) : ALL_PLANS)
 const searchQuery = ref(String(route.query.q ?? ''))
+
+// รายชื่อหมู่บ้านสำหรับ dropdown (เรียงตามตำบล/หมู่ที่)
+const villageOptions = computed(() => {
+  const list = [...villages.value].sort(compareVillageOrder)
+  const current = village.value
+  if (current && current.id && !list.some((item) => String(item.id) === String(current.id))) {
+    list.unshift({ ...current, id: String(current.id) })
+  }
+  return list
+})
+
+function onVillageChange(event) {
+  const nextId = String(event.target?.value ?? '')
+  if (!nextId || nextId === villageId.value) return
+  router.push({ name: 'public-projects', params: { villageId: nextId } })
+}
+
+async function loadVillages() {
+  try {
+    const list = await listVillages()
+    if (Array.isArray(list) && list.length) villages.value = list
+  } catch (error) {
+    console.warn('Failed to load villages for selector', error)
+  }
+}
 
 const villageHeading = computed(() => {
   const current = village.value
@@ -296,27 +324,60 @@ watch(lastPage, (total) => {
 
 onMounted(() => {
   loadData()
+  loadVillages()
 })
 </script>
 
 <template>
   <div class="min-h-screen w-full bg-[#F8FAF9] text-[#181C1B]">
     <div class="mx-auto w-full max-w-6xl px-4 pb-10 pt-5 sm:px-6 sm:pt-7 lg:px-8">
-      <RouterLink
-        :to="{ name: 'public-home' }"
-        class="inline-flex items-center gap-2 rounded-md text-[15px] font-medium text-[#1D5C48] transition hover:text-[#174C3B] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5C48]/20"
-      >
-        <svg viewBox="0 0 24 24" class="h-5 w-5 shrink-0" fill="none" aria-hidden="true">
-          <path
-            d="M19 12H5m0 0l6 6m-6-6l6-6"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          />
-        </svg>
-        <span>กลับไปหน้าแรก</span>
-      </RouterLink>
+      <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+        <RouterLink
+          :to="{ name: 'public-home' }"
+          class="inline-flex items-center gap-2 self-start rounded-md text-[15px] font-medium text-[#1D5C48] transition hover:text-[#174C3B] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5C48]/20 sm:self-auto"
+        >
+          <svg viewBox="0 0 24 24" class="h-5 w-5 shrink-0" fill="none" aria-hidden="true">
+            <path
+              d="M19 12H5m0 0l6 6m-6-6l6-6"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+          <span>กลับไปหน้าแรก</span>
+        </RouterLink>
+
+        <label class="flex w-full min-w-0 flex-col gap-1 sm:w-auto sm:max-w-[380px] sm:min-w-[260px]">
+          <span class="text-[12px] font-medium text-[#5F6B68]">เลือกหมู่บ้าน</span>
+          <div class="relative">
+            <select
+              :value="villageId"
+              class="h-[42px] w-full appearance-none rounded-[12px] border border-[#D3DDDA] bg-white pl-3 pr-9 text-[13px] text-[#1F2937] outline-none transition focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
+              @change="onVillageChange"
+            >
+              <option v-if="!villageOptions.length" :value="villageId">{{ villageHeading }}</option>
+              <option v-for="item in villageOptions" :key="item.id" :value="item.id">
+                {{ item.name }}
+              </option>
+            </select>
+            <svg
+              viewBox="0 0 24 24"
+              class="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#505F76]"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path
+                d="m6 9 6 6 6-6"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </div>
+        </label>
+      </div>
 
       <header class="mt-3 flex items-end justify-between gap-4">
         <div class="min-w-0">

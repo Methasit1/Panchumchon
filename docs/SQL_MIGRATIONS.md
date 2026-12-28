@@ -26,19 +26,21 @@
 | 0012 | `0012_add_proposed_year.sql` | เพิ่ม `project.proposed_year` (ปีที่เสนอแผน พ.ศ., NULL ได้) + CHECK 2400–2700 | ใช่ |
 | 0013 | `0013_add_budget_approved_status.sql` | เพิ่ม `BUDGET_APPROVED` (อนุมัติงบประมาณ) ใน `project_progress_status_check` | ใช่ |
 | 0014 | `0014_add_village_subdistrict.sql` | เพิ่ม `village.subdistrict` + เปลี่ยน unique เป็น `(subdistrict, moo_no)` + แก้/เพิ่มหมู่บ้าน ต.บ้านมาง (รวม 13 หมู่บ้าน) | ใช่ |
+| 0015 | `0015_add_project_purpose.sql` | เพิ่ม `project.purpose` (วัตถุประสงค์ แยกจาก `objective` = ปัญหา/ความต้องการ) | ใช่ |
 
 **สำคัญ:** 0001 **ไม่ใช่**สคริปต์สร้างฐานตั้งแต่ศูนย์
 ต้องมีตารางฐานเดิม (`supabase_tables.sql` รุ่นแรก) อยู่ก่อน
 
 - **project ใหม่ที่ยังว่าง** → ใช้ `panchumchun_full_backup.pgsql` (ฉบับ v2)
   บน Desktop ซึ่งมี schema + ข้อมูล + migration ทั้งหมดรวมอยู่แล้ว
-- **ฐานเดิมที่มีข้อมูล** → รันเฉพาะไฟล์ที่ยังไม่เคยรัน ตามลำดับ 0002 → 0014
+- **ฐานเดิมที่มีข้อมูล** → รันเฉพาะไฟล์ที่ยังไม่เคยรัน ตามลำดับ 0002 → 0015
 
 **สถานะการรันบนโปรเจกต์จริง:** รันครบถึง `0011` แล้วเมื่อ **15 ธ.ค. 2569**
 หลังรันตรวจแล้ว `anon` เหลือเฉพาะ `SELECT`, `GET /rest/v1/village` ยังตอบ 200
 (ใช้โดยหน้าเว็บประชาชนและ cron keep-alive) และการเขียนยังถูกบล็อกตามที่ออกแบบ
-**ยังไม่ได้รัน `0012`–`0014`** — ต้องรันก่อน deploy รอบ "ปีที่เสนอแผน + สถานะอนุมัติงบประมาณ + ตำบลหมู่บ้าน"
-(ถ้ายังไม่รัน หน้าแอดมิน/ประชาชนจะโหลดข้อมูลไม่ขึ้นเพราะ select คอลัมน์ `proposed_year` / `village.subdistrict` ไม่พบ)
+**ยังไม่ได้รัน `0012`–`0015`** — ต้องรันก่อน deploy รอบ "ปีที่เสนอแผน + สถานะอนุมัติงบประมาณ + ตำบลหมู่บ้าน + วัตถุประสงค์โครงการ"
+(ถ้ายังไม่รัน หน้าแอดมิน/ประชาชนจะโหลดข้อมูลไม่ขึ้นเพราะ select คอลัมน์ `proposed_year` / `village.subdistrict` ไม่พบ
+และสร้าง/แก้ไขโครงการจะไม่ผ่านเพราะไม่มีคอลัมน์ `project.purpose`)
 
 ---
 
@@ -60,6 +62,7 @@
 | 0012 | `project.proposed_year` + check constraint `project_proposed_year_range_check` |
 | 0013 | check constraint ของ `project.progress_status` |
 | 0014 | `village.subdistrict` + index `village_subdistrict_moo_no_unique` + ข้อมูลหมู่บ้าน 13 แห่ง |
+| 0015 | `project.purpose` (text, nullable) |
 
 ---
 
@@ -112,6 +115,11 @@ select indexname, indexdef from pg_indexes
 where schemaname = 'public' and tablename = 'village'
   and indexname = 'village_subdistrict_moo_no_unique';
 
+-- คอลัมน์วัตถุประสงค์ (0015) — text, nullable
+select column_name, data_type, is_nullable
+from information_schema.columns
+where table_schema = 'public' and table_name = 'project' and column_name = 'purpose';
+
 -- ตาราง + policy ของแหล่งเงิน/หน่วยงานภายนอก
 select tablename, policyname from pg_policies
 where schemaname = 'public'
@@ -149,7 +157,7 @@ Dashboard / SQL Editor เท่านั้น:
 
 **ลบได้** เมื่อครบทุกข้อต่อไปนี้:
 
-1. รัน migration ทั้ง 14 ไฟล์บน Supabase ครบแล้ว และตรวจผลตามข้อ 3 ผ่าน
+1. รัน migration ทั้ง 15 ไฟล์บน Supabase ครบแล้ว และตรวจผลตามข้อ 3 ผ่าน
 2. มี backup ที่กู้คืนได้จริง (เช่น `panchumchun_full_backup.pgsql` ฉบับ v2)
 3. ไม่ได้ใช้ไฟล์เหล่านี้เป็นแหล่งอ้างอิงเดียวของประวัติ schema
 

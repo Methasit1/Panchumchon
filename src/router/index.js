@@ -283,12 +283,29 @@ const routes = [
   },
 ]
 
+function sameRouteParams(a = {}, b = {}) {
+  const keysA = Object.keys(a).sort()
+  const keysB = Object.keys(b).sort()
+  if (keysA.length !== keysB.length) return false
+  return keysA.every((key, index) => key === keysB[index] && String(a[key]) === String(b[key]))
+}
+
 const router = createRouter({
   history: createWebHistory(),
   routes,
-  scrollBehavior(to) {
+  scrollBehavior(to, from, savedPosition) {
+    if (savedPosition) return savedPosition
     if (to.hash) {
       return { el: to.hash, top: 88, behavior: 'smooth' }
+    }
+    // เปลี่ยนแค่ query (ตัวกรอง/ค้นหา/แบ่งหน้า) บนหน้าเดิม — คงตำแหน่ง scroll เดิม
+    if (
+      from.name &&
+      to.name &&
+      to.name === from.name &&
+      sameRouteParams(to.params, from.params)
+    ) {
+      return false
     }
     return { top: 0 }
   },

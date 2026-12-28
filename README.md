@@ -33,7 +33,7 @@ src/
 │             geocoding (แปลงพิกัด → ที่อยู่), public (หน้าฝั่งประชาชน + cache)
 ├─ router/    เส้นทาง /public/* และ /admin/* (nested ใต้ AdminLayout) + guard ADMIN
 └─ assets/    Tailwind CSS + ฟอนต์ + โลโก้
-# SQL migration 0001–0011 เก็บนอก repo (ในเครื่องผู้ดูแล/ชุดส่งมอบ) — ไม่ขึ้น GitHub
+# SQL migration เก็บนอก repo (ในเครื่องผู้ดูแล/ชุดส่งมอบ) — ไม่ขึ้น GitHub
 ```
 
 ## สาขาที่ใช้ working
@@ -71,6 +71,7 @@ git pull origin main
    | 0012 | `0012_add_proposed_year.sql` | เพิ่ม `project.proposed_year` (ปีที่เสนอแผน พ.ศ.) |
    | 0013 | `0013_add_budget_approved_status.sql` | เพิ่มสถานะ `BUDGET_APPROVED` (อนุมัติงบประมาณ) |
    | 0014 | `0014_add_village_subdistrict.sql` | เพิ่ม `village.subdistrict` + unique `(subdistrict, moo_no)` + หมู่บ้าน 13 แห่ง |
+   | 0015 | `0015_add_project_purpose.sql` | เพิ่ม `project.purpose` (วัตถุประสงค์ แยกจากปัญหา/ความต้องการ) |
 
    ทุกไฟล์เขียนให้รันซ้ำได้ (idempotent) ยกเว้น 0001 ที่เป็นชุดสร้างฐานใหม่
 
@@ -168,6 +169,15 @@ npm run preview
   ปรับขนาดตามจอ (มือถือกะทัดรัด ไม่มีแถบเมนูซ้อน); หลัง logout และลิงก์ “กลับไปหน้าประชาชน” ในหน้า login ไป `/`
 - **Layout เต็มจอ:** `<main>` ฝั่งประชาชนเป็น `w-full` ไม่จำกัด `max-w-6xl` ที่外层 แล้วให้แต่ละหน้าจัด container เอง
 - เอกสาร: อัปเดต `docs/PROJECT_STRUCTURE.md` (ไฟล์ใหม่/เส้นทาง/data flow), เพิ่ม `docs/BRANCHES.md` (สรุป branch + วิธีสลับ/กู้คืน)
+
+## ปรับปรุงต่อ (28 ธ.ค. 2569 — branch `title`, ยังไม่ merge)
+
+- **หน้าแรก `/`**: ตัดกล่องตัวเลขสถิติใน hero, ตัด section แผนที่หมู่บ้าน 13 แห่ง, ตัด eyebrow/ลิงก์ “ดูกราฟสถิติทั้งหมด” ในส่วนผลงาน (คง `#about` และ footer; `PublicMap.vue` ยังใช้ในหน้าหมู่บ้าน)
+- **Header ฝั่งประชาชน**: ตัดเมนู “เกี่ยวกับแผนชุมชน” เหลือโลโก้/ชื่อ + `ดูกราฟ` + ปุ่มธีม
+- **หน้าสถิติ `/public/statistics`**: ตัดปุ่ม “กลับไปหน้าแรก”, เพิ่มตัวกรอง `หมู่บ้าน` และ `สถานะ` (sync query `?village=&status=` ร่วมกับ `plan/year`) และคำนวณสถิติจากตัวกรองที่เลือก
+- **หน้าหมู่บ้าน `/public/villages/:villageId/projects`**: เพิ่ม dropdown เลือกหมู่บ้าน (ค่าเริ่มต้นหมู่บ้านปัจจุบัน; เปลี่ยนแล้วไปหมู่บ้านใหม่และล้างตัวกรอง)
+- **โครงการ (admin + public)**: เพิ่มฟิลด์บังคับ **“วัตถุประสงค์”** (`project.purpose`) แยกจาก “ปัญหา/ความต้องการ” ใน modal สร้างโครงการ/ฟอร์มแก้ไข และแสดงแยกในหน้ารายละเอียดสาธารณะ + หน้าเอกสารโครงการ
+- **SQL ที่ต้องรันก่อนใช้งาน:** `supabase/migrations/0015_add_project_purpose.sql` (`alter table public.project add column if not exists purpose text;`)
 
 ## หน้าสถิติและภาพรวมฝั่งประชาชน (23 ธ.ค. 2569 — เปิดใช้อีกครั้ง 27 ธ.ค. 2569)
 

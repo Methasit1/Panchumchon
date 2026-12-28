@@ -186,6 +186,16 @@ onUnmounted(() => {
     <section class="rounded-[14px] border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-6">
       <h2 class="flex items-center gap-2 text-[14px] font-semibold text-[#1D5C48]">
         <span class="h-4 w-1 rounded-full bg-[#1D5C48]" aria-hidden="true" />
+        วัตถุประสงค์
+      </h2>
+      <p class="mt-3 whitespace-pre-wrap text-[14px] leading-7 text-[#181C1B]">
+        {{ project.purpose || '—' }}
+      </p>
+    </section>
+
+    <section class="rounded-[14px] border border-[#E5E7EB] bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-6">
+      <h2 class="flex items-center gap-2 text-[14px] font-semibold text-[#1D5C48]">
+        <span class="h-4 w-1 rounded-full bg-[#1D5C48]" aria-hidden="true" />
         พื้นที่ดำเนินงาน
       </h2>
       <dl class="mt-4 grid gap-x-8 gap-y-3 sm:grid-cols-2">

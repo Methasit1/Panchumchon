@@ -2,10 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import VillageArt from '@/Public/components/VillageArt.vue'
-import PublicMap from '@/Public/components/PublicMap.vue'
 import { PROJECT_STATUS } from '@/shared/constants/status'
-import { getVillageLocation } from '@/shared/constants/villageLocations'
-import { formatNumber } from '@/shared/utils/format'
 import { villageLabel } from '@/shared/utils/village'
 import { getPublicProjectById, listAllProjects, listVillages } from '@/services/public'
 
@@ -18,9 +15,6 @@ const villagesError = ref('')
 const works = ref([])
 const worksLoading = ref(true)
 const worksError = ref('')
-
-const projectCount = ref(0)
-const completedCount = ref(0)
 
 // Mobile: แสดงทีละตำบลเพื่อลดการเลื่อนยาว
 const mobileDistrict = ref('เชียงม่วน')
@@ -61,39 +55,6 @@ watch(
   },
   { immediate: true },
 )
-
-const mapMarkers = computed(() =>
-  villages.value
-    .map((village) => {
-      const location = getVillageLocation(village)
-      if (!location) return null
-      return {
-        id: village.id,
-        latitude: location.latitude,
-        longitude: location.longitude,
-        label: village.name,
-      }
-    })
-    .filter(Boolean),
-)
-
-const statCards = computed(() => [
-  {
-    label: 'หมู่บ้านในเขตเทศบาล',
-    value: villagesLoading.value ? '—' : formatNumber(villages.value.length),
-    unit: 'แห่ง',
-  },
-  {
-    label: 'โครงการในแผนชุมชน',
-    value: worksLoading.value ? '—' : formatNumber(projectCount.value),
-    unit: 'โครงการ',
-  },
-  {
-    label: 'ดำเนินการเสร็จสิ้น',
-    value: worksLoading.value ? '—' : formatNumber(completedCount.value),
-    unit: 'โครงการ',
-  },
-])
 
 function shuffle(list) {
   const copy = [...list]
@@ -150,10 +111,6 @@ async function loadData() {
   if (projectResult.status === 'fulfilled') {
     try {
       const projects = projectResult.value || []
-      projectCount.value = projects.length
-      completedCount.value = projects.filter(
-        (project) => String(project?.status ?? '') === PROJECT_STATUS.COMPLETED,
-      ).length
       await buildWorks(projects)
     } catch (error) {
       works.value = []
@@ -218,21 +175,6 @@ onMounted(loadData)
               ดูกราฟภาพรวม
             </RouterLink>
           </div>
-
-          <!-- ตัวเลขจริงจากข้อมูล -->
-          <dl class="mt-8 grid max-w-[480px] grid-cols-3 gap-3 border-t border-[#CFE2D7] pt-5">
-            <div v-for="card in statCards" :key="card.label" class="min-w-0">
-              <dt class="text-[11px] leading-snug text-[#4f685f] sm:text-[12px]">
-                {{ card.label }}
-              </dt>
-              <dd class="mt-1 flex flex-wrap items-baseline gap-x-1.5">
-                <span class="text-[22px] font-bold leading-none tracking-[-0.02em] text-[#163a33] sm:text-[26px]">
-                  {{ card.value }}
-                </span>
-                <span class="text-[11px] font-medium text-[#4f685f]">{{ card.unit }}</span>
-              </dd>
-            </div>
-          </dl>
         </div>
       </div>
 
@@ -500,56 +442,6 @@ onMounted(loadData)
       </div>
     </section>
 
-    <!-- แผนที่ 13 หมู่บ้าน -->
-    <section class="w-full border-y border-[#DCE5E1]/70 bg-white" aria-labelledby="map-heading">
-      <div class="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6 sm:py-14 lg:px-8">
-        <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <p class="text-[12px] font-semibold tracking-[0.08em] text-[#086449]">
-              แผนที่ชุมชน
-            </p>
-            <h2
-              id="map-heading"
-              class="mt-1.5 text-[22px] font-bold leading-snug text-[#163a33] sm:text-[28px]"
-            >
-              แผนที่หมู่บ้านในเขตเทศบาล
-            </h2>
-            <p class="mt-1.5 max-w-2xl text-[13px] leading-6 text-[#505F76] sm:text-[14px]">
-              แสดงตำแหน่งที่ตั้งของหมู่บ้านทั้งหมดในเขตเทศบาลตำบลเชียงม่วน
-            </p>
-          </div>
-          <div v-if="!villagesLoading && !villagesError" class="flex flex-wrap items-center gap-2">
-            <span
-              v-for="group in villageGroups"
-              :key="group.key"
-              class="inline-flex items-center gap-1.5 rounded-full border border-[#DCE5E1] bg-[#F8FAF9] px-3 py-1.5 text-[12px] font-medium text-[#354f47]"
-            >
-              <span class="h-1.5 w-1.5 rounded-full bg-[#086449]" aria-hidden="true" />
-              {{ group.label }} {{ group.items.length }}
-            </span>
-            <span class="inline-flex items-center gap-1.5 rounded-full bg-[#EAF2EE] px-3 py-1.5 text-[12px] font-semibold text-[#1D5C48]">
-              {{ mapMarkers.length }} หมู่บ้าน
-            </span>
-          </div>
-        </div>
-
-        <div
-          class="rounded-[24px] border border-[#DCE5E1] bg-white p-2 shadow-[0_3px_8px_#153c2c06,0_1px_2px_#153c2c08] sm:p-3"
-        >
-          <PublicMap
-            :markers="mapMarkers"
-            :fit="true"
-            height-class="h-[300px] sm:h-[420px]"
-            label="แผนที่แสดงที่ตั้งหมู่บ้านทั้ง 13 แห่งในเขตเทศบาลตำบลเชียงม่วน"
-            :empty-text="villagesLoading ? 'กำลังโหลดแผนที่...' : 'ยังไม่มีข้อมูลพิกัดที่ตั้งของหมู่บ้าน'"
-          />
-        </div>
-        <p class="mt-3 text-[11px] leading-5 text-[#505F76]">
-          แผนที่แสดงแบบดูอย่างเดียว ไม่สามารถเลื่อนหรือซูมได้ · ข้อมูลแผนที่ © OpenStreetMap contributors
-        </p>
-      </div>
-    </section>
-
     <!-- เกี่ยวกับแผนชุมชน (2 ย่อหน้า) -->
     <section id="about" class="scroll-mt-24 w-full bg-white" aria-labelledby="about-heading">
       <div
@@ -614,30 +506,16 @@ onMounted(loadData)
       aria-labelledby="work-heading"
     >
       <div class="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6 sm:py-14 lg:px-8">
-        <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <p class="text-[12px] font-semibold tracking-[0.08em] text-[#086449]">
-              ผลงานในชุมชน
-            </p>
-            <h2
-              id="work-heading"
-              class="mt-1.5 text-[22px] font-bold leading-snug text-[#163a33] sm:text-[28px]"
-            >
-              ผลงานในชุมชน
-            </h2>
-            <p class="mt-1.5 text-[13px] leading-6 text-[#505F76] sm:text-[14px]">
-              ตัวอย่างโครงการที่ดำเนินการเสร็จสิ้นแล้ว
-            </p>
-          </div>
-          <RouterLink
-            :to="{ name: 'public-statistics' }"
-            class="inline-flex items-center gap-1.5 rounded-full text-[13px] font-semibold text-[#1D5C48] transition hover:text-[#174C3B] hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5C48]/30"
+        <div class="mb-5">
+          <h2
+            id="work-heading"
+            class="text-[22px] font-bold leading-snug text-[#163a33] sm:text-[28px]"
           >
-            ดูกราฟสถิติทั้งหมด
-            <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M5 12h14m-6-6 6 6-6 6" />
-            </svg>
-          </RouterLink>
+            ผลงานในชุมชน
+          </h2>
+          <p class="mt-1.5 text-[13px] leading-6 text-[#505F76] sm:text-[14px]">
+            ตัวอย่างโครงการที่ดำเนินการเสร็จสิ้นแล้ว
+          </p>
         </div>
 
         <div

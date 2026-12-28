@@ -137,6 +137,7 @@ const coreForm = reactive({
   ranking: '',
   infraTypeId: '',
   objective: '',
+  purpose: '',
   structureStatus: 'ใช้งานได้ปกติ',
   planYear: currentBuddhistYear(),
   planEndYear: currentBuddhistYear() + 4,
@@ -237,6 +238,7 @@ const coreFieldErrors = reactive({
   ranking: '',
   infraTypeId: '',
   objective: '',
+  purpose: '',
   strategyId: '',
   planPeriodId: '',
   planYear: '',
@@ -282,6 +284,7 @@ function coreFieldMessages() {
     })(),
     infraTypeId: coreForm.infraTypeId ? '' : 'กรุณาเลือกประเภทโครงสร้างพื้นฐาน',
     objective: coreForm.objective.trim() ? '' : 'กรุณากรอกปัญหา/ความต้องการ',
+    purpose: coreForm.purpose.trim() ? '' : 'กรุณากรอกวัตถุประสงค์',
     strategyId: coreForm.strategyId ? '' : 'กรุณาเลือกยุทธศาสตร์',
     planPeriodId: selectedPlanPeriodId.value ? '' : 'กรุณาเลือกช่วงปีแผน',
     planYear: start ? '' : 'กรุณาเลือกช่วงปีแผน',
@@ -466,6 +469,7 @@ async function loadProject() {
     coreForm.ranking = data.ranking == null ? '' : String(data.ranking)
     coreForm.infraTypeId = data.infraTypeId ? String(data.infraTypeId) : ''
     coreForm.objective = data.objective ?? ''
+    coreForm.purpose = data.purpose ?? ''
     coreForm.structureStatus = data.structureStatus ?? 'ใช้งานได้ปกติ'
     coreForm.planYear = data.planYear ?? currentBuddhistYear()
     coreForm.planEndYear = data.planEndYear ?? (data.planYear ? data.planYear + 4 : currentBuddhistYear())
@@ -797,6 +801,7 @@ async function persistAll({ requireAll = true } = {}) {
         infraTypeId: Number(coreForm.infraTypeId),
         strategyId: coreForm.strategyId,
         objective: coreForm.objective,
+        purpose: coreForm.purpose,
         structureStatus: coreForm.structureStatus,
         planYear: Number(coreForm.planYear),
         planEndYear: Number(coreForm.planEndYear),
@@ -812,6 +817,7 @@ async function persistAll({ requireAll = true } = {}) {
         ranking: coreForm.ranking,
         infraTypeId: Number(coreForm.infraTypeId),
         objective: coreForm.objective,
+        purpose: coreForm.purpose,
         structureStatus: coreForm.structureStatus,
         planYear: Number(coreForm.planYear),
         planEndYear: Number(coreForm.planEndYear),
@@ -1436,6 +1442,27 @@ function goBack() {
               />
               <p v-if="coreFieldErrors.objective" class="mt-1 text-[11px] text-red-700">
                 {{ coreFieldErrors.objective }}
+              </p>
+            </div>
+
+            <div class="sm:col-span-2">
+              <label class="block text-[13px] font-medium text-[#181C1B]">
+                วัตถุประสงค์ <span class="text-[#B91C1C]">*</span>
+              </label>
+              <textarea
+                v-model="coreForm.purpose"
+                rows="3"
+                maxlength="1000"
+                :disabled="isReadOnly"
+                placeholder="ระบุเป้าหมายหรือผลลัพธ์ที่ต้องการให้เกิดจากโครงการ…"
+                class="mt-1 w-full resize-none rounded-[8px] border border-[#BFC9C3] bg-white px-3 py-2 text-[13px] leading-[19px] text-[#181C1B] outline-none placeholder:text-[#707974] focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10 disabled:bg-[#F8FAFC] disabled:text-[#9AA5A0]"
+                @input="clearCoreError('purpose')"
+              />
+              <p class="mt-1 text-[10px] leading-[15px] text-[#707974]">
+                สิ่งที่โครงการต้องการบรรลุ แยกจากปัญหา/ความต้องการของชุมชน
+              </p>
+              <p v-if="coreFieldErrors.purpose" class="mt-1 text-[11px] text-red-700">
+                {{ coreFieldErrors.purpose }}
               </p>
             </div>
 

@@ -102,6 +102,7 @@ function normalizeProject(row) {
     code: '',
     name: row.project_name,
     objective: row.objective,
+    purpose: row.purpose ?? '',
     structureStatus: row.structure_status,
     status: row.progress_status,
     progress: 0,
@@ -246,6 +247,15 @@ export async function fetchProject(projectId) {
   if (!data) throw new Error('ไม่พบโครงการนี้')
 
   const normalized = normalizeProject(data)
+  // วัตถุประสงค์ (migration 0015) — ดึงแยกเพื่อไม่ให้หน้าเดิมพังก่อนรัน SQL
+  if (!('purpose' in data)) {
+    const { data: purposeRow, error: purposeError } = await supabase
+      .from('project')
+      .select('purpose')
+      .eq('project_id', projectId)
+      .maybeSingle()
+    if (!purposeError) normalized.purpose = purposeRow?.purpose ?? ''
+  }
   const plan = Array.isArray(data.project_plan) ? (data.project_plan[0] ?? null) : data.project_plan
 
   normalized.budgetYears = (data.project_budget_year ?? []).map((b) => b.fiscal_year)
@@ -283,6 +293,7 @@ export async function updateProjectCore(projectId, payload) {
     project_name: payload.name.trim(),
     infra_type_id: payload.infraTypeId,
     objective: payload.objective.trim(),
+    purpose: String(payload.purpose ?? '').trim(),
     structure_status: payload.structureStatus,
     plan_year: payload.planYear,
     plan_end_year: payload.planEndYear ?? payload.planYear,
@@ -701,7 +712,7 @@ async function nextProjectCode(planYear) {
   return `INF-${String(planYear).slice(-2)}${String(nextNo).padStart(3, '0')}`
 }
 
-// ชื่อ ประเภท ปัญหา/ความต้องการ และปีแผนบังคับ; เริ่มที่สถานะฉบับร่าง (ยังไม่เผยแพร่)
+// ชื่อ ประเภท ปัญหา/ความต้องการ วัตถุประสงค์ และปีแผนบังคับ; เริ่มที่สถานะฉบับร่าง (ยังไม่เผยแพร่)
 export async function createProject(payload) {
   const insert = async () => {
     const planPeriodId =
@@ -715,6 +726,7 @@ export async function createProject(payload) {
         infra_type_id: payload.infraTypeId,
         village_id: payload.villageId,
         objective: payload.objective.trim(),
+        purpose: String(payload.purpose ?? '').trim(),
         structure_status: payload.structureStatus || 'ใช้งานได้ปกติ',
         progress_status: PROJECT_STATUS.DRAFT,
         plan_year: payload.planYear,

@@ -24,6 +24,7 @@ const form = reactive({
   infraTypeId: '',
   strategyId: '',
   objective: '',
+  purpose: '',
   planPeriodId: '',
   proposedYear: String(currentBuddhistYear()),
 })
@@ -68,6 +69,7 @@ const errors = reactive({
   infraTypeId: '',
   strategyId: '',
   objective: '',
+  purpose: '',
   planPeriodId: '',
 })
 
@@ -96,6 +98,7 @@ function validate() {
   errors.infraTypeId = form.infraTypeId ? '' : 'กรุณาเลือกประเภทโครงสร้างพื้นฐาน'
   errors.strategyId = form.strategyId ? '' : 'กรุณาเลือกประเภทยุทธศาสตร์'
   errors.objective = form.objective.trim() ? '' : 'กรุณากรอกปัญหา/ความต้องการ'
+  errors.purpose = form.purpose.trim() ? '' : 'กรุณากรอกวัตถุประสงค์'
   errors.planPeriodId = selectedPeriod.value ? '' : 'กรุณาเลือกช่วงปีแผน'
 
   return !Object.values(errors).some(Boolean)
@@ -138,6 +141,7 @@ function confirmSubmitRun() {
     infraTypeId: Number(form.infraTypeId),
     strategyId: Number(form.strategyId),
     objective: form.objective,
+    purpose: form.purpose,
     planYear: selectedPeriod.value.startYear,
     planEndYear: selectedPeriod.value.endYear,
     proposedYear: form.proposedYear,
@@ -341,6 +345,29 @@ function confirmSubmitRun() {
               </p>
               <p v-if="submitted && errors.objective" class="mt-1 text-[11px] text-[#B91C1C]">
                 {{ errors.objective }}
+              </p>
+            </div>
+
+            <!-- วัตถุประสงค์ -->
+            <div>
+              <label for="project-purpose" class="block text-[13px] font-medium text-[#181C1B]">
+                วัตถุประสงค์ <span class="text-[#B91C1C]">*</span>
+              </label>
+              <textarea
+                id="project-purpose"
+                v-model="form.purpose"
+                rows="3"
+                maxlength="1000"
+                placeholder="ระบุเป้าหมายหรือผลลัพธ์ที่ต้องการให้เกิดจากโครงการ…"
+                class="mt-1 w-full resize-none rounded-[8px] border bg-white px-3 py-2 text-[13px] leading-[19px] text-[#181C1B] outline-none placeholder:text-[#707974] focus:border-[#1D5C48] focus:ring-2 focus:ring-[#1D5C48]/10"
+                :class="submitted && errors.purpose ? 'border-[#B91C1C]' : 'border-[#BFC9C3]'"
+              />
+              <p class="mt-[4px] flex items-start gap-1 text-[10px] leading-[15px] text-[#707974]">
+                <span aria-hidden="true">ⓘ</span>
+                <span>สิ่งที่โครงการต้องการบรรลุ แยกจากปัญหา/ความต้องการของชุมชน</span>
+              </p>
+              <p v-if="submitted && errors.purpose" class="mt-1 text-[11px] text-[#B91C1C]">
+                {{ errors.purpose }}
               </p>
             </div>
 
