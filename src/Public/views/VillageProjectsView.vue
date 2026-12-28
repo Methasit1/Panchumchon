@@ -98,17 +98,12 @@ const villageMeta = computed(() => {
   return parts.join(' · ')
 })
 
-const mapMarkers = computed(() => {
+// ใช้ตำแหน่งหมู่บ้านเป็นจุดศูนย์กลางสำรองเมื่อยังไม่มีโครงการที่มีพิกัด
+// (ไม่ปักหมุดตำแหน่งหมู่บ้านบนแผนที่แล้ว)
+const villageCenter = computed(() => {
   const location = getVillageLocation(village.value)
-  if (!location || !village.value) return []
-  return [
-    {
-      id: village.value.id,
-      latitude: location.latitude,
-      longitude: location.longitude,
-      label: villageHeading.value,
-    },
-  ]
+  if (!location) return null
+  return [location.latitude, location.longitude]
 })
 
 const selectedPlanRange = computed(() => {
@@ -174,6 +169,26 @@ const searchedProjects = computed(() => {
 const visibleProjects = computed(() => {
   if (activeFilter.value === 'ALL') return searchedProjects.value
   return searchedProjects.value.filter((project) => project.status === activeFilter.value)
+})
+
+// หมุดแผนที่ = โครงการที่ผ่านตัวกรองและมีพิกัดเท่านั้น (ไม่มีพิกัด = ข้าม)
+const mapMarkers = computed(() => {
+  const markers = []
+  for (const project of visibleProjects.value) {
+    if (project.latitude == null || project.longitude == null) continue
+    const latitude = Number(project.latitude)
+    const longitude = Number(project.longitude)
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) continue
+    if (latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) continue
+    if (latitude === 0 && longitude === 0) continue
+    markers.push({
+      id: project.id,
+      latitude,
+      longitude,
+      label: project.name,
+    })
+  }
+  return markers
 })
 
 // การ์ดสถิติ: ตัวเลขเปลี่ยนตามตัวกรอง (ตัดยกเลิก; ถ้าเลือก "ยกเลิก" นับเฉพาะยกเลิก)
@@ -589,7 +604,7 @@ onMounted(() => {
         />
       </div>
 
-      <!-- 4) แผนที่ตำแหน่งหมู่บ้าน -->
+      <!-- 4) แผนที่ตำแหน่งโครงการ -->
       <section class="mt-6" aria-labelledby="village-map-heading">
         <div
           class="rounded-[22px] border border-[#DCE5E1] bg-white p-2 shadow-[0_3px_8px_#153c2c06,0_1px_2px_#153c2c08] sm:p-3"
@@ -597,9 +612,11 @@ onMounted(() => {
           <div class="flex items-center justify-between gap-3 px-2 pb-2 pt-1 sm:px-1">
             <div class="min-w-0">
               <h2 id="village-map-heading" class="text-[16px] font-semibold text-[#163a33]">
-                แผนที่หมู่บ้าน
+                แผนที่ตำแหน่งโครงการ
               </h2>
-              <p class="mt-0.5 text-[12px] text-[#4f685f]">ตำแหน่งที่ตั้งของหมู่บ้านในแผนที่</p>
+              <p class="mt-0.5 text-[12px] text-[#4f685f]">
+                แสดงหมุดของโครงการที่มีพิกัดในแผนที่
+              </p>
             </div>
             <span v-if="villageMeta" class="hidden truncate text-[12px] text-[#4f685f] sm:block">
               {{ villageMeta }}
@@ -607,11 +624,13 @@ onMounted(() => {
           </div>
           <PublicMap
             :markers="mapMarkers"
-            :fit="false"
+            :fit="true"
+            :center="villageCenter"
             :zoom="14"
+            interactive
             height-class="h-[230px] sm:h-[290px]"
-            :label="`แผนที่แสดงที่ตั้งของ${villageHeading}`"
-            :empty-text="loading ? 'กำลังโหลดตำแหน่งที่ตั้ง...' : 'ยังไม่มีข้อมูลพิกัดที่ตั้งของหมู่บ้าน'"
+            :label="`แผนที่แสดงตำแหน่งโครงการใน${villageHeading}`"
+            :empty-text="loading ? 'กำลังโหลดตำแหน่งโครงการ...' : 'ยังไม่มีข้อมูลพิกัดของโครงการในหมู่บ้านนี้'"
           />
         </div>
       </section>

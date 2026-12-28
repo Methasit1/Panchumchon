@@ -5,7 +5,7 @@ import { supabase } from './supabase'
 
 const CACHE_TTL_MS = 60_000
 const STORAGE_KEY = 'pc:public:villages:v3'
-const PROJECTS_STORAGE_PREFIX = 'pc:public:village-projects:v6:'
+const PROJECTS_STORAGE_PREFIX = 'pc:public:village-projects:v7:'
 const PROJECT_DETAIL_STORAGE_PREFIX = 'pc:public:project-detail:v5:'
 const BUDGET_YEARS_STORAGE_KEY = 'pc:public:budget-years:v1'
 const STORAGE_BUCKET = 'project-docs'
@@ -355,6 +355,9 @@ function normalizeProject(row) {
     budgetYears,
     budgetYearAmounts,
     budgetAmount: toNum(budget?.budget_amount),
+    latitude: toNum(budget?.latitude),
+    longitude: toNum(budget?.longitude),
+    locationText: String(budget?.location_text ?? '').trim(),
     actualStart: plan?.actual_start ?? null,
     plannedStart: plan?.planned_start ?? null,
     plannedEnd: plan?.planned_end ?? null,
@@ -587,7 +590,7 @@ export async function listProjectsByVillage(villageId, { force = false, year = n
         'project_id, project_name, objective, progress_status, plan_year, plan_end_year, ranking',
         'infra_type:infra_type_id(type_name)',
         'strategy:strategy_id(strategy_name)',
-        'project_location_budget(budget_amount)',
+        'project_location_budget(budget_amount, latitude, longitude, location_text)',
         'project_agency(agency(agency_name))',
         'project_funding_source(funding_source:funding_source_id(source_name))',
         'project_external_funding_source(source_name)',
@@ -596,7 +599,7 @@ export async function listProjectsByVillage(villageId, { force = false, year = n
       [
         'project_id, project_name, objective, progress_status, plan_year, plan_end_year',
         'infra_type:infra_type_id(type_name)',
-        'project_location_budget(budget_amount)',
+        'project_location_budget(budget_amount, latitude, longitude, location_text)',
         'project_agency(agency(agency_name))',
         'project_funding_source(funding_source:funding_source_id(source_name))',
         'project_external_funding_source(source_name)',
@@ -606,7 +609,7 @@ export async function listProjectsByVillage(villageId, { force = false, year = n
         'project_id, project_name, objective, progress_status, plan_year',
         'infra_type:infra_type_id(type_name)',
         'strategy:strategy_id(strategy_name)',
-        'project_location_budget(budget_amount)',
+        'project_location_budget(budget_amount, latitude, longitude, location_text)',
         'project_agency(agency(agency_name))',
         'project_funding_source(funding_source:funding_source_id(source_name))',
         'project_external_funding_source(source_name)',
@@ -615,7 +618,7 @@ export async function listProjectsByVillage(villageId, { force = false, year = n
       [
         'project_id, project_name, objective, progress_status, plan_year',
         'infra_type:infra_type_id(type_name)',
-        'project_location_budget(budget_amount)',
+        'project_location_budget(budget_amount, latitude, longitude, location_text)',
         'project_agency(agency(agency_name))',
         'project_funding_source(funding_source:funding_source_id(source_name))',
         'project_external_funding_source(source_name)',
@@ -623,7 +626,7 @@ export async function listProjectsByVillage(villageId, { force = false, year = n
       ].join(', '),
       [
         'project_id, project_name, objective, progress_status, plan_year',
-        'project_location_budget(budget_amount)',
+        'project_location_budget(budget_amount, latitude, longitude, location_text)',
         'project_agency(agency(agency_name))',
         'project_funding_source(funding_source:funding_source_id(source_name))',
         'project_external_funding_source(source_name)',
@@ -774,7 +777,7 @@ export async function listAllProjects({ force = false, year = null } = {}) {
         'village:village_id(village_id, village_name, moo_no, subdistrict)',
         'infra_type:infra_type_id(type_name)',
         'strategy:strategy_id(strategy_name)',
-        'project_location_budget(budget_amount)',
+        'project_location_budget(budget_amount, latitude, longitude, location_text)',
         'project_budget_year(fiscal_year, amount)',
         'project_agency(agency(agency_name))',
         'project_funding_source(funding_source:funding_source_id(source_name))',
@@ -785,7 +788,7 @@ export async function listAllProjects({ force = false, year = null } = {}) {
         'project_id, project_name, objective, progress_status, plan_year, plan_end_year, village_id',
         'village:village_id(village_id, village_name, moo_no, subdistrict)',
         'infra_type:infra_type_id(type_name)',
-        'project_location_budget(budget_amount)',
+        'project_location_budget(budget_amount, latitude, longitude, location_text)',
         'project_budget_year(fiscal_year, amount)',
         'project_agency(agency(agency_name))',
         'project_funding_source(funding_source:funding_source_id(source_name))',
@@ -797,7 +800,7 @@ export async function listAllProjects({ force = false, year = null } = {}) {
         'village:village_id(village_id, village_name, moo_no, subdistrict)',
         'infra_type:infra_type_id(type_name)',
         'strategy:strategy_id(strategy_name)',
-        'project_location_budget(budget_amount)',
+        'project_location_budget(budget_amount, latitude, longitude, location_text)',
         'project_budget_year(fiscal_year, amount)',
         'project_agency(agency(agency_name))',
         'project_funding_source(funding_source:funding_source_id(source_name))',
@@ -807,7 +810,7 @@ export async function listAllProjects({ force = false, year = null } = {}) {
       [
         'project_id, project_name, objective, progress_status, plan_year, village_id',
         'village:village_id(village_id, village_name, moo_no, subdistrict)',
-        'project_location_budget(budget_amount)',
+        'project_location_budget(budget_amount, latitude, longitude, location_text)',
         'project_budget_year(fiscal_year, amount)',
         'project_agency(agency(agency_name))',
         'project_funding_source(funding_source:funding_source_id(source_name))',

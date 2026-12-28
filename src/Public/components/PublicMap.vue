@@ -11,6 +11,8 @@ const props = defineProps({
   fit: { type: Boolean, default: true },
   center: { type: Array, default: null },
   zoom: { type: Number, default: 13 },
+  // true = เลื่อน/ซูมแผนที่ได้ (หมุดยังคงกดไม่ได้เหมือนเดิม)
+  interactive: { type: Boolean, default: false },
   heightClass: { type: String, default: 'h-[320px] sm:h-[420px]' },
   label: { type: String, default: 'แผนที่แสดงที่ตั้งหมู่บ้าน' },
   emptyText: { type: String, default: 'ยังไม่มีข้อมูลพิกัดที่ตั้ง' },
@@ -36,12 +38,17 @@ let markerLayer = null
 let resizeObserver = null
 let streetLayer = null
 
+function toCoordinate(value) {
+  if (value == null || value === '') return NaN
+  return Number(value)
+}
+
 const validMarkers = computed(() =>
   (props.markers || [])
     .map((marker) => ({
       ...marker,
-      latitude: Number(marker?.latitude),
-      longitude: Number(marker?.longitude),
+      latitude: toCoordinate(marker?.latitude),
+      longitude: toCoordinate(marker?.longitude),
     }))
     .filter(
       (marker) =>
@@ -50,7 +57,8 @@ const validMarkers = computed(() =>
         marker.latitude >= -90 &&
         marker.latitude <= 90 &&
         marker.longitude >= -180 &&
-        marker.longitude <= 180,
+        marker.longitude <= 180 &&
+        !(marker.latitude === 0 && marker.longitude === 0),
     ),
 )
 
@@ -104,21 +112,22 @@ function syncMarkers() {
 
 onMounted(() => {
   if (!container.value) return
+  const interactive = props.interactive
   map = L.map(container.value, {
     center: initialCenter(),
     zoom: props.zoom,
-    zoomControl: false,
+    zoomControl: interactive,
     attributionControl: true,
-    dragging: false,
-    touchZoom: false,
-    scrollWheelZoom: false,
-    doubleClickZoom: false,
+    dragging: interactive,
+    touchZoom: interactive,
+    scrollWheelZoom: interactive,
+    doubleClickZoom: interactive,
     boxZoom: false,
-    keyboard: false,
-    inertia: false,
-    zoomAnimation: false,
-    fadeAnimation: false,
-    markerZoomAnimation: false,
+    keyboard: interactive,
+    inertia: interactive,
+    zoomAnimation: interactive,
+    fadeAnimation: interactive,
+    markerZoomAnimation: interactive,
   })
 
   streetLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -135,7 +144,8 @@ onMounted(() => {
     resizeObserver = new ResizeObserver(() => {
       if (!map) return
       map.invalidateSize()
-      resetView()
+      // แผนที่ที่เลื่อน/ซูมได้ ไม่ควรเด้งกลับกรอบเดิมทุกครั้งที่ขนาดหน้าจอเปลี่ยน
+      if (!props.interactive) resetView()
     })
     resizeObserver.observe(container.value)
   }
@@ -163,7 +173,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="pc-static-map relative z-0 overflow-hidden rounded-[16px] bg-[#F1F4F2]">
+  <div
+    class="relative z-0 overflow-hidden rounded-[16px] bg-[#F1F4F2]"
+    :class="interactive ? 'pc-interactive-map' : 'pc-static-map'"
+  >
     <div
       ref="container"
       :class="heightClass"

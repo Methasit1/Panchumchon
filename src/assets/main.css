@@ -325,6 +325,9 @@ input[type='radio'] {
 .pc-static-map .leaflet-control-attribution {
   pointer-events: auto;
 }
+.pc-map-pin {
+  pointer-events: none;
+}
 .dark .leaflet-container {
   background-color: var(--bg-card);
   color: var(--text-primary);
